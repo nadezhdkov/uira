@@ -15,13 +15,12 @@ The `classes` and `control_flow` cases use syntax that is provisional (see the m
 
 ## Status of the gate
 
-Positive: 6 of 14 pass (`hello`, `strings`, `panic_div_zero`, `panic_overflow`, `control_flow`, `classes`). Negative: 18 of 18 pass.
+Positive: 7 of 14 pass (`hello`, `strings`, `panic_div_zero`, `panic_overflow`, `control_flow`, `classes`, `arithmetic`). Negative: 18 of 18 pass.
 
-The 8 pending positive cases need language outside the eleven PRs of the M1 plan:
+The 7 pending positive cases need language outside the eleven PRs of the M1 plan:
 
 | Case | What it still needs |
 |---|---|
-| `arithmetic` | `Long` and `1L` literals, widening `Int` to `Long` (ADR 0005) |
 | `enums_match` | arrays `[a, b]` and `for x in xs`, `if` as an expression, nested patterns |
 | `records` | arrays, generic `MutMap[K, V]`, `??` |
 | `multifile` | arrays and the type `[T]`, `for x in xs` |
@@ -30,5 +29,5 @@ The 8 pending positive cases need language outside the eleven PRs of the M1 plan
 | `panic_expect` | `.expect(...)` on `?T` |
 | `panic_index` | arrays and `xs.get(i)` with a bounds panic |
 
-Common to most: arrays and generics (`[T]`, `MutList`, `MutMap`), `??` and `.expect`, `if` as an expression, `Long`. They are the next work for M1
+Common to most: arrays and generics (`[T]`, `MutList`, `MutMap`), `??` and `.expect`, and `if` as an expression. They are the next work for M1
 (or the corpus is changed by the owner); "M1 passed" cannot be claimed before they pass.

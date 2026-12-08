@@ -20,6 +20,8 @@ public final class Syntax {
     public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
+    /** `5L`: a `Long`. The checker accepts 0..9223372036854775808 and only `-` in front of it admits the last. */
+    public record LongLit(Pos pos, java.math.BigInteger value) implements Expr {}
     /** A string with `{expr}` parts: literal pieces and expressions, in order. */
     public record Interp(Pos pos, List<Expr> parts) implements Expr {}
     /** `-x` or `!x`. */

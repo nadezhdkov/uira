@@ -68,6 +68,12 @@ public final class CompilerTest {
                 "without stubs every Java result is ?T: the same file fails with U0304 and U0301:\n" + bare.getValue());
 
         rejects("nullable_receiver", "U0304", 3);
+        rejects("long_field", "U0901", 3);
+        rejects("long_too_big", "U0102", 3);
+        rejects("long_to_int", "U0202", 4);
+        rejects("long_bool", "U0202", 4);
+        rejects("long_suffix", "U0901", 3);
+        rejects("long_match_arms", "U0202", 6);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);
@@ -92,7 +98,6 @@ public final class CompilerTest {
         rejects("mul_string", "U0202", 3);
         rejects("interp_unit", "U0202", 4);
         rejects("min_plus_one", "U0102", 3);
-        rejects("long_literal", "U0901", 3);
         rejects("unterminated_string", "U0102", 3);
         rejects("unclosed_brace", "U0102", 3);
         rejects("bad_escape", "U0102", 3);

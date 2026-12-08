@@ -176,7 +176,13 @@ public final class IrVerifierTest {
         rejects("a let with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, INT, new Ir.Lit("s", STR))));
         rejects("a literal whose type lies", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit("s", INT))));
         rejects("an if on an Int", "not Bool", file(UNIT, List.of(), new Ir.If(i(1), List.of(), List.of())));
-        rejects("+ on Bool", "is not Int, Int", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(true, BOOL), i(1), INT))));
+        rejects("+ on Bool", "is not T, T -> T", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(true, BOOL), i(1), INT))));
+        rejects("Int + Long without a widening", "is not T, T -> T", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", i(1), new Ir.Lit(2L, Ty.Prim.LONG), Ty.Prim.LONG))));
+        rejects("a Long sum typed Int", "is not T, T -> T", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(1L, Ty.Prim.LONG), new Ir.Lit(2L, Ty.Prim.LONG), INT))));
+        rejects("a widening of a Long", "not an Int", file(UNIT, List.of(), new Ir.Do(new Ir.Widen(new Ir.Lit(1L, Ty.Prim.LONG)))));
+        rejects("an Int let on the second slot of a Long", "overlaps a `Long`", file(UNIT, List.of(), new Ir.Let("a", 0, Ty.Prim.LONG, new Ir.Lit(1L, Ty.Prim.LONG)), new Ir.Let("b", 1, INT, i(2))));
+        rejects("a Long let over a live Int", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("a", 1, INT, i(2)), new Ir.Let("b", 0, Ty.Prim.LONG, new Ir.Lit(1L, Ty.Prim.LONG))));
+        rejects("a Long literal holding an Integer", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit(1, Ty.Prim.LONG))));
         rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
         rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));
         rejects("a virtual call with no receiver", "has no receiver", file(UNIT, List.of(),

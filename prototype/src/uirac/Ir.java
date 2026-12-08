@@ -9,6 +9,8 @@ public final class Ir {
     public sealed interface Expr { Ty ty(); }
     public record Lit(Object value, Ty ty) implements Expr {}
     public record Local(String name, int slot, Ty ty) implements Expr {}
+    /** `Int` to `Long` (`i2l`): the implicit widening of ADR 0005. */
+    public record Widen(Expr operand) implements Expr { public Ty ty() { return Ty.Prim.LONG; } }
     /** A string with `{expr}` parts: every part is an Int, a Bool or a String (a null String prints `null`). Its type is String. */
     public record Concat(List<Expr> parts) implements Expr { public Ty ty() { return Ty.STRING; } }
     public record Bin(String op, Expr left, Expr right, Ty ty) implements Expr {}
@@ -135,8 +137,9 @@ public final class Ir {
 
     public static String show(Expr e) {
         return switch (e) {
-            case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
+            case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : l.value instanceof Long n ? n + "L" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case Widen w -> "(widen " + show(w.operand) + ")";
             case GetField g -> "(field " + show(g.recv) + "." + g.name + " : " + g.ty.show() + ")";
             case Instance n -> "(instance " + n.cls + ")";
             case Match m -> {

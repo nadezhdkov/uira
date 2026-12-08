@@ -45,8 +45,12 @@ public final class Parser {
             }
             if (Character.isDigit(c)) {
                 int e = k; while (e < n && Character.isDigit(s.charAt(e))) e++;
+                if (e < n && s.charAt(e) == 'L' && !(e + 1 < n && (Character.isLetterOrDigit(s.charAt(e + 1)) || s.charAt(e + 1) == '_'))) {
+                    toks.add(new Tok("long", s.substring(k, e), pos));
+                    col += e + 1 - k; k = e + 1; continue;
+                }
                 if (e < n && (Character.isLetter(s.charAt(e)) || s.charAt(e) == '_'))
-                    throw new ParseError(Diag.at("U0901", pos, "this numeric literal is not supported yet", "only `Int` literals exist in M1; `Long` and `Float` come later"));
+                    throw new ParseError(Diag.at("U0901", pos, "this numeric literal is not supported yet", "`Int` and `Long` (`5L`) literals exist; `Float` comes later"));
                 toks.add(new Tok("int", s.substring(k, e), pos));
                 col += e - k; k = e; continue;
             }
@@ -512,6 +516,10 @@ public final class Parser {
     private Expr unary() {
         if (is("-") || is("!")) {
             Tok op = toks.get(i++);
+            if (op.text.equals("-") && peek().kind.equals("long")) {
+                Tok n = toks.get(i++);
+                return postfixRest(new LongLit(op.pos, new java.math.BigInteger(n.text).negate()));
+            }
             if (op.text.equals("-") && is_int()) {            // `-2147483648`: the minus belongs to the literal
                 Tok n = toks.get(i++);
                 return postfixRest(new IntLit(op.pos, -parseInt(n)));
@@ -557,6 +565,7 @@ public final class Parser {
         Tok t = peek();
         switch (t.kind) {
             case "int" -> { i++; return new IntLit(t.pos, parseInt(t)); }
+            case "long" -> { i++; return new LongLit(t.pos, new java.math.BigInteger(t.text)); }
             case "str" -> {
                 i++;
                 if (t.parts.size() == 1 && t.parts.get(0) instanceof String only) return new StrLit(t.pos, only);

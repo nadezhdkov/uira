@@ -1,0 +1,37 @@
+package long_ops
+
+fn square(n: Long) -> Long { return n * n }
+
+fn sum(a: Int, b: Long, c: Int) -> Long { return a + b + c }      // a `Long` between two `Int` parameters: slots 0, 1-2, 3
+
+fn fact(n: Long) -> Long {
+    if n <= 1 { return 1 }                                         // an `Int` literal is widened to the result
+    return n * fact(n - 1)
+}
+
+fn main() {
+    println(square(3000000000L))                                   // does not fit in Int
+    println(sum(1, 2000000000000L, 3))
+    println(fact(20))
+    println(-9223372036854775808L)
+    println(9223372036854775807L +% 1L)                            // wraps at Long width
+    println(-7L / 2L)
+    println(-7L % 3L)
+    println(7 / 2L)                                                // Int widened next to a Long
+    var total: Long = 0
+    var i = 0
+    while i < 5 {
+        total = total + i * 1000000000L
+        i = i + 1
+    }
+    println("{total}")
+    println(total > 9999999999L)
+    println(total == 10000000000L)
+    println(5 == 5L)
+    println(2L != 3)
+    let neg: Long = -total
+    println("{neg} {neg < 0}")
+    println("{5L < 5L} {5L <= 5L} {5L > 5L} {5L >= 5L} {4L < 5L} {6L > 5L}")      // the boundary: equal operands
+    let wide: Long = 7
+    println(wide *% 3L -% 1L)
+}

@@ -92,12 +92,12 @@ public final class IrVerifier {
         where = f.pkg() + "." + f.className() + "." + fn.name();
         loops.clear();
         Map<Integer, Ty> slots = new HashMap<>();
-        for (int k = 0; k < fn.params().size(); k++) slots.put(k, fn.params().get(k).ty());
+        { int at = 0; for (Ir.Param p : fn.params()) { slots.put(at, p.ty()); at += p.ty().width(); } }
         for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
         if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
         boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
         // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
-        firstLetOfFn = isMain ? 1 : fn.params().size();
+        firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
         boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
@@ -134,7 +134,8 @@ public final class IrVerifier {
                 case Ir.Let l -> {
                     Ty init = l.init() == null ? null : expr(l.init(), slots);
                     if (l.slot() < firstLet) bad("`let " + l.name() + "` uses slot " + l.slot() + ", which belongs to a parameter");
-                    if (slots.containsKey(l.slot())) bad("`let " + l.name() + "` reuses the live slot " + l.slot());
+                    for (var live : slots.entrySet())      // a `Long` holds two slots: neither half may be reused while it is live
+                        if (live.getKey() < l.slot() + l.ty().width() && l.slot() < live.getKey() + live.getValue().width()) { bad("`let " + l.name() + "` reuses the live slot " + live.getKey() + (live.getKey() == l.slot() ? "" : " (it overlaps a `Long`)")); break; }
                     if (l.ty() == Ty.Prim.UNIT || l.ty() == Ty.Prim.NULL || l.ty() == Ty.Prim.ERROR) bad("`let " + l.name() + "` has type " + l.ty().show());
                     if (init != null && !accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
                     slots.put(l.slot(), l.ty());
@@ -167,6 +168,7 @@ public final class IrVerifier {
                         String p = params.get(k);
                         boolean ok = switch (p.charAt(0)) {
                             case 'I' -> a == Ty.Prim.INT;
+                            case 'J' -> a == Ty.Prim.LONG;
                             case 'Z' -> a == Ty.Prim.BOOL;
                             case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
                             default -> false;
@@ -242,7 +244,7 @@ public final class IrVerifier {
     private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
         switch (e) {
             case Ir.Lit l -> {
-                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
+                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Long ? Ty.Prim.LONG : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
                 if (want == null || !want.equals(l.ty())) bad("literal " + l.value() + " has type " + l.ty().show());
                 return l.ty();
             }
@@ -266,6 +268,7 @@ public final class IrVerifier {
                     String p = params.get(k);
                     boolean ok = switch (p.charAt(0)) {
                         case 'I' -> a == Ty.Prim.INT;
+                            case 'J' -> a == Ty.Prim.LONG;
                         case 'Z' -> a == Ty.Prim.BOOL;
                         case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
                         default -> false;
@@ -314,23 +317,27 @@ public final class IrVerifier {
             }
             case Ir.Print p -> {
                 Ty t = expr(p.arg(), slots);
-                if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("print of " + t.show());
+                if (!(t.isInteger() || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("print of " + t.show());
                 return Ty.Prim.UNIT;
             }
             case Ir.Concat cc -> {
                 if (cc.parts().isEmpty()) bad("an empty concatenation");
                 for (Ir.Expr part : cc.parts()) {
                     Ty t = expr(part, slots);
-                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("a `{...}` part of type " + t.show());
+                    if (!(t.isInteger() || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("a `{...}` part of type " + t.show());
                 }
                 return Ty.STRING;
+            }
+            case Ir.Widen w -> {
+                if (expr(w.operand(), slots) != Ty.Prim.INT) bad("a widening of something that is not an Int");
+                return Ty.Prim.LONG;
             }
             case Ir.Bin b -> {
                 Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
                 switch (b.op()) {
                     case "&&", "||" -> { if (l != Ty.Prim.BOOL || r != Ty.Prim.BOOL || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Bool, Bool -> Bool"); }
-                    case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
-                    case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
+                    case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> { if (!l.isInteger() || r != l || b.ty() != l) bad("`" + b.op() + "` is not T, T -> T for one of Int, Long"); }
+                    case "<", ">", "<=", ">=" -> { if (!l.isInteger() || r != l || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not T, T -> Bool for one of Int, Long"); }
                     case "==", "!=" -> {
                         boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && (sub(a.cls(), c.cls()) || sub(c.cls(), a.cls()));
                         if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
@@ -355,6 +362,7 @@ public final class IrVerifier {
                     String p = params.get(k);
                     boolean ok = switch (p.charAt(0)) {
                         case 'I' -> a == Ty.Prim.INT;
+                            case 'J' -> a == Ty.Prim.LONG;
                         case 'Z' -> a == Ty.Prim.BOOL;
                         case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
                         default -> false;
@@ -362,7 +370,7 @@ public final class IrVerifier {
                     if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
                 }
                 String r = c.desc().substring(c.desc().indexOf(')') + 1);
-                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'J' -> c.ty() == Ty.Prim.LONG; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
                 if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
                 if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
                 return c.ty();
