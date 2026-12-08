@@ -1,0 +1,39 @@
+file demo.GreetingsFile
+fn clamp(x: Int, lo: Int, hi: Int) -> Int
+  if (< x#0:Int lo#1:Int)
+    return lo#1:Int
+  if (> x#0:Int hi#2:Int)
+    return hi#2:Int
+  return x#0:Int
+fn inc(x: Int) -> Int
+  return (+ x#0:Int 1)
+fn describe(n: Int) -> String
+  if (< n#0:Int 0)
+    return "negative"
+  else
+    if (== n#0:Int 0)
+      return "zero"
+    return "positive"
+fn length(s: ?String) -> Int
+  if (== s#0:?String null)
+    return 0
+  return (virtual java/lang/String.length()I : Int recv=s#0:String)
+fn orDefault(s: ?String, other: String) -> String
+  if (!= s#0:?String null)
+    return s#0:String
+  return other#1:String
+fn shout(s: String) -> String
+  return (virtual java/lang/String.toUpperCase()Ljava/lang/String; [checked non-null] : String recv=(virtual java/lang/String.trim()Ljava/lang/String; [checked non-null] : String recv=s#0:String))
+fn sameText(a: String, b: String) -> Bool
+  return (virtual java/lang/String.equals(Ljava/lang/Object;)Z : Bool recv=a#0:String b#1:String)
+fn parse(s: String) -> Int
+  return (static java/lang/Integer.parseInt(Ljava/lang/String;)I : Int s#0:String)
+fn greet(name: String) -> String
+  return (static demo/lib/Lib.greeting(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String name#0:String)
+fn lookup(key: String) -> String
+  return (static demo/lib/Lib.hostile(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String key#0:String)
+fn maybe(key: String) -> ?String
+  return (static demo/lib/Lib.maybe(Ljava/lang/String;)Ljava/lang/String; : ?String key#0:String)
+fn twice(x: Int) -> Int
+  let y#1 : Int = (self demo/GreetingsFile.inc(I)I : Int x#0:Int)
+  return (self demo/GreetingsFile.inc(I)I : Int y#1:Int)

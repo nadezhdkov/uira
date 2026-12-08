@@ -18,7 +18,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | 2 | Adversarial Java fixtures | done ([fixtures](../fixtures/README.md)) |
 | 3 | Sketch versioned stubs | done ([ADR 0008](decisions/0008-stubs.md), not frozen) |
 | 4 | Compare bytecode tooling with tiny emitters | in review ([ADR 0009](decisions/0009-bytecode-emitter.md)) |
-| 5 | Minimal round trip: source, typed IR, bytecode, Java; choose the compiler's language | not started |
+| 5 | Minimal round trip: source, typed IR, bytecode, Java; choose the compiler's language | in review ([ADR 0010](decisions/0010-compiler-language.md), [`prototype/`](../prototype/README.md)) |
 
 ## After v1 (not scheduled)
 

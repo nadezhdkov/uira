@@ -1,0 +1,71 @@
+package uirac;
+
+import java.util.List;
+
+/** The typed IR: every expression has a type, names are resolved to slots and to exact Java members, nullness is explicit. */
+public final class Ir {
+    private Ir() {}
+
+    public sealed interface Expr { Ty ty(); }
+    public record Lit(Object value, Ty ty) implements Expr {}
+    public record Local(String name, int slot, Ty ty) implements Expr {}
+    public record Bin(String op, Expr left, Expr right, Ty ty) implements Expr {}
+    /**
+     * A call. `kind` is static, virtual, interface or self. `checked` means a stub promised a non-null result: the emitted
+     * code checks it (Boundary.nonNull) because Java does not enforce it.
+     */
+    public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
+
+    public sealed interface Stmt {}
+    public record Let(String name, int slot, Expr init) implements Stmt {}
+    public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
+    public record Return(Expr value) implements Stmt {}
+    public record Do(Expr expr) implements Stmt {}
+
+    public record Param(String name, Ty ty) {}
+    public record Fn(String name, List<Param> params, Ty ret, List<Stmt> body) {}
+    public record File(String pkg, String className, List<Fn> fns) {}
+
+    // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
+
+    public static String print(File f) {
+        StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
+        for (Fn fn : f.fns) {
+            b.append("fn ").append(fn.name).append("(");
+            for (int k = 0; k < fn.params.size(); k++) b.append(k > 0 ? ", " : "").append(fn.params.get(k).name).append(": ").append(fn.params.get(k).ty.show());
+            b.append(") -> ").append(fn.ret.show()).append("\n");
+            stmts(b, fn.body, 1);
+        }
+        return b.toString();
+    }
+
+    private static void stmts(StringBuilder b, List<Stmt> ss, int depth) {
+        String pad = "  ".repeat(depth);
+        for (Stmt s : ss) {
+            switch (s) {
+                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.init.ty().show()).append(" = ").append(show(l.init)).append("\n");
+                case Return r -> b.append(pad).append("return").append(r.value == null ? "" : " " + show(r.value)).append("\n");
+                case Do d -> b.append(pad).append(show(d.expr)).append("\n");
+                case If i -> {
+                    b.append(pad).append("if ").append(show(i.cond)).append("\n");
+                    stmts(b, i.then, depth + 1);
+                    if (!i.otherwise.isEmpty()) { b.append(pad).append("else\n"); stmts(b, i.otherwise, depth + 1); }
+                }
+            }
+        }
+    }
+
+    public static String show(Expr e) {
+        return switch (e) {
+            case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
+            case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case Bin b -> "(" + b.op + " " + show(b.left) + " " + show(b.right) + ")";
+            case Call c -> {
+                StringBuilder s = new StringBuilder("(" + c.kind + " " + c.owner + "." + c.name + c.desc + (c.checked ? " [checked non-null]" : "") + " : " + c.ty.show());
+                if (c.recv != null) s.append(" recv=").append(show(c.recv));
+                for (Expr a : c.args) s.append(" ").append(show(a));
+                yield s.append(")").toString();
+            }
+        };
+    }
+}

@@ -1,0 +1,5 @@
+stubs 1
+library java:java.base [21,22)
+class java.lang.String
+  fn trim ()Ljava/lang/String;
+    return nullable

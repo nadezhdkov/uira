@@ -1,0 +1,8 @@
+# `hostile` is wrong on purpose: the compiler must check at run time what a stub only promises.
+stubs 1
+library demo:lib [1.0,2.0)
+class demo.lib.Lib
+  fn hostile (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull
+  fn greeting (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull

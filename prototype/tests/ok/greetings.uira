@@ -1,0 +1,65 @@
+package demo
+import demo.lib.Lib
+
+// Control flow and checked Int arithmetic.
+fn clamp(x: Int, lo: Int, hi: Int) -> Int {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    return x
+}
+
+fn inc(x: Int) -> Int {
+    return x + 1
+}
+
+fn describe(n: Int) -> String {
+    if n < 0 {
+        return "negative"
+    } else {
+        if n == 0 { return "zero" }
+        return "positive"
+    }
+}
+
+// A `?String` must be checked before it is used; after the check it is a `String`.
+fn length(s: ?String) -> Int {
+    if s == null { return 0 }
+    return s.length()
+}
+
+fn orDefault(s: ?String, other: String) -> String {
+    if s != null { return s }
+    return other
+}
+
+// `trim` and `toUpperCase` return non-null by stub (tests/stubs/jdk.stub), so they chain.
+fn shout(s: String) -> String {
+    return s.trim().toUpperCase()
+}
+
+fn sameText(a: String, b: String) -> Bool {
+    return a.equals(b)
+}
+
+fn parse(s: String) -> Int {
+    return Integer.parseInt(s)
+}
+
+fn greet(name: String) -> String {
+    return Lib.greeting(name)
+}
+
+// The stub says non-null; the library returns null. The compiled code must stop it at the call.
+fn lookup(key: String) -> String {
+    return Lib.hostile(key)
+}
+
+// Without a stub the result is `?String`: it is returned as such and the caller deals with it.
+fn maybe(key: String) -> ?String {
+    return Lib.maybe(key)
+}
+
+fn twice(x: Int) -> Int {
+    let y = inc(x)
+    return inc(y)
+}
