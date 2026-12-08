@@ -17,7 +17,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | 1 | Freeze the provisional ABI | done ([ADR 0002](decisions/0002-jvm-target-and-abi.md)) |
 | 2 | Adversarial Java fixtures | in review ([fixtures](../fixtures/README.md)) |
 | 3 | Sketch versioned stubs | next |
-| 4 | Compare bytecode tooling with tiny emitters (needs a JDK 25 or ASM; installing is allowed when needed) | not started |
+| 4 | Compare bytecode tooling with tiny emitters | in review ([ADR 0009](decisions/0009-bytecode-emitter.md)) |
 | 5 | Minimal round trip: source, typed IR, bytecode, Java; choose the compiler's language | not started |
 
 ## After v1 (not scheduled)
