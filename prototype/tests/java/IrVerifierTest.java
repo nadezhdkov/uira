@@ -45,6 +45,8 @@ public final class IrVerifierTest {
         that(IrVerifier.verify(file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, false)))).isEmpty(), "an int element is valid");
         that(IrVerifier.verify(file(UNIT, List.of(p("xs", sarr)), new Ir.Do(new Ir.ArraySet(xs, i(0), new Ir.Lit("s", STR))))).isEmpty(), "storing a String is valid");
         that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(sarr, List.of(new Ir.Lit("a", STR), new Ir.Lit("b", STR)))))).isEmpty(), "a new String[] of two Strings is valid");
+        rejects("an int[] typed as holding Longs", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.ArrayGet(new Ir.Local("zs", 0, new Ty.Ref("[I", false, List.of(Ty.Prim.LONG), false)), i(0), Ty.Prim.LONG, false))));
+        rejects("a String[] typed as holding Ints", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(new Ty.Ref("[Ljava/lang/String;", false, List.of(INT), false), List.of(i(1))))));
         rejects("a non-null array element read without a check", "without a check", file(STR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), STR, false))));
         rejects("a nullable array element marked checked", "is `checked`", file(NSTR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), NSTR, true))));
         rejects("a primitive array element marked checked", "is `checked`", file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, true))));

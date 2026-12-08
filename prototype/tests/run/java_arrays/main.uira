@@ -10,6 +10,10 @@ fn total(xs Array[Int]) -> Int {
 
 fn same(xs Array[String]) -> Array[String] { return xs }
 
+fn firstOr(xs Array[?String]) -> String { return xs.get(0) ?? "none" }
+
+fn lastOr(xs Array[?String]) -> String { return xs.get(xs.size() - 1) ?? "none" }
+
 // Java arrays are `Array[T]`: `get`, `set`, `size`, `for`; every element read is checked; arguments for `T...` are packed.
 fn main() {
     let names = Arr.names()
@@ -44,4 +48,17 @@ fn main() {
     for s in Arr.maybeNulls() { println(s ?? "none") }
     println(Arr.nothing() == null)
     println(same(names).get(0))
+    println(Arr.pick("a"))
+    println(Arr.pick("a", "b"))
+    println(Arr.pick())
+    let maybe = Arr.maybeNulls()
+    println("{firstOr(maybe)} {lastOr(maybe)}")
+    maybe.set(0, null)
+    println(firstOr(maybe))
+    let table = Arr.table
+    if table != null { println(table.get(1)) }
+    let annotated = Arr.elemNullable()
+    if annotated != null { println(lastOr(annotated)) }
+    let outer = Arr.arrayNullable()
+    if outer != null { println(outer.get(0)) }
 }

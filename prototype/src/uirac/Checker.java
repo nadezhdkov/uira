@@ -455,8 +455,9 @@ public final class Checker {
             }
             case "Array" -> {                                       // `Array[T]`: a Java array (ADR 0014)
                 if (t.args().size() != 1) { report(Diag.at("U0202", t.pos(), "`Array` takes 1 type argument, not " + t.args().size(), "write `Array[String]`")); yield Ty.Prim.ERROR; }
-                Ty elem = typeArg(t.args().get(0));
+                Ty elem = type(t.args().get(0));                      // `Array[?String]` is allowed: Java arrays can hold null, and a `?T` element is read unchecked
                 if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
+                if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", t.args().get(0).pos(), "`Unit` cannot be the element of an array")); yield Ty.Prim.ERROR; }
                 yield Ty.array(elem, t.nullable());
             }
             case "Unit" -> Ty.Prim.UNIT;

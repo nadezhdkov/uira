@@ -238,6 +238,23 @@ public final class IrVerifier {
         return ends;
     }
 
+    /** Do the descriptor of an array and its element type agree (`[I` holds `Int`; `[Ljava/lang/Integer;` holds `Int` boxed)? The emitter trusts it. */
+    private boolean arrayConsistent(Ty.Ref ar) {
+        String comp = ar.componentDesc();
+        Ty elem = ar.args().get(0);
+        return switch (comp.charAt(0)) {
+            case 'I' -> elem == Ty.Prim.INT;
+            case 'J' -> elem == Ty.Prim.LONG;
+            case 'Z' -> elem == Ty.Prim.BOOL;
+            case 'L' -> {
+                String cc = comp.substring(1, comp.length() - 1);
+                yield elem instanceof Ty.Ref e ? e.cls().equals(cc) : elem == Ty.Prim.INT && cc.equals("java/lang/Integer") || elem == Ty.Prim.LONG && cc.equals("java/lang/Long") || elem == Ty.Prim.BOOL && cc.equals("java/lang/Boolean");
+            }
+            case '[' -> elem instanceof Ty.Ref e && e.cls().equals(comp);
+            default -> false;
+        };
+    }
+
     /** A value stored into an array: the element type of a primitive or class array, or the box of a boxed one. */
     private void elementAccepts(Ty.Ref arr, Ty value, String what) {
         Ty elem = arr.args().get(0);
@@ -303,6 +320,7 @@ public final class IrVerifier {
             case Ir.ArraySet as -> {
                 Ty at = expr(as.arr(), slots);
                 if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-set on " + at.show());
+                else if (!arrayConsistent(ar)) bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls());
                 else {
                     if (expr(as.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
                     elementAccepts(ar, expr(as.value(), slots), "array-set");
@@ -318,6 +336,7 @@ public final class IrVerifier {
                 Ty at = expr(a.arr(), slots);
                 if (expr(a.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
                 if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("array-get of " + at.show()); return a.ty(); }
+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return a.ty(); }
                 char comp = ar.componentDesc().charAt(0);
                 if (comp == 'I' || comp == 'J' || comp == 'Z') {
                     if (a.ty() != ar.args().get(0)) bad("an element of " + ar.show() + " read as " + a.ty().show());
@@ -333,6 +352,7 @@ public final class IrVerifier {
             }
             case Ir.NewArray n -> {
                 if (!(n.ty() instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("new-array of type " + n.ty().show()); return n.ty(); }
+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return n.ty(); }
                 for (Ir.Expr item : n.items()) elementAccepts(ar, expr(item, slots), "new-array");
                 return n.ty();
             }

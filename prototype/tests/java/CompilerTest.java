@@ -361,6 +361,10 @@ public final class CompilerTest {
         rejects("array_type_args", "U0202", 2);
         rejects("varargs_wrong_elem", "U0203", 4);        // `String...` does not take Ints
         rejects("array_char", "U0203", 4);                // `char[]` is not expressible yet
+        rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
+        rejects("array_boxed_nullable", "U0203", 4, "stubs/boxed_maybe.stub");     // `Integer[]` with nullable elements would need `?Int`
+        rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
+        rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
         var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");

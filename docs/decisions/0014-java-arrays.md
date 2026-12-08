@@ -12,16 +12,18 @@ The corpus cases `null_array_element` already wrote `xs.size()` and `xs.get(i)`;
 3. **Every read of a non-null element is checked.** Java can store null in any array at any time, so `get` and `for` read the element and
    check it (`Boundary.nonNull`, "broken contract at an array element") before it becomes a `T`. The IR verifier enforces it: an
    `ArrayGet` whose result is a non-null reference must be `checked`, and a primitive element never is.
-4. **Element nullness.** By default the elements of an array are `T` (ADR 0008 defaults). A contract on the path `[]` (`return[] nullable`
+4. **Element nullness.** `Array[?T]` can be written as well as inferred. By default the elements of an array are `T` (ADR 0008 defaults). A contract on the path `[]` (`return[] nullable`
    in a stub, or `@Nullable String[]` as a type annotation in the class file) makes them `?T`: `Array[?String]`, read without a check.
    A nested array is an element like any other: a null inner array is stopped when it is read.
 5. **Primitive and boxed arrays.** `int[]`, `long[]` and `boolean[]` are `Array[Int]`, `Array[Long]` and `Array[Bool]`. `Integer[]`, `Long[]`
-   and `Boolean[]` are read as Ints too, and a null element panics before it is unboxed; they print as `Array[Integer]` and so are a different
-   type from `Array[Int]` (a program can name only the primitive form). `byte[]`, `char[]`, `short[]`, `float[]` and `double[]` are not
+   and `Boolean[]` are read as Ints, Longs and Bools too, and a null element panics before it is unboxed; they print as `Array[Integer]`,
+   `Array[Long]` and `Array[Boolean]`, different types from `Array[Int]` and the others (a program can name only the primitive form).
+   The elements of a Java generic array (`List<String>[]`) keep the raw element type: the signature is not followed inside an array. `byte[]`, `char[]`, `short[]`, `float[]` and `double[]` are not
    expressible yet: a Java member that mentions one does not exist for the prototype (U0203).
 6. **Varargs.** A Java `T...` method also takes its arguments one by one: they are packed into a new array, and the array is never null
    (Java's `f((String[]) null)` cannot be written). Packing is tried only when no overload takes the arguments as written. The elements follow
-   the same rules as any argument: `Int` widens to `long...`, an `Int` or `Bool` is boxed for `Object...` or `Integer...`.
+   the same rules as any argument: `Int` widens to `long...`, an `Int` is boxed for `Integer...`, an `Int`, `Long` or `Bool` for `Object...`.
+   The array a call packs is never null; a parameter that a contract makes nullable can still receive `null` by passing an array argument directly.
 7. **Arrays are invariant.** `Array[String]` is not an `Array[Object]`, and `Array[?String]` is not an `Array[String]`. An array may be
    passed where Java takes `Object`.
 

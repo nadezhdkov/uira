@@ -26,5 +26,19 @@ public final class Arr {
     /** An array of nested arrays, one of them null. */
     public static String[][] holey() { return new String[][] {{"a"}, null}; }
     public static String[] nothing() { return null; }
+    /** A fixed-arity overload and a varargs one: the fixed one wins for a single String. */
+    public static String pick(String a) { return "fixed"; }
+    public static String pick(String... xs) { return "varargs:" + xs.length; }
+
+    /** A public array field. */
+    public static String[] table = {"t1", "t2"};
+
+    /** `@Nullable String[]`: the annotation is on the element (and on the method). `String @Nullable []` is on the array itself. */
+    public static @Nullable String[] elemNullable() { return new String[] {"x", null}; }
+    public static String @Nullable [] arrayNullable() { return new String[] {"a"}; }
+
+    /** An Integer[] whose elements a stub says may be null: `?Int` elements are not expressible. */
+    public static Integer[] boxedMaybe() { return new Integer[] {1, null}; }
+
     public static char[] chars() { return new char[] {'a'}; }
 }
