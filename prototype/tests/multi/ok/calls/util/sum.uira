@@ -1,6 +1,6 @@
 package util
 
-pub fn total(a: Int, b: Int) -> Int {
+pub fn total(a Int, b Int) -> Int {
     return a + b
 }
 

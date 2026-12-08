@@ -1,6 +1,6 @@
 package bad
 enum E { A  B }
-fn f(s: ?E) -> Int {
+fn f(s ?E) -> Int {
     return match s {
         E.A => 1
         _ => 0

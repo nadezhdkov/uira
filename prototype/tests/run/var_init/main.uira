@@ -1,27 +1,27 @@
 package var_init
 
-fn pick(c: Bool) -> Int {
-    var x: Int
+fn pick(c Bool) -> Int {
+    var x Int
     if c { x = 1 } else { x = 2 }
     return x
 }
 
-fn early(c: Bool) -> Int {
-    var x: Int
+fn early(c Bool) -> Int {
+    var x Int
     if c { return 0 }
     x = 5
     return x
 }
 
 fn viaLoop() -> Int {
-    var x: Int
+    var x Int
     x = 3
     while x < 10 { x = x * 2 }
     return x
 }
 
-fn describe(s: ?String) -> String {
-    var out: String
+fn describe(s ?String) -> String {
+    var out String
     if s == null { out = "none" } else { out = s }
     return out
 }
@@ -34,7 +34,7 @@ fn main() {
     println(viaLoop())
     println(describe(null))
     println(describe("hi"))
-    var s: ?String = null
+    var s ?String = null
     println("{s}")
     s = "set"
     println(s.length())

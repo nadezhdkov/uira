@@ -1,19 +1,19 @@
 package enums
 
 enum Shape {
-    Circle(radius: Int)
-    Rect(w: Int, h: Int)
+    Circle(radius Int)
+    Rect(w Int, h Int)
     Empty
 }
 
 enum Color { Red  Green  Blue }
 
 enum Named {
-    Tag(name: String, alias: ?String)
+    Tag(name String, alias ?String)
     None
 }
 
-fn area(s: Shape) -> Int {
+fn area(s Shape) -> Int {
     match s {
         Shape.Circle(r)  => 3 * r * r
         Shape.Rect(w, h) => w * h
@@ -21,14 +21,14 @@ fn area(s: Shape) -> Int {
     }
 }
 
-fn height(s: Shape) -> Int {
+fn height(s Shape) -> Int {
     return match s {
         Shape.Rect(_, h) => h
         _ => 0
     }
 }
 
-fn name(c: Color) -> String {
+fn name(c Color) -> String {
     match c {
         Color.Red => "r"
         Color.Green => "g"
@@ -36,14 +36,14 @@ fn name(c: Color) -> String {
     }
 }
 
-fn describe(n: Named) -> String {
+fn describe(n Named) -> String {
     return match n {
         Named.Tag(t, a) => "{t}/{a}"
         Named.None => "none"
     }
 }
 
-fn shapeOf(c: Color) -> Shape {
+fn shapeOf(c Color) -> Shape {
     match c {
         Color.Red => Shape.Empty
         Color.Green => Shape.Circle(1)
@@ -51,14 +51,14 @@ fn shapeOf(c: Color) -> Shape {
     }
 }
 
-fn nick(n: Named) -> ?String {
+fn nick(n Named) -> ?String {
     return match n {
         Named.Tag(_, a) => a
         Named.None => null
     }
 }
 
-fn nested(c: Color, s: Shape) -> Int {
+fn nested(c Color, s Shape) -> Int {
     return match c {
         Color.Red => match s {
             Shape.Circle(r) => r

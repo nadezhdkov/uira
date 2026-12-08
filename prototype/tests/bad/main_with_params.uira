@@ -1,3 +1,3 @@
 package bad
-fn main(x: Int) {
+fn main(x Int) {
 }

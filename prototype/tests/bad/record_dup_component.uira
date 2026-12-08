@@ -1,2 +1,2 @@
 package bad
-record P(x: Int, x: Int)
+record P(x Int, x Int)

@@ -1,4 +1,4 @@
 package bad
-fn f(s: ?String) -> String {
+fn f(s ?String) -> String {
     return s
 }

@@ -1,4 +1,4 @@
 package bad
 enum E {
-    A(hashCode: Int)
+    A(hashCode Int)
 }

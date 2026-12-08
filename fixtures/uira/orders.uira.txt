@@ -4,15 +4,15 @@ package shop
 import java.sql.SQLException
 import fx.Db
 
-record Order(id: Long, customer: String)
+record Order(id Long, customer String)
 
 enum Lookup {
-    Found(order: Order)
+    Found(order Order)
     Missing
-    Invalid(reason: String)
+    Invalid(reason String)
 }
 
-fn find(db: Db[Order], raw: String) -> !Lookup {
+fn find(db Db[Order], raw String) -> !Lookup {
     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
     let order = (try[SQLException] db.find(id))?
     match order {
@@ -21,7 +21,7 @@ fn find(db: Db[Order], raw: String) -> !Lookup {
     }
 }
 
-fn describe(db: Db[Order], raw: String) -> !String {
+fn describe(db Db[Order], raw String) -> !String {
     let l = find(db, raw)?
     match l {
         Lookup.Found(f)   => "found {f.order.id}"

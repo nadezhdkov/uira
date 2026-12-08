@@ -1,6 +1,6 @@
 package bad
 open class A {
-    pub let s: String = "ok"
+    pub let s String = "ok"
 }
 class B : A {
     fn getS() -> ?String { return null }

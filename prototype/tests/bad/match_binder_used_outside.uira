@@ -1,10 +1,10 @@
 package bad
 enum Shape {
-    Circle(r: Int)
-    Rect(w: Int, h: Int)
+    Circle(r Int)
+    Rect(w Int, h Int)
     Empty
 }
-fn f(s: Shape) -> Int {
+fn f(s Shape) -> Int {
     match s {
         Shape.Circle(r) => r
         _ => 0

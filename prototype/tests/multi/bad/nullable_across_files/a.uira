@@ -1,2 +1,2 @@
 package p
-pub fn len(s: String) -> Int { return s.length() }
+pub fn len(s String) -> Int { return s.length() }

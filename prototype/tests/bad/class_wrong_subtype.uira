@@ -1,9 +1,9 @@
 package bad
 open class A {
-    var x: Int = 0
+    var x Int = 0
     fn m() {}
 }
 class B : A {}
-fn f(a: A) -> B {
+fn f(a A) -> B {
     return a
 }

@@ -1,5 +1,5 @@
 package bad
-record R(x: Int)
-fn f(r: R) {
+record R(x Int)
+fn f(r R) {
     r.x = 1
 }

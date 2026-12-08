@@ -1,11 +1,11 @@
 package bool_ops
 
-fn t(s: String) -> Bool {
+fn t(s String) -> Bool {
     print(s)
     return true
 }
 
-fn f(s: String) -> Bool {
+fn f(s String) -> Bool {
     print(s)
     return false
 }

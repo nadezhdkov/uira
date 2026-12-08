@@ -1,9 +1,9 @@
 package records
 
-record Point(x: Int, y: Int)
-record Line(from: Point, to: Point)
-record Person(name: String, nick: ?String)
-record Flag(on: Bool)
+record Point(x Int, y Int)
+record Line(from Point, to Point)
+record Person(name String, nick ?String)
+record Flag(on Bool)
 record Empty()
 
 fn main() {
@@ -19,7 +19,7 @@ fn main() {
     println(l.from == l.to)
     println(Person("Ana", null))
     println(Person("B", "b").nick)
-    let n: ?Point = null
+    let n ?Point = null
     println(n)
     println(n == null)
     println(Flag(true))

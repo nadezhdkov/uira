@@ -3,6 +3,6 @@ open class A : B {}
 open class B : A {
     fn m() {}
 }
-fn f(a: A) {
+fn f(a A) {
     a.m()
 }

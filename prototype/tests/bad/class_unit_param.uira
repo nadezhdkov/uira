@@ -1,4 +1,4 @@
 package bad
 class A {
-    init(x: Unit) {}
+    init(x Unit) {}
 }

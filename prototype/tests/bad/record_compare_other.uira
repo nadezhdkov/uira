@@ -1,6 +1,6 @@
 package bad
-record P(x: Int)
-record Q(x: Int)
-fn f(p: P, q: Q) -> Bool {
+record P(x Int)
+record Q(x Int)
+fn f(p P, q Q) -> Bool {
     return p == q
 }

@@ -2,15 +2,15 @@ package collections
 
 import java.util.Collections
 
-record Item(name: String, price: Int)
+record Item(name String, price Int)
 
-fn total(items: [Item]) -> Int {             // a MutList is a read-only view where a [T] is wanted
+fn total(items [Item]) -> Int {             // a MutList is a read-only view where a [T] is wanted
     var sum = 0
     for it in items { sum = sum + it.price }
     return sum
 }
 
-fn firstOr(xs: MutList[String], d: String) -> String {
+fn firstOr(xs MutList[String], d String) -> String {
     return if xs.isEmpty() { d } else { xs.get(0) ?? d }
 }
 
@@ -43,7 +43,7 @@ fn main() {
     let longs = MutList[Long]()
     longs.add(3000000000L)
     longs.add(4)
-    var big: Long = 0
+    var big Long = 0
     for n in longs { big = big + n }
     println(big)
 

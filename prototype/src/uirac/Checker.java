@@ -24,7 +24,7 @@ public final class Checker {
         final Map<String, Integer> slots = new HashMap<>();
         final Map<String, Ty> declared = new HashMap<>();   // the type a name was declared with; `types` may hold a narrower one
         final Set<String> mutable = new HashSet<>();        // the `var`s
-        final Set<String> uninit = new HashSet<>();         // `var x: T` not yet assigned on every path to here
+        final Set<String> uninit = new HashSet<>();         // `var x T` not yet assigned on every path to here
         int next;
         Env copy() {
             Env e = new Env();
@@ -650,7 +650,7 @@ public final class Checker {
         if (!thenEnds || thenEnds && elseEnds) maybeSet.addAll(maybeThen);
         if (!elseEnds || thenEnds && elseEnds) maybeSet.addAll(maybeElse);
         out.add(new Ir.If(cond, thenOut, elseOut));
-        // A `var x: T` is assigned after the `if` only if every branch that continues assigned it.
+        // A `var x T` is assigned after the `if` only if every branch that continues assigned it.
         if (!(thenEnds && elseEnds)) {
             Set<String> still = new HashSet<>();
             if (!thenEnds) still.addAll(thenEnv.uninit);
@@ -1121,7 +1121,7 @@ public final class Checker {
         block(stmts, env, Ty.Prim.UNIT, out);
         for (Module.FieldSym f : cs.fields)
             if (env.uninit.contains("this." + f.name) && f.ty != Ty.Prim.ERROR)
-                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + ": " + f.ty.show() + " = ...`"));
+                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + " " + f.ty.show() + " = ...`"));
         inInit = saved;
         return new Ir.Fn("", "<init>", withThis(cs, params), Ty.Prim.UNIT, out);
     }
@@ -1276,7 +1276,7 @@ public final class Checker {
                 variantCls = v.cls;
                 int given = p.binders() == null ? 0 : p.binders().size();
                 if (given != v.comps.size()) {
-                    report(Diag.at("U0216", p.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + (v.comps.isEmpty() ? "" : " (" + String.join(", ", v.comps.stream().map(x -> x.name() + ": " + x.ty().show()).toList()) + ")") + ", the pattern names " + given,
+                    report(Diag.at("U0216", p.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + (v.comps.isEmpty() ? "" : " (" + String.join(", ", v.comps.stream().map(x -> x.name() + " " + x.ty().show()).toList()) + ")") + ", the pattern names " + given,
                             v.comps.isEmpty() ? null : "name each one, or `_` to ignore it"));
                     for (String name : p.binders() == null ? List.<String>of() : p.binders())         // the names exist (as errors) so the body does not cascade
                         if (!name.equals("_") && !armEnv.types.containsKey(name)) { armEnv.types.put(name, Ty.Prim.ERROR); armEnv.declared.put(name, Ty.Prim.ERROR); armEnv.slots.put(name, armEnv.next++); }
@@ -1384,7 +1384,7 @@ public final class Checker {
         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.recordByClass(classes.get(c.name())) != null) {
             Module.RecordSym rs = module.recordByClass(classes.get(c.name()));
             if (rs.comps.size() != args.size()) {
-                report(Diag.at("U0216", c.pos(), "`" + rs.ast.name() + "` has " + rs.comps.size() + " component" + (rs.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", rs.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
+                report(Diag.at("U0216", c.pos(), "`" + rs.ast.name() + "` has " + rs.comps.size() + " component" + (rs.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", rs.comps.stream().map(p -> p.name() + " " + p.ty().show()).toList()) + "), not " + args.size()));
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             StringBuilder d = new StringBuilder("(");
@@ -1398,7 +1398,7 @@ public final class Checker {
             if (v == null) { report(Diag.at("U0203", c.pos(), "enum `" + es.ast.name() + "` has no variant `" + c.name() + "`", "its variants are " + String.join(", ", es.variants.stream().map(x -> x.name).toList()))); return new Ir.Lit(0, Ty.Prim.ERROR); }
             if (v.comps.size() != args.size() || v.comps.isEmpty()) {
                 report(Diag.at("U0216", c.pos(), v.comps.isEmpty() ? "`" + es.ast.name() + "." + v.name + "` has no components: write it without parentheses"
-                        : "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", v.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
+                        : "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", v.comps.stream().map(p -> p.name() + " " + p.ty().show()).toList()) + "), not " + args.size()));
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             StringBuilder d = new StringBuilder("(");

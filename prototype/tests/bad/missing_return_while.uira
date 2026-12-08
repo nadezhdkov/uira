@@ -1,4 +1,4 @@
 package bad
-fn f(n: Int) -> Int {
+fn f(n Int) -> Int {
     while n > 0 { return 1 }
 }

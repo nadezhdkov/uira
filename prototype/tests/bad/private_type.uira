@@ -1,2 +1,2 @@
 package bad
-private record R(x: Int)
+private record R(x Int)

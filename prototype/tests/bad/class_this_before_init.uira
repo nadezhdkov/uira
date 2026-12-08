@@ -1,6 +1,6 @@
 package bad
 class A {
-    var x: Int
+    var x Int
     init() {
         helper()
         this.x = 1

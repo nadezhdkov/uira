@@ -1,4 +1,4 @@
 package bad
 fn f() {
-    let x: Int
+    let x Int
 }

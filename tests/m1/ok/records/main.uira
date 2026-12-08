@@ -1,8 +1,8 @@
 // case: records. Construction, read-only components, structural equality, toString, use as a Map key.
 package records
 
-record Point(x: Int, y: Int)
-record Line(from: Point, to: Point)
+record Point(x Int, y Int)
+record Line(from Point, to Point)
 
 fn main() {
     let p = Point(1, 2)

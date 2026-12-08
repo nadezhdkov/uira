@@ -1,0 +1,5 @@
+package bad
+class Box {
+    pub var size: Int
+    init() { size = 0 }
+}

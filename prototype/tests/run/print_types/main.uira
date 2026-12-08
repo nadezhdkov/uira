@@ -7,6 +7,6 @@ fn main() {
     print(7)
     print(false)
     println("")
-    let n: ?String = null
+    let n ?String = null
     println(n)
 }

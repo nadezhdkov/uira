@@ -1,5 +1,5 @@
 package bad
 class A {}
-fn f(a: A) -> Int {
+fn f(a A) -> Int {
     return a.z
 }

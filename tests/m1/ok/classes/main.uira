@@ -7,9 +7,9 @@ interface Named {
 }
 
 open class Animal {
-    pub var energy: Int
-    init(energy: Int) { this.energy = energy }
-    fn eat(n: Int) { energy = energy + n }
+    pub var energy Int
+    init(energy Int) { this.energy = energy }
+    fn eat(n Int) { energy = energy + n }
     fn sound() -> String { return "..." }
 }
 

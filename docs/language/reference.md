@@ -6,6 +6,7 @@ example is in [docs/02-tour.md](../02-tour.md).
 
 | Section | Decision | Status |
 | ------- | -------- | ------ |
+| Declarations: `name Type`, `-> T`, `class A : B`, `init`, layout | [ADR 0013](../decisions/0013-declaration-syntax.md) | accepted |
 | Files, packages, modules, visibility (`pub`, `private`) | [ADR 0004](../decisions/0004-visibility.md) | provisional |
 | `let`, `var`, expressions, control flow, `match` | [CHARTER](../../CHARTER.md) section 3 | proposed |
 | Numbers, overflow, `+%`, `Rune`, strings | [ADR 0005](../decisions/0005-numeric-semantics.md) | proposed |

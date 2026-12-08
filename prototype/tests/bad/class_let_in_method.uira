@@ -1,6 +1,6 @@
 package bad
 class A {
-    let x: Int = 0
+    let x Int = 0
     fn m() {
         x = 1
     }
