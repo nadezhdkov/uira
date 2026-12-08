@@ -1,0 +1,13 @@
+package strings_edges
+
+fn main() {
+    println("{r"\"}")
+    println("""
+        a
+        """.trim())
+    println("[{"x"}]")
+    println("")
+    println("""
+        {"q"}
+        """)
+}

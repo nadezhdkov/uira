@@ -96,6 +96,8 @@ public final class CompilerTest {
         rejects("unterminated_string", "U0102", 3);
         rejects("unclosed_brace", "U0102", 3);
         rejects("bad_escape", "U0102", 3);
+        rejects("block_interp_pos", "U0201", 5);
+        rejects("block_dedent", "U0102", 5);
         // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
         rejects("not_in_target_jdk", "U0203", 3);
         // The same program that failed for lack of a stub passes with it.
