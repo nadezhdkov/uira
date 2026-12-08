@@ -27,7 +27,7 @@ Uira (pronounced "wee-RAH", from Tupi *uirá*, "bird") is a statically typed lan
 bytecode. A programmer who knows Java can read it in a day, and a team can write a service in it without null
 surprises, with recoverable failures as values, and with direct interop with the Java libraries they already use.
 
-> **Nothing is implemented yet.** This repository is the design: the [charter](CHARTER.md), the
+> **Only a prototype compiler exists (M0).** This repository is the design: the [charter](CHARTER.md), the
 > [decisions](docs/decisions/), the [documentation](docs/README.md) and the Java [fixtures](fixtures/README.md) that the
 > compiler will have to pass. The example below is the proposed syntax, not a working program.
 
@@ -75,10 +75,11 @@ More in [docs/02-tour.md](docs/02-tour.md).
 | ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, written by hand and tested with `javac` |
 | Java fixtures: a hostile library, four test programs, both directions | [`make fixtures`](fixtures/README.md) |
 | Stubs: contracts for Java libraries without nullness annotations ([ADR 0008](docs/decisions/0008-stubs.md)) | format and a prototype checker, tested (M0 task 3) |
-| Bytecode tooling comparison, minimal round trip | M0 tasks 4 and 5 |
+| Bytecode tooling comparison ([ADR 0009](docs/decisions/0009-bytecode-emitter.md)), minimal round trip and the compiler language, Java 25 ([ADR 0010](docs/decisions/0010-compiler-language.md)) | done (M0) |
+| Standard library policy, derived JSON, single-file run ([ADR 0011](docs/decisions/0011-standard-library-and-ideas.md)) | proposed |
 | Compiler, runtime jar, formatter, language server, Gradle plugin | not started |
 
-No performance claims are made until there are benchmarks. The compiler's implementation language is decided by M0.
+No performance claims are made until there are benchmarks. The compiler is written in Java 25.
 
 ## The design in one table
 
