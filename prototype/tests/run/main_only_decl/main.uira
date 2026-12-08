@@ -1,0 +1,5 @@
+package main_only_decl
+
+fn main() {
+    var x: Int
+}

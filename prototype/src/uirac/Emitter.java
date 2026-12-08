@@ -58,7 +58,7 @@ public final class Emitter {
                 }
                 if (isMain && fn.body().isEmpty()) { c.return_(); return; }       // the library refuses an empty try block
                 if (isMain) {
-                    c.trying(t -> { for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s, loops); },
+                    c.trying(t -> { t.nop(); for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s, loops); },   // nop: a body of only `var x: T` emits nothing, and the library refuses an empty try block
                             h -> h.catchingAll(k -> k.invokestatic(PANIC, "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ClassDesc.of("java.lang.Throwable"))).return_()));
                     c.return_();
                     return;
