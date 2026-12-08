@@ -1,56 +1,72 @@
-# Charter (draft 2)
+# Charter (draft 3)
 
-Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: written by
-Claude after five rounds with Codex (`rounds/`). Only the M0 prototype compiler exists (`prototype/`). Decisions are **agreed** by both unless
-marked **PROVISIONAL** (proposed by one side, accepted by the other, to be confirmed by M0 or, for success injection, M1) or
-**OPEN**. The formatter and the ADR habit come from the owner's other language, Harpia.
+Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: draft 3, 2026-12-08. The owner
+decided that Uira is **an independent, modern language that runs on the JVM** ([ADR 0015](docs/decisions/0015-independent-language.md)); this
+draft rewrites the vision, principle, non-goals and milestones accordingly. Frozen decisions of sections 3 that the change does not touch
+stay as agreed in `rounds/` 1 to 40. Decisions are **agreed** unless marked **PROVISIONAL** or **OPEN**. The formatter and the ADR habit
+come from the owner's other language, Harpia.
 
 ## 1. Vision
 
-A small language for the JVM for backend services. A programmer who knows Java can read it in a day; a team can
-write a service with it without null surprises, with recoverable failures as values, and with direct Java interop
-within documented limits.
+Uira is **the owner's own programming language**: statically typed, fast, modern and small enough to learn quickly, with no null
+surprises, recoverable failures as values, and a Go-like concurrency model (blocking-style code on lightweight tasks, channels,
+structured lifetimes). It runs on the JVM, and Java is a **feature, not the purpose**: Uira programs call Java libraries and Java can
+call Uira, but a newcomer can write and understand a useful service without thinking in Java classes.
 
-**Promise (one sentence):** non-null means non-null, recoverable failures are values, and Java libraries remain
-directly usable within documented limits. (Panics, reflection and framework magic stay outside the promise of *avoiding* them; a panic still keeps its identity
-and stack trace, and boundary checks still run.)
+**Promise (one sentence):** non-null means non-null, recoverable failures are values, tasks have structured lifetimes, and Java
+libraries remain usable within documented limits. (Panics, reflection and framework magic stay outside the promise of *avoiding* them;
+a panic keeps its identity and stack trace, and boundary checks still run.) GC pauses, data races, deadlocks, resource exhaustion and
+foreign-code failures still exist; the language does not claim otherwise.
 
-Design budgets, as pressure rather than guarantees: the normative core fits in about 40 pages, at most about 35
-keywords, one preferred way to write each common thing.
+**Independence.** Uira owns its semantics, standard-library API, collections, task and channel runtime, compiler, bytecode, build tool,
+formatter, test runner and error messages. It depends on the JVM platform (bytecode rules, JIT, GC, memory model, JDK networking, files
+and cryptography). The rule that keeps this honest, **so that no outside bug can block the project while we wait for a fix**:
 
-It is not a Kotlin clone. Where it looks like Kotlin it is because the JVM asks for it. The difference is what the
-types promise at the Java boundary, and that absence and recoverable failures are in the types, not in conventions.
+1. nothing the user sees is tied to a library we do not control: the standard library exposes Uira types and APIs, never `java.util.*`;
+   Java sits behind a thin Uira layer (`uira.runtime`), so an implementation can be replaced without changing any Uira program;
+2. collections, algorithms and channels are written in Uira over minimal JVM primitives (arrays, virtual threads, IO);
+3. the runtime ships pre-compiled and the JDK version is pinned for distribution; a workaround in the emitted bytecode is always possible,
+   and a patched OpenJDK is the last resort;
+4. the compiler and the bytecode are ours: no `javac`, and no third-party bytecode library (the JDK's own class-file API is used);
+5. tests run against more than one JDK (21 and the concurrency baseline);
+6. the IR does not depend on JVM details, so a second backend stays possible (it is not planned: native code is Harpia's mission).
+
+A JVM bug (JIT, GC, verifier) can only be worked around or patched, never fixed instantly; that is the cost of the JVM and is written
+down, not hidden.
+
+Design budgets, as pressure rather than guarantees: a short language tutorial (about 25 pages; the standard library, concurrency and
+interop references are counted apart), at most about 35 keywords, one preferred way to write each common thing.
+
+Success criterion: **a newcomer can write and understand a useful service in Uira without thinking in Java classes, and can still call
+Java when needed.**
 
 ## 1b. What we take from Kof, and what we do not
 
-Kof (github.com/KofLang/Kof4j) states its identity in a few lines, a principle list and a pipeline diagram. We copy the
-*form*: one paragraph of identity, a short list of principles, honest status.
+Kof (github.com/KofLang/Kof4j) was read on 2026-12-08 (documentation, not code). It has its own frontend, a typed stack-machine IR and
+several backends (JVM bytecode through ASM, native assembly, JS, and an IR interpreter). The separation *language, compiler, target* is
+the one Uira keeps.
 
 Taken:
-- **Human first.** A declaration says the intention without ceremony: `record User(name String, email String)` is the
-  whole class. Less code must not mean less capability.
-- **Compile directly.** No Java source and no `javac` in between: source, checker, own IR, bytecode. A small typed IR
-  (calls, checks, catches, returns) exists from M0; it is not speculative multi-backend infrastructure. Direct
-  emission and an owned frontend are architecture, not proof of safety.
-- **No needless magic** (our reading of Kof's spirit, not a quotation): an abstraction is good if it removes real
-  complexity, bad if it only hides it.
-- **Errors found at compile time** where statically detectable (boundary checks deliberately fail at run time), and a language that does not change meaning between tools.
+- **Human first**: `record User(name String, email String)` is the whole class. Less code must not mean less capability.
+- **Compile directly**: source, checker, own typed IR, verifier, bytecode. No Java source and no `javac`.
+- **IR independent of the backend**, and a **runtime that is pre-compiled and linked by use** (small modules), not generated as text and
+  compiled with `javac` on the user's machine (a problem Kof's own audit lists).
+- **`spawn` and channels on virtual threads**, with structured scopes added (Kof joins tasks only at program exit).
+- **Tests, formatter, debugger (DAP) and language server** as part of the tool.
+- **Errors found at compile time** where statically detectable; the language does not change meaning between tools.
 
 Not taken, on purpose:
-- **Several backends** (JVM, native, script, web). One backend until the language is proven; the IR is designed so a
-  second backend is possible, not promised.
-- **"The platform solves HTTP, ORM, DI and serialization."** Uira defers integrated HTTP, ORM, DI and serialization to
-  keep v1 small; it uses the Java ecosystem for them, and optional ecosystem adapters remain possible. The language
-  makes the *boundary* safe and short.
-- **"Drastically reduce complexity"** as a claim. Our promises are the three in section 1, each testable.
-
-Principles of Uira, in the same spirit: smaller than Java, no hidden null, recoverable failures as explicit values, one preferred way,
-every Java boundary visible in the types.
+- **Many backends at once** (native, JS, Android): one backend until the language is proven.
+- **Polling `select`** (Kof polls every millisecond): Uira's `select` must block.
+- **Loose subtyping** (Kof accepts any class where another is expected): the IR verifier exists to forbid this.
+- **Breadth claims** ("many worlds") as identity; our promises are the ones in section 1, each testable.
 
 ## 2. Principle
 
-**Java compatibility without weakening our own type guarantees.** When Java's semantics conflict with ours, our
-guarantees survive and the friction is explicit, visible in the code at the boundary.
+**Our own language first; Java compatibility without weakening our guarantees.** Language design decisions are made for Uira
+programmers, not for Java's shapes. When Java's semantics conflict with ours, our guarantees survive and the friction is explicit,
+visible in the code at the boundary. Java interop is bounded: a sound, documented subset, with unsupported constructs rejected clearly
+rather than guessed.
 
 ## 3. Frozen decisions
 
@@ -90,10 +106,12 @@ guarantees survive and the friction is explicit, visible in the code at the boun
 - Builders produce read-only results without claiming deep immutability. Boundary element checks stay necessary.
 - Persistent collections are a future library, not the default.
 
-### Interop first (F3)
-- Milestone one is bidirectional interop: our code calls Java and Java calls ours. The compiler's implementation
-  language is chosen after that experiment (candidates: Kotlin, Java, Rust).
+### Interop (F3, revised)
+- Essential: calling Java, exporting APIs Java can call, callbacks, arrays, primitives and strings, and explicit failure adapters.
+  Optional: inheriting from arbitrary Java classes, reflection-driven frameworks, full source-level Java parity.
 - We guarantee predictable mappings and explicit adapters, not identical ergonomics in both directions.
+- Java types do not appear in the standard-library API; Java collections keep explicit interop names. A conversion says whether it
+  copies, boxes or aliases.
 
 ### Numbers and text
 - `Int` is 32-bit; `Long`, `Short`, `Byte` map exactly to the JVM primitives; `Char` is a UTF-16 unit and exists
@@ -150,24 +168,31 @@ guarantees survive and the friction is explicit, visible in the code at the boun
 
 Visibility is capped by the containing type. Constructors follow concrete methods.
 
-### Concurrency
-- Ordinary blocking code on virtual threads (Java 21+, **PROVISIONAL**). No new keywords in v1.
-- Structured task scopes are a **library API**: children cannot outlive the scope, a failing child requests
-  cancellation of its siblings, scope exit waits for its children, cancellation is cooperative. No promise of race
-  freedom: locks, atomics and queues come from Java. Channels and mutex wrappers come later.
+### Concurrency (revised, PROVISIONAL until M4)
+- Blocking-style code on virtual threads; **no function colouring** (no `async`/`await`/`suspend`): the same function runs directly or
+  under `spawn`. Baseline JDK 25 (stable virtual-thread primitives only, behind an owned runtime).
+- **One concurrency keyword: `spawn`.** `scope`, `Task`, `Channel`, deadlines and `join` are standard library.
+- Every task belongs to a scope; leaving the scope joins its children; a failure requests cancellation of siblings, waits for them and
+  returns the failure (secondary failures are kept); no detached tasks by default. Cancellation is cooperative and cannot kill
+  uncooperative Java code.
+- `Channel[T]`: capacity zero is a rendezvous; `close` drains the buffer and then receive returns `Closed` (never null); sending after
+  close is a defined error. `select` comes after channels, blocks without polling, and commits exactly one arm.
+- Channels synchronize publication but do not transfer ownership; no promise of race freedom. Deadlocks are diagnosed (task and channel
+  dumps, deadlines, test timeouts), not promised away.
 
-### Build and tooling
-- A standalone compiler CLI that takes sources and a resolved classpath, plus a thin Gradle plugin. Gradle handles
-  dependencies and packaging; no manifest, resolver or Maven plugin of our own in v1.
-- A formatter that aligns code automatically, error codes with help text, tests with every feature and short
-  decision records (ADRs): carried over from Harpia.
+### Build and tooling (revised)
+- An own `uira` CLI: `new`, `build`, `run`, `test`, `fmt`. A thin Gradle plugin is an adapter, not the required interface.
+- Libraries are exported as JARs with their runtime dependencies declared. Package management starts with a manifest, local packages,
+  exact versions and a lockfile; no public registry in v1.
+- A formatter that aligns code automatically, error codes with help text, tests with every feature and short decision records (ADRs).
 
 ## 4. Non-goals for v1
 
-Persistent collections by default; tuples; extensions; reified generics; macros; user overloads; implicit error
-conversions; checked-exception effects; automatic exception wrapping; deep immutability; race-freedom guarantees;
-concurrency keywords; native or JS targets; a package manager; an ORM, dependency injection or an integrated web framework; universal framework compatibility; compatibility
-with arbitrary Java reflection or bytecode generation.
+Macros; user-declared overloads (except what Java inheritance needs); reified generics; a second backend; deep immutability;
+race-freedom guarantees; checked-exception effects; automatic exception wrapping; implicit error conversions; an integrated web
+framework, ORM or dependency injection; universal framework compatibility; compatibility with arbitrary Java reflection.
+Reversed from draft 2: concurrency keywords (one, `spawn`), the package manager (own CLI and modest package system), tuples and
+extension functions (scheduled after generics and lambdas, tuples limited and extensions imported and statically resolved).
 
 ## 5. Milestones
 
@@ -183,16 +208,17 @@ implementation-language choice.
 
 | | Content | Acceptance |
 |---|---|---|
-| M0 | The first milestone: an interop experiment; pick the compiler's language | A Java -> language -> Java fixture covering signatures, nullness, callbacks, exceptions and generics |
-| M1 | Executable core | The CLI compiles multi-file programs with control flow, records, enums, classes and checked arithmetic; positive and negative tests pass |
-| M2 | Boundary guarantees | Adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads |
-| M3 | Backend integration | A Gradle-built HTTP service uses a published Java web framework, a database library, annotations and typed recovery; Java tests consume its API |
-| M4 | v1 readiness | Published compiler and plugin reproduce that service from a clean checkout; the specification and the conformance suite agree |
+| M0, M1 | done: interop experiment; executable core | see `changelog/` |
+| M2 | **Close the boundary** | a sound, documented interop subset: lambdas and callbacks, `Result`/`!T`/`?`/`fail`, construction safety, Java to Uira to Java examples; adversarial corpus passes; unsupported constructs fail clearly; no known accepted nullness hole |
+| M3 | **Uira core** | generic functions and enums, nested `match`, inference, own collection ABI, primitive specialization prototype, `uira` CLI, formatter, tests; collections and a useful application written in Uira with no Java in ordinary imports |
+| M4 | **Runtime and standard library** | IO, text, time, JSON, scopes, tasks, channels (`select` last); a real concurrent service; cancellation and channel stress tests; documented performance measurements |
+| M5 | **Distribution** | package resolution, published JARs, editor support, reproducible builds; an outside user installs, builds, tests and consumes a library without repository-specific instructions |
+| M6 | **v1.0** | compatibility, documentation, security, deployment; independent users run maintained applications; ABI and upgrade policy published |
 
 ## 6. Open questions
 
 1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
-2. Compiler implementation language (decided by M0).
+2. Compiler implementation language: Java (prototype); revisit when the compiler is written in Uira (bootstrapping is not a goal yet).
 3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
    plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
 4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
