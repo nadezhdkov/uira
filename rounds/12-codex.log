@@ -1,0 +1,1415 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-roundtrip/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25413-c7de-7462-b010-89c3df835607
+--------
+user
+Round 12, from Claude. PR #8, branch feat/round-trip, /home/hope/Documents/projects/uira-roundtrip. You picked Java 25 in round 11; I built
+the prototype. Read docs/decisions/0010-compiler-language.md, prototype/README.md, prototype/src/uirac/*.java (Checker, Emitter, JavaIndex),
+prototype/tests/java/{Caller,CompilerTest}.java and tests/ok/greetings.uira.
+
+Review hostile:
+1. Does the evidence actually justify "Java 25"? What in ADR 0010 is overclaimed, and what did the prototype NOT test that could flip the pick?
+2. Soundness holes in the checker/emitter for what it does claim (nullness, narrowing, checked calls, entry checks, Math.addExact, frames):
+   concrete failing programs please (e.g. narrowing across `let` shadowing, a call with side effects in the condition, ?T flowing through
+   a `let` with an explicit type, evaluation order, `return` in nested if/else, slot reuse in branches and verifier frames).
+3. JavaIndex: jrt:/ with a foreign java.home, class lookup by package->module, supertypes (default methods, bridge/synthetic methods,
+   varargs, non-public classes, protected/package-private), duplicate classes on classpath order. What breaks?
+4. Tests that pass vacuously.
+5. The 5 changes before merging, ordered; mark which block merge.
+Max ~550 words. End with BLOCKING / NON-BLOCKING.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the ADR, prototype, and tests, then check the claimed guarantees against concrete counterexamples.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "pwd; rg --files -g AGENTS.md -g '0010-compiler-language.md' -g README.md -g '*.java' -g greetings.uira" in /home/hope/Documents/projects/uira-roundtrip
+ succeeded in 0ms:
+/home/hope/Documents/projects/uira-roundtrip
+prototype/README.md
+prototype/tests/java/CompilerTest.java
+prototype/tests/java/Caller.java
+prototype/tests/ok/greetings.uira
+prototype/tests/lib/demo/lib/Lib.java
+prototype/src/uirac/Checker.java
+prototype/src/uirac/Emitter.java
+prototype/src/uirac/Main.java
+prototype/src/uirac/Parser.java
+prototype/src/uirac/JavaIndex.java
+prototype/src/uirac/Ir.java
+prototype/src/uirac/Ty.java
+prototype/src/uirac/Syntax.java
+prototype/src/uirac/Diag.java
+fixtures/stubs/StubTest.java
+fixtures/stubs/StubReader.java
+experiments/bytecode/Verify.java
+experiments/bytecode/MergeProbe.java
+experiments/bytecode/CfaEmitter.java
+experiments/bytecode/AsmEmitter.java
+experiments/README.md
+fixtures/java-lib/fx/Wildcards.java
+fixtures/java-lib/fx/Service.java
+fixtures/java-lib/fx/Nullable.java
+fixtures/java-lib/fx/NullReturns.java
+fixtures/java-lib/fx/NonNull.java
+fixtures/java-lib/fx/Legacy.java
+fixtures/java-lib/fx/Hostile.java
+fixtures/java-lib/fx/Exceptions.java
+fixtures/java-lib/fx/Db.java
+fixtures/java-lib/fx/Constructors.java
+fixtures/java-lib/fx/Callbacks.java
+fixtures/java-callers/JarConsumer.java
+fixtures/java-callers/Hazards.java
+fixtures/java-callers/Check.java
+fixtures/java-callers/CallUira.java
+docs/decisions/0010-compiler-language.md
+fixtures/abi-ref/uira/rt/Unit.java
+fixtures/abi-ref/uira/rt/Rune.java
+fixtures/abi-ref/uira/rt/Result.java
+fixtures/abi-ref/uira/rt/Panic.java
+fixtures/abi-ref/uira/rt/Nullable.java
+fixtures/abi-ref/uira/rt/NonNull.java
+fixtures/abi-ref/uira/rt/BoundaryViolation.java
+fixtures/abi-ref/uira/rt/Boundary.java
+docs/assets/README.md
+fixtures/abi-ref/shop/Runes.java
+fixtures/abi-ref/shop/OrdersFile.java
+fixtures/abi-ref/shop/Order.java
+fixtures/abi-ref/shop/Lookup.java
+fixtures/README.md
+docs/README.md
+README.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat docs/decisions/0010-compiler-language.md prototype/README.md prototype/src/uirac/Checker.java prototype/src/uirac/Emitter.java' in /home/hope/Documents/projects/uira-roundtrip
+ succeeded in 0ms:
+# 0010: The compiler is written in Java 25
+
+Status: proposed. Evidence: the round-trip prototype (`prototype/`, M0 task 5) and round 11 with Codex (`rounds/11-*`).
+
+## Context
+
+M0 asked for the language of the compiler to be chosen after an interop experiment. Candidates: Kotlin, Java, Rust. The owner knows
+Rust well (Harpia is a Rust compiler) and is not a Kotlin expert. The compiler must read Java class files (generic signatures,
+type annotations, record and sealed attributes, the JDK's runtime image, stubs), write class files with stack map frames, ship as a
+CLI and as a Gradle plugin, and later serve an LSP. Users always have a JDK.
+
+## Decision
+
+**Java 25**, built with `javac` and no other toolchain. The prototype is Java 25 and does the whole round trip.
+
+Reasons that decide it:
+
+1. **Reading and writing class files share one supported library** ([ADR 0009](0009-bytecode-emitter.md)): `java.lang.classfile` parsed the
+   JDK 21 runtime image (through `jrt:/`, without running that JDK) and wrote the output with frames. The prototype needed no
+   dependency. It does not do the hard part for us: generic substitution, nullness interpretation and stub reconciliation are
+   Uira's own work in any language.
+2. **No second toolchain.** A JDK 25 is enough. Kotlin would add a compiler and a build tool that do nothing the Class-File API does not.
+3. **One artifact for the CLI, the Gradle adapter and the LSP**, with no native release matrix.
+
+Strongest reasons against, kept on record:
+
+- **The owner's Rust experience** may be worth more in front-end productivity than Java's library advantage.
+- **A second JDK** (25, to run the compiler) next to the user's own raises installation, CI and offline-build friction.
+
+What Rust would cost: constant-pool decoding, modified UTF-8, descriptors and generic signatures, annotation type paths, record,
+sealed and nest attributes, JAR and JMOD reading, and, for writing, instruction layout, branch widening and a verifier-compatible
+frame analysis. Whether a maintained crate covers this is **unverified**; none was evaluated. A Rust front end could call a Java
+helper for class files, at the price of two implementations and a protocol.
+
+## What the prototype proved, and what it did not
+
+`make roundtrip` (`prototype/README.md`): a `.uira` file of 15 functions is compiled by the Java 25 compiler against the **JDK 21**
+runtime image and a separately built jar, with two stub files; plain Java 21 calls it under `-Xverify:all`.
+
+Proved (46 checks): control flow with computed frames; a `?String` checked and then used as `String` (flow typing); Java results
+are `?T` unless a stub refines them, and the same file fails without the stubs; a wrong stub is caught **at the call** by a run-time
+check (`BoundaryViolation`, with the place); Java passing null to a `String` parameter is caught at entry; Java exceptions pass
+through unwrapped; `Int` overflow throws; `@Nullable`/`@NonNull` are read back by reflection; two stubs that disagree, and a stub for
+a method that does not exist, are diagnostics (U0401, U0402); 15 rejected programs, one error code each; a typed IR printed and
+compared with a golden file. Four deliberate defects (no entry check, no call check, `?T` accepted as `T`, no narrowing) were each
+caught by the tests.
+
+**Not proved**, and so not decided here: generics (`List<T>` substitution and `Signature` parsing), reading Java nullness
+annotations, records and enums, `Result` and `?`, lambdas and callbacks, wildcard capture, long/double/arrays, library versions in
+stubs, a Gradle adapter running on a JDK 17 or 21 daemon. The Gradle claims below come from the review, not from a run.
+
+## Consequences
+
+- The compiler runs on JDK 25 and emits Java 21 class files. A Gradle plugin must compile its adapter for the daemon's baseline and
+  launch the compiler with a separate JDK 25 toolchain: a Gradle daemon on JDK 17 or 21 cannot load Class-File API classes
+  (Gradle supports Java 25 toolchains from 9.1.0). Plain `java -jar` is a real distribution; `jlink` and Native Image are options
+  to test, not assumptions.
+- A reproducible seed compiler and behavioural tests are what any future self-hosting needs; nothing here prevents it.
+
+## When to reverse this
+
+At M1, switch to Rust only if measured front-end productivity clearly dominates **and** a Rust back end passes this prototype's
+tests. If only deployment fails (the second JDK), the first move is ASM on a JDK 21 compiler, not another language.
+
+## Open questions
+
+1. Which JDK builds and tests run on; whether to bundle a runtime with `jlink`.
+2. How the Gradle adapter finds a JDK 25 when the project has none (toolchain provisioning, offline builds).
+3. Whether the seed compiler is checked in as a jar or rebuilt from a tagged commit.
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it will be thrown away
+or rewritten for M1. About 900 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`). Everything else is not parsed or is U0901.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 25 checks.
+`tests/java/CompilerTest.java` (21 checks) compiles the 15 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
+`Int` overflow throws `ArithmeticException`, not yet `uira.rt.Panic`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/**
+ * Names, types and nullness. The rules checked here are the ones the round trip must prove (ADR 0001):
+ * a `?T` is never used as a `T`, a member is never read from a `?T`, and the result of a Java call is `?T` unless a stub says
+ * otherwise. `if x == null { return ... }` narrows `x` to `T` afterwards (flow typing, local variables only).
+ */
+public final class Checker {
+    private final JavaIndex java;
+    private final List<Diag> diags = new ArrayList<>();
+    private final Map<String, String> classes = new HashMap<>();          // simple name -> internal name
+    private final Map<String, Ir.Fn> signatures = new LinkedHashMap<>();
+    private String pkg, fileClass;
+
+    /** The variables in scope with their current type (narrowing replaces the entry) and slot. */
+    private static final class Env {
+        final Map<String, Ty> types = new HashMap<>();
+        final Map<String, Integer> slots = new HashMap<>();
+        int next;
+        Env copy() { Env e = new Env(); e.types.putAll(types); e.slots.putAll(slots); e.next = next; return e; }
+    }
+
+    public Checker(JavaIndex java) { this.java = java; }
+
+    public List<Diag> diags() { return diags; }
+
+    public Ir.File check(Syntax.File f, String fileName) {
+        pkg = f.pkg();
+        fileClass = Character.toUpperCase(fileName.charAt(0)) + fileName.substring(1) + "File";
+        // java.lang is implicit, as in Java.
+        for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        for (String imp : f.imports()) classes.put(imp.substring(imp.lastIndexOf('.') + 1), imp.replace('.', '/'));
+
+        // Signatures first, so functions can call each other in any order.
+        for (Fn fn : f.fns()) {
+            List<Ir.Param> ps = new ArrayList<>();
+            for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
+            Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
+            if (signatures.containsKey(fn.name())) diags.add(Diag.at("U0205", fn.pos(), "function `" + fn.name() + "` is defined twice"));
+            signatures.put(fn.name(), new Ir.Fn(fn.name(), ps, ret, List.of()));
+        }
+        List<Ir.Fn> out = new ArrayList<>();
+        for (Fn fn : f.fns()) {
+            Ir.Fn sig = signatures.get(fn.name());
+            Env env = new Env();
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+            List<Ir.Stmt> body = new ArrayList<>();
+            boolean terminates = block(fn.body(), env, sig.ret(), body);
+            if (!terminates && sig.ret() != Ty.Prim.UNIT) diags.add(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+            out.add(new Ir.Fn(fn.name(), sig.params(), sig.ret(), body));
+        }
+        return new Ir.File(pkg, fileClass, out);
+    }
+
+    private Ty type(TypeRef t) {
+        return switch (t.name()) {
+            case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
+            case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
+            case "Unit" -> Ty.Prim.UNIT;
+            default -> {
+                String c = classes.get(t.name());
+                if (c == null) { diags.add(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
+                yield new Ty.Ref(c, t.nullable());
+            }
+        };
+    }
+
+    private Ty unsupported(Syntax.Pos p, String what) {
+        diags.add(Diag.at("U0901", p, what + " is not supported yet (planned for M1)"));
+        return Ty.Prim.ERROR;
+    }
+
+    /** Checks statements in order; returns true when the block always returns. */
+    private boolean block(List<Stmt> stmts, Env env, Ty ret, List<Ir.Stmt> out) {
+        boolean terminates = false;
+        for (Stmt s : stmts) {
+            if (terminates) { diags.add(Diag.at("U0211", s.pos(), "unreachable code after `return`")); return true; }
+            switch (s) {
+                case Let l -> {
+                    Ir.Expr init = expr(l.init(), env);
+                    Ty declared = l.type() == null ? null : type(l.type());
+                    Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
+                    if (declared != null) assign(declared, init.ty(), l.init().pos());
+                    if (ty == Ty.Prim.UNIT) { diags.add(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
+                    if (env.types.containsKey(l.name())) diags.add(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
+                    int slot = env.next++;
+                    env.types.put(l.name(), ty);
+                    env.slots.put(l.name(), slot);
+                    out.add(new Ir.Let(l.name(), slot, init));
+                }
+                case Return r -> {
+                    if (r.value() == null) {
+                        if (ret != Ty.Prim.UNIT) diags.add(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
+                        out.add(new Ir.Return(null));
+                    } else {
+                        Ir.Expr v = expr(r.value(), env);
+                        if (ret == Ty.Prim.UNIT) diags.add(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
+                        else assign(ret, v.ty(), r.value().pos());
+                        out.add(new Ir.Return(v));
+                    }
+                    terminates = true;
+                }
+                case Do d -> out.add(new Ir.Do(expr(d.expr(), env)));
+                case If i -> terminates |= ifStmt(i, env, ret, out);
+            }
+        }
+        return terminates;
+    }
+
+    private Ty nullUntyped(Let l) {
+        diags.add(Diag.at("U0202", l.pos(), "`" + l.name() + "` is `null` with no type", "write the type, for example `let " + l.name() + ": ?String = null`"));
+        return Ty.Prim.ERROR;
+    }
+
+    private boolean ifStmt(If i, Env env, Ty ret, List<Ir.Stmt> out) {
+        Ir.Expr cond = expr(i.cond(), env);
+        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) diags.add(Diag.at("U0202", i.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+        // `x == null` / `x != null` on a local nullable variable narrows it in one of the branches.
+        String narrowed = null; boolean nonNullWhenTrue = false;
+        if (i.cond() instanceof Bin b && (b.op().equals("==") || b.op().equals("!=")) && b.left() instanceof Name n && b.right() instanceof NullLit
+                && env.types.get(n.name()) instanceof Ty.Ref r && r.nullable()) {
+            narrowed = n.name(); nonNullWhenTrue = b.op().equals("!=");
+        }
+        Env thenEnv = env.copy(), elseEnv = env.copy();
+        if (narrowed != null) (nonNullWhenTrue ? thenEnv : elseEnv).types.put(narrowed, env.types.get(narrowed).withNullable(false));
+        List<Ir.Stmt> thenOut = new ArrayList<>(), elseOut = new ArrayList<>();
+        boolean thenEnds = block(i.then(), thenEnv, ret, thenOut);
+        boolean elseEnds = block(i.otherwise(), elseEnv, ret, elseOut);
+        out.add(new Ir.If(cond, thenOut, elseOut));
+        // After the `if`, a variable is non-null if the branch where it could be null always returns.
+        if (narrowed != null) {
+            boolean nullBranchEnds = nonNullWhenTrue ? elseEnds : thenEnds;
+            if (nullBranchEnds) env.types.put(narrowed, env.types.get(narrowed).withNullable(false));
+        }
+        env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
+        return thenEnds && elseEnds;
+    }
+
+    /** `to` must accept `from`. A `?T` is not a `T` (U0301). */
+    private void assign(Ty to, Ty from, Syntax.Pos at) {
+        if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
+            if (!t.nullable()) diags.add(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+            return;
+        }
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
+            if (!t.cls().equals(f.cls()) && !t.cls().equals("java/lang/Object")) { diags.add(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.nullable() && f.nullable()) diags.add(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
+                    "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
+            return;
+        }
+        if (to != from) diags.add(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
+    }
+
+    private Ir.Expr expr(Expr e, Env env) {
+        switch (e) {
+            case IntLit l -> {
+                if (l.value() > Integer.MAX_VALUE) { diags.add(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                return new Ir.Lit((int) l.value(), Ty.Prim.INT);
+            }
+            case StrLit l -> { return new Ir.Lit(l.value(), Ty.STRING); }
+            case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
+            case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
+            case Name n -> {
+                Ty t = env.types.get(n.name());
+                if (t == null) {
+                    diags.add(Diag.at("U0201", n.pos(), "unknown name `" + n.name() + "`"));
+                    return new Ir.Lit(0, Ty.Prim.ERROR);
+                }
+                return new Ir.Local(n.name(), env.slots.get(n.name()), t);
+            }
+            case Bin b -> { return bin(b, env); }
+            case Call c -> { return call(c, env); }
+        }
+    }
+
+    private Ir.Expr bin(Bin b, Env env) {
+        Ir.Expr l = expr(b.left(), env), r = expr(b.right(), env);
+        Ty lt = l.ty(), rt = r.ty();
+        if (lt == Ty.Prim.ERROR || rt == Ty.Prim.ERROR) return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
+        switch (b.op()) {
+            case "+", "-" -> {
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { diags.add(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.INT);
+            }
+            case "<", ">", "<=", ">=" -> {
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) diags.add(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`"));
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+            }
+            default -> {   // == and !=
+                boolean ok = lt == rt && lt != Ty.Prim.UNIT
+                        || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
+                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls());
+                if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
+                    diags.add(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
+                else if (!ok) diags.add(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+            }
+        }
+    }
+
+    private Ir.Expr call(Call c, Env env) {
+        List<Ir.Expr> args = new ArrayList<>();
+        for (Expr a : c.args()) args.add(expr(a, env));
+        boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
+        String where = pkg + "." + fileClass;
+
+        if (c.recv() == null) {                       // a function of this file
+            Ir.Fn sig = signatures.get(c.name());
+            if (sig == null) { diags.add(Diag.at("U0201", c.pos(), "unknown function `" + c.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            if (sig.params().size() != args.size()) { diags.add(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + sig.params().size() + " arguments, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            for (int k = 0; k < args.size(); k++) assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos());
+            StringBuilder d = new StringBuilder("(");
+            for (Ir.Param p : sig.params()) d.append(descriptor(p.ty()));
+            return new Ir.Call("self", pkg.replace('.', '/') + "/" + fileClass, c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
+        }
+
+        // `Class.method(...)`: a static call, when the name is a class and not a variable.
+        if (c.recv() instanceof Name n && !env.types.containsKey(n.name()) && classes.containsKey(n.name())) {
+            String owner = classes.get(n.name());
+            return member(c, owner, null, args, bad, true);
+        }
+        Ir.Expr recv = expr(c.recv(), env);
+        if (recv.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        if (!(recv.ty() instanceof Ty.Ref r)) { diags.add(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (r.nullable()) {
+            diags.add(Diag.at("U0304", c.pos(), "`." + c.name() + "` on `" + recv.ty().show() + "`, which can be null",
+                    "check it first: `if x == null { return ... }`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        return member(c, r.cls(), recv, args, bad, false);
+    }
+
+    private Ir.Expr member(Call c, String owner, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, boolean wantStatic) {
+        if (java.find(owner).isEmpty()) { diags.add(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        List<JavaIndex.Method> candidates = new ArrayList<>();
+        for (JavaIndex.Method m : java.methods(owner, c.name()))
+            if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
+        if (candidates.isEmpty()) {
+            diags.add(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
+        // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
+        List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
+            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty())) return false;
+            return true;
+        }).toList();
+        if (fit.size() != 1) {
+            diags.add(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+                    + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        JavaIndex.Method m = fit.get(0);
+        for (int k = 0; k < args.size(); k++) assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos());
+        String kind = wantStatic ? "static" : m.ownerIsInterface() ? "interface" : "virtual";
+        return new Ir.Call(kind, m.owner(), m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+    }
+
+    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+    private static boolean sameShape(Ty param, Ty arg) {
+        if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
+        return param == arg;
+    }
+
+    static String descriptor(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> "I"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
+            case Ty.Ref r -> "L" + r.cls() + ";";
+        };
+    }
+}
+package uirac;
+
+import java.lang.classfile.*;
+import java.lang.classfile.TypeAnnotation.*;
+import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
+import java.lang.constant.*;
+import java.lang.reflect.AccessFlag;
+import java.util.*;
+
+/** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
+public final class Emitter {
+    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
+    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, MATH = ClassDesc.of("java.lang.Math");
+
+    private Emitter() {}
+
+    public static byte[] emit(Ir.File f) {
+        ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(OBJECT);
+            for (Ir.Fn fn : f.fns()) function(cb, self, f, fn);
+        });
+    }
+
+    private static ClassDesc desc(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
+            case Ty.Ref r -> ClassDesc.ofInternalName(r.cls());
+        };
+    }
+
+    private static TypeAnnotation mark(Ty t, TargetInfo target) {
+        return TypeAnnotation.of(target, List.of(), Annotation.of(((Ty.Ref) t).nullable() ? NULLABLE : NONNULL));
+    }
+
+    private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
+        ClassDesc[] ps = fn.params().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps);
+        cb.withMethod(fn.name(), mt, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, mb -> {
+            List<TypeAnnotation> marks = new ArrayList<>();
+            if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+            for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+            if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+            mb.withCode(c -> {
+                // Java can pass null to a `T` parameter: a public function checks before it uses it.
+                for (int k = 0; k < fn.params().size(); k++) {
+                    if (fn.params().get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
+                        c.aload(k).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
+                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                    }
+                }
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s);
+                if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
+            });
+        });
+    }
+
+    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s) {
+        switch (s) {
+            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.init().ty(), l.slot()); }
+            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
+            case Ir.Return r -> {
+                if (r.value() == null) { c.return_(); return; }
+                expr(c, self, r.value());
+                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else c.ireturn();
+            }
+            case Ir.If i -> {
+                Label otherwise = c.newLabel(), end = c.newLabel();
+                cond(c, self, i.cond(), otherwise);
+                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t);
+                if (!i.otherwise().isEmpty()) {
+                    if (!endsInReturn(i.then())) c.goto_(end);
+                    c.labelBinding(otherwise);
+                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t);
+                    c.labelBinding(end);
+                } else c.labelBinding(otherwise);
+            }
+        }
+    }
+
+    private static boolean endsInReturn(List<Ir.Stmt> ss) { return !ss.isEmpty() && ss.get(ss.size() - 1) instanceof Ir.Return; }
+
+    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else c.istore(slot); }
+
+    private static void expr(CodeBuilder c, ClassDesc self, Ir.Expr e) {
+        switch (e) {
+            case Ir.Lit l -> {
+                if (l.value() == null) c.aconst_null();
+                else if (l.value() instanceof Boolean b) { if (b) c.iconst_1(); else c.iconst_0(); }
+                else c.loadConstant((ConstantDesc) l.value());
+            }
+            case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else c.iload(l.slot()); }
+            case Ir.Bin b -> {
+                switch (b.op()) {
+                    case "+", "-" -> {         // checked arithmetic (ADR 0005): overflow throws instead of wrapping
+                        expr(c, self, b.left()); expr(c, self, b.right());
+                        c.invokestatic(MATH, b.op().equals("+") ? "addExact" : "subtractExact", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                    }
+                    default -> {               // a comparison used as a value: 1 or 0
+                        Label no = c.newLabel(), end = c.newLabel();
+                        cond(c, self, b, no);
+                        c.iconst_1().goto_(end);
+                        c.labelBinding(no);
+                        c.iconst_0();
+                        c.labelBinding(end);
+                    }
+                }
+            }
+            case Ir.Call call -> {
+                if (call.recv() != null) expr(c, self, call.recv());
+                for (Ir.Expr a : call.args()) expr(c, self, a);
+                ClassDesc owner = ClassDesc.ofInternalName(call.owner());
+                MethodTypeDesc mt = MethodTypeDesc.ofDescriptor(call.desc());
+                switch (call.kind()) {
+                    case "static" -> c.invokestatic(owner, call.name(), mt, false);
+                    case "self" -> c.invokestatic(self, call.name(), mt, false);
+                    case "interface" -> c.invokeinterface(owner, call.name(), mt);
+                    default -> c.invokevirtual(owner, call.name(), mt);
+                }
+                if (call.checked()) {          // a stub promised non-null; Java does not enforce it
+                    c.dup().loadConstant(call.owner().replace('/', '.') + "." + call.name());
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
+        }
+    }
+
+    /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
+    private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
+        if (e instanceof Ir.Bin b && List.of("<", ">", "<=", ">=", "==", "!=").contains(b.op())) {
+            boolean nullCompare = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            if (nullCompare) {
+                expr(c, self, b.left());
+                if (b.op().equals("==")) c.ifnonnull(ifFalse); else c.ifnull(ifFalse);
+                return;
+            }
+            expr(c, self, b.left()); expr(c, self, b.right());
+            boolean refs = b.left().ty() instanceof Ty.Ref;
+            switch (b.op()) {
+                case "<" -> c.if_icmpge(ifFalse);
+                case ">" -> c.if_icmple(ifFalse);
+                case "<=" -> c.if_icmpgt(ifFalse);
+                case ">=" -> c.if_icmplt(ifFalse);
+                case "==" -> { if (refs) c.if_acmpne(ifFalse); else c.if_icmpne(ifFalse); }
+                default -> { if (refs) c.if_acmpeq(ifFalse); else c.if_icmpeq(ifFalse); }
+            }
+            return;
+        }
+        expr(c, self, e);
+        c.ifeq(ifFalse);
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat prototype/src/uirac/JavaIndex.java prototype/tests/java/Caller.java prototype/tests/java/CompilerTest.java prototype/tests/ok/greetings.uira prototype/src/uirac/Main.java; cat Makefile; ls build/roundtrip; ls /home/hope/.local/jdks/25/bin/java' in /home/hope/Documents/projects/uira-roundtrip
+ succeeded in 0ms:
+package uirac;
+
+import java.io.IOException;
+import java.lang.classfile.*;
+import java.lang.reflect.AccessFlag;
+import java.net.*;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Reads Java classes from class files, never by loading them: a JDK's runtime image (here the TARGET JDK 21, not the JDK this
+ * compiler runs on), jars and folders. Also holds the stubs that refine nullness (ADR 0008, a subset).
+ */
+public final class JavaIndex implements AutoCloseable {
+    /** A Java method as the compiler sees it, with the nullness that the stubs say. */
+    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked) {}
+
+    private record Contract(String nullness, String where) {}
+
+    private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
+    private final List<FileSystem> open = new ArrayList<>();
+    private Path modules;                                     // /modules of a runtime image
+    private Path packages;                                    // /packages
+    private final Map<String, Optional<ClassModel>> classes = new HashMap<>();
+    /** key: owner#name#desc#target, target is `return` or `param N` */
+    private final Map<String, Contract> contracts = new HashMap<>();
+    public final List<Diag> diags = new ArrayList<>();
+
+    /** Reads the runtime image of the JDK at `home` (a JDK 9+), without running it. */
+    public void addJdk(Path home) throws IOException {
+        URLClassLoader l = new URLClassLoader(new URL[] {home.resolve("lib/jrt-fs.jar").toUri().toURL()});
+        FileSystem fs = FileSystems.newFileSystem(URI.create("jrt:/"), Map.of("java.home", home.toString()), l);
+        open.add(fs);
+        modules = fs.getPath("/modules");
+        packages = fs.getPath("/packages");
+    }
+
+    public void addClasspath(Path jarOrDir) throws IOException {
+        if (Files.isDirectory(jarOrDir)) roots.add(jarOrDir);
+        else { FileSystem fs = FileSystems.newFileSystem(jarOrDir); open.add(fs); roots.add(fs.getPath("/")); }
+    }
+
+    @Override public void close() throws IOException { for (FileSystem f : open) f.close(); }
+
+    public Optional<ClassModel> find(String internalName) {
+        return classes.computeIfAbsent(internalName, n -> {
+            try {
+                for (Path r : roots) {
+                    Path p = r.resolve(n + ".class");
+                    if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                }
+                if (modules != null) {
+                    int slash = n.lastIndexOf('/');
+                    Path pkg = packages.resolve(n.substring(0, Math.max(slash, 0)).replace('/', '.'));
+                    if (Files.isDirectory(pkg)) {
+                        try (var mods = Files.list(pkg)) {
+                            for (Path m : (Iterable<Path>) mods::iterator) {
+                                Path p = modules.resolve(m.getFileName().toString()).resolve(n + ".class");
+                                if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                            }
+                        }
+                    }
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                diags.add(new Diag("U0404", 0, 0, "cannot read class `" + n + "`: " + e, null));
+            }
+            return Optional.empty();
+        });
+    }
+
+    // --- types of descriptors ---------------------------------------------------------------------------------------
+
+    /** The Uira type of a descriptor, or null when the prototype cannot express it (long, double, arrays, ...). */
+    static Ty ofDescriptor(String d, boolean nullableRef) {
+        return switch (d.charAt(0)) {
+            case 'I' -> Ty.Prim.INT;
+            case 'Z' -> Ty.Prim.BOOL;
+            case 'V' -> Ty.Prim.UNIT;
+            case 'L' -> new Ty.Ref(d.substring(1, d.length() - 1), nullableRef);
+            default -> null;
+        };
+    }
+
+    /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
+    public List<Method> methods(String owner, String name) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
+            for (MethodModel mm : m.get().methods()) {
+                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
+                Method jm = describe(c, iface, mm);
+                // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
+                if (jm != null && out.stream().noneMatch(o -> o.desc().equals(jm.desc()))) out.add(jm);
+            }
+            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
+            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));
+        }
+        return out;
+    }
+
+    private Method describe(String owner, boolean iface, MethodModel mm) {
+        String desc = mm.methodType().stringValue();
+        MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
+        List<Ty> params = new ArrayList<>();
+        for (int k = 0; k < s.params.size(); k++) {
+            Contract c = contracts.get(key(owner, mm.methodName().stringValue(), desc, "param " + k));
+            Ty t = ofDescriptor(s.params.get(k), c != null && c.nullness.equals("nullable"));
+            if (t == null) return null;                 // not expressible yet: the method does not exist for the prototype
+            params.add(t);
+        }
+        Contract rc = contracts.get(key(owner, mm.methodName().stringValue(), desc, "return"));
+        Ty ret = ofDescriptor(s.ret, rc == null || rc.nullness.equals("nullable"));    // an unannotated Java reference is `?T`
+        if (ret == null) return null;
+        return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref);
+    }
+
+    private static String key(String owner, String name, String desc, String target) { return owner + "#" + name + "#" + desc + "#" + target; }
+
+    private record MethodTypeDescSplit(List<String> params, String ret) {
+        static MethodTypeDescSplit of(String d) {
+            List<String> ps = new ArrayList<>();
+            int k = 1;
+            while (d.charAt(k) != ')') {
+                int s = k;
+                while (d.charAt(k) == '[') k++;
+                k = d.charAt(k) == 'L' ? d.indexOf(';', k) + 1 : k + 1;
+                ps.add(d.substring(s, k));
+            }
+            return new MethodTypeDescSplit(ps, d.substring(k + 1));
+        }
+    }
+
+    // --- stubs (the ADR 0008 format, without type paths, versions or annotations) ------------------------------------
+
+    public void addStub(Path file) throws IOException {
+        String name = file.getFileName().toString();
+        String owner = null, member = null, desc = null;
+        boolean header = false;
+        List<String> lines = Files.readAllLines(file);
+        for (int n = 0; n < lines.size(); n++) {
+            String raw = lines.get(n);
+            String line = (raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw).stripTrailing();
+            if (line.isBlank()) continue;
+            String where = name + ":" + (n + 1), t = line.strip();
+            int indent = line.length() - line.stripLeading().length();
+            if (indent == 0 && t.equals("stubs 1")) header = true;
+            else if (indent == 0 && t.startsWith("library ")) { /* coordinates and versions are not checked by the prototype */ }
+            else if (indent == 0 && t.startsWith("class ")) { owner = t.substring(6).trim().replace('.', '/'); member = null; }
+            else if (indent == 2 && t.startsWith("fn ") && owner != null) {
+                String[] p = t.split(" +");
+                if (p.length != 3) { stubError("U0403", where, "expected `fn name descriptor`"); member = null; continue; }
+                member = p[1]; desc = p[2];
+                Optional<ClassModel> cm = find(owner);
+                boolean exists = cm.isPresent() && cm.get().methods().stream().anyMatch(m -> m.methodName().stringValue().equals(p[1]) && m.methodType().stringValue().equals(p[2]));
+                if (!exists) { stubError("U0402", where, "`" + owner.replace('/', '.') + "` has no method `" + p[1] + "` with descriptor `" + p[2] + "`"); member = null; }
+            } else if (indent == 4 && member != null) {
+                String[] p = t.split(" +");
+                String target = p[0].equals("return") && p.length == 2 ? "return" : p[0].equals("param") && p.length == 3 ? "param " + p[1] : null;
+                String value = p.length >= 2 ? p[p.length - 1] : "";
+                if (target == null || !(value.equals("nullable") || value.equals("nonnull"))) { stubError("U0403", where, "expected `return nullable|nonnull` or `param N nullable|nonnull`"); continue; }
+                String k = key(owner, member, desc, target);
+                Contract old = contracts.get(k);
+                if (old != null && !old.nullness.equals(value)) { stubError("U0401", where, "two stubs disagree: " + old.where + " says " + old.nullness + ", " + where + " says " + value); continue; }
+                contracts.putIfAbsent(k, new Contract(value, where));
+            } else stubError("U0403", where, "unexpected line");
+        }
+        if (!header) stubError("U0403", name, "the file does not start with `stubs 1`");
+        classes.clear();     // methods are described lazily, with the contracts known now
+    }
+
+    private void stubError(String code, String where, String msg) { diags.add(new Diag(code, 0, 0, where + ": " + msg, null)); }
+}
+import demo.GreetingsFile;
+import java.lang.reflect.*;
+import uira.rt.*;
+
+/**
+ * Plain Java 21 calling what the Uira compiler wrote: the proof that the round trip works. Compiled by javac against the
+ * generated classes only; run with -Xverify:all.
+ */
+public final class Caller {
+    static int passed, failed;
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+    static void throwsA(Class<? extends Throwable> type, Runnable r, String what) {
+        try { r.run(); failed++; System.out.println("FAIL: " + what + " (nothing thrown)"); }
+        catch (Throwable t) { if (t.getClass() == type) passed++; else { failed++; System.out.println("FAIL: " + what + " (threw " + t + ")"); } }
+    }
+
+    public static void main(String[] a) throws Exception {
+        that(GreetingsFile.clamp(5, 0, 3) == 3 && GreetingsFile.clamp(-5, 0, 3) == 0 && GreetingsFile.clamp(2, 0, 3) == 2, "clamp: both branches and the fall-through");
+        that(GreetingsFile.inc(41) == 42 && GreetingsFile.twice(1) == 3, "a function calls another of the same file");
+        that(GreetingsFile.describe(-1).equals("negative") && GreetingsFile.describe(0).equals("zero") && GreetingsFile.describe(9).equals("positive"), "if/else with returns on every path");
+        that(GreetingsFile.length(null) == 0 && GreetingsFile.length("abc") == 3, "a ?String is checked, then used as String");
+        that(GreetingsFile.orDefault(null, "x").equals("x") && GreetingsFile.orDefault("y", "x").equals("y"), "`if s != null { return s }` narrows");
+        that(GreetingsFile.shout("  hi ").equals("HI"), "trim().toUpperCase() through two non-null stubs");
+        that(GreetingsFile.sameText("a", "a") && !GreetingsFile.sameText("a", "b"), "a Bool from a Java call");
+        that(GreetingsFile.parse("42") == 42, "Integer.parseInt");
+        that(GreetingsFile.greet("ana").equals("hello ana"), "a library call that honours its stub");
+        that(GreetingsFile.maybe("k").equals("k") && GreetingsFile.maybe("") == null, "an unstubbed Java result is ?String and can be returned as such");
+
+        // The contract is enforced where Java breaks it.
+        throwsA(NumberFormatException.class, () -> GreetingsFile.parse("x"), "a Java exception passes through unchanged (no wrapping)");
+        throwsA(BoundaryViolation.class, () -> GreetingsFile.lookup("k"), "a stub that is wrong is caught at the call: BoundaryViolation");
+        throwsA(BoundaryViolation.class, () -> GreetingsFile.shout(null), "Java passes null to a String parameter: BoundaryViolation at entry");
+        throwsA(BoundaryViolation.class, () -> GreetingsFile.greet(null), "...in every public function");
+        throwsA(ArithmeticException.class, () -> GreetingsFile.inc(Integer.MAX_VALUE), "Int overflow does not wrap");
+        try { GreetingsFile.shout(null); } catch (BoundaryViolation e) { that(e.getMessage().contains("demo.GreetingsFile.shout(s)"), "the message says where: " + e.getMessage()); }
+        try { GreetingsFile.lookup("k"); } catch (BoundaryViolation e) { that(e.getMessage().contains("Lib.hostile"), "...and which Java call broke the promise: " + e.getMessage()); }
+
+        // The ABI of ADR 0002 as Java reflection sees it.
+        Class<?> c = GreetingsFile.class;
+        that(c.getName().equals("demo.GreetingsFile") && Modifier.isFinal(c.getModifiers()), "greetings.uira in package demo is the final class demo.GreetingsFile");
+        Method length = c.getMethod("length", String.class);
+        that(Modifier.isStatic(length.getModifiers()), "a function is a public static method");
+        that(length.getAnnotatedParameterTypes()[0].isAnnotationPresent(Nullable.class), "`?String` parameter carries @Nullable");
+        that(c.getMethod("shout", String.class).getAnnotatedParameterTypes()[0].isAnnotationPresent(NonNull.class), "`String` parameter carries @NonNull");
+        that(c.getMethod("shout", String.class).getAnnotatedReturnType().isAnnotationPresent(NonNull.class), "`String` return carries @NonNull");
+        that(c.getMethod("maybe", String.class).getAnnotatedReturnType().isAnnotationPresent(Nullable.class), "`?String` return carries @Nullable");
+        that(c.getMethod("clamp", int.class, int.class, int.class).getReturnType() == int.class, "Int is a primitive int");
+        that(c.getMethod("sameText", String.class, String.class).getReturnType() == boolean.class, "Bool is a primitive boolean");
+
+        System.out.println("Caller: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import uirac.Main;
+
+/** Every error code the prototype produces has a program that produces it, and nothing else. Runs on JDK 25. */
+public final class CompilerTest {
+    static int passed, failed;
+    static Path jdk21, tests;
+
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    /** Compiles `file`; returns the exit code and what the compiler printed to stderr. */
+    static Map.Entry<Integer, String> compile(String file, String... stubs) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try {
+            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21,
+                    List.of(Path.of(System.getProperty("lib"))), Arrays.stream(stubs).map(tests::resolve).toList(), false);
+        } finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
+    static void rejects(String file, String code, int line, String... stubs) throws Exception {
+        var r = compile("bad/" + file + ".uira", stubs);
+        String errs = r.getValue();
+        long count = errs.lines().filter(l -> l.contains(": error[")).count();
+        that(r.getKey() == 1 && errs.contains("error[" + code + "]") && errs.contains(file + ".uira:" + line + ":") && count == 1,
+                file + ": exactly one error, " + code + " at line " + line + ", got:\n" + errs);
+    }
+
+    public static void main(String[] a) throws Exception {
+        jdk21 = Path.of(a[0]);
+        tests = Path.of(a[1]);
+
+        var ok = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/lib.stub");
+        that(ok.getKey() == 0 && ok.getValue().isEmpty(), "greetings.uira compiles with its stubs: " + ok.getValue());
+
+        // Without the stubs, the same program is rejected where a Java result is used as non-null.
+        var bare = compile("ok/greetings.uira");
+        that(bare.getKey() == 1 && bare.getValue().contains("error[U0304]") && bare.getValue().contains("error[U0301]"),
+                "without stubs every Java result is ?T: the same file fails with U0304 and U0301:\n" + bare.getValue());
+
+        rejects("nullable_receiver", "U0304", 3);
+        rejects("nullable_as_nonnull", "U0301", 3);
+        rejects("nullable_argument", "U0301", 3);
+        rejects("no_stub_chain", "U0304", 3);
+        rejects("null_into_nonnull", "U0301", 3);
+        rejects("type_mismatch", "U0202", 3);
+        rejects("missing_return", "U0210", 2);
+        rejects("unknown_name", "U0201", 3);
+        rejects("unknown_method", "U0203", 3);
+        rejects("always_false", "U0305", 3);
+        rejects("narrowing_lost", "U0304", 4);
+        rejects("int_overflow_literal", "U0102", 3);
+        rejects("syntax", "U0101", 2);
+        rejects("unsupported", "U0901", 2);
+        rejects("unreachable", "U0211", 4);
+        // The same program that failed for lack of a stub passes with it.
+        var chain = compile("bad/no_stub_chain.uira", "stubs/jdk.stub");
+        that(chain.getKey() == 0, "no_stub_chain compiles once the stub says trim() is non-null: " + chain.getValue());
+
+        // Stub diagnostics.
+        var conflict = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/conflict.stub", "stubs/lib.stub");
+        that(conflict.getKey() == 1 && conflict.getValue().contains("error[U0401]") && conflict.getValue().contains("jdk.stub:6") && conflict.getValue().contains("conflict.stub:5"),
+                "two stubs that disagree: U0401 naming both lines:\n" + conflict.getValue());
+        var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
+        that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
+
+        // The IR is what the golden file says.
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(buf, true));
+        try { Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
+                List.of(tests.resolve("stubs/jdk.stub"), tests.resolve("stubs/lib.stub")), true); }
+        finally { System.setOut(old); }
+        Path golden = tests.resolve("ok/greetings.ir");
+        if (System.getenv("UIRA_BLESS") != null) Files.writeString(golden, buf.toString());
+        that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
+
+        System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+package demo
+import demo.lib.Lib
+
+// Control flow and checked Int arithmetic.
+fn clamp(x: Int, lo: Int, hi: Int) -> Int {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    return x
+}
+
+fn inc(x: Int) -> Int {
+    return x + 1
+}
+
+fn describe(n: Int) -> String {
+    if n < 0 {
+        return "negative"
+    } else {
+        if n == 0 { return "zero" }
+        return "positive"
+    }
+}
+
+// A `?String` must be checked before it is used; after the check it is a `String`.
+fn length(s: ?String) -> Int {
+    if s == null { return 0 }
+    return s.length()
+}
+
+fn orDefault(s: ?String, other: String) -> String {
+    if s != null { return s }
+    return other
+}
+
+// `trim` and `toUpperCase` return non-null by stub (tests/stubs/jdk.stub), so they chain.
+fn shout(s: String) -> String {
+    return s.trim().toUpperCase()
+}
+
+fn sameText(a: String, b: String) -> Bool {
+    return a.equals(b)
+}
+
+fn parse(s: String) -> Int {
+    return Integer.parseInt(s)
+}
+
+fn greet(name: String) -> String {
+    return Lib.greeting(name)
+}
+
+// The stub says non-null; the library returns null. The compiled code must stop it at the call.
+fn lookup(key: String) -> String {
+    return Lib.hostile(key)
+}
+
+// Without a stub the result is `?String`: it is returned as such and the caller deals with it.
+fn maybe(key: String) -> ?String {
+    return Lib.maybe(key)
+}
+
+fn twice(x: Int) -> Int {
+    let y = inc(x)
+    return inc(y)
+}
+package uirac;
+
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * uirac [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT file.uira
+ *
+ * M0 prototype: the smallest compiler that reads Java the way ADR 0001 says and writes the ABI of ADR 0002.
+ * Exit code: 0 compiled, 1 diagnostics, 2 usage.
+ */
+public final class Main {
+    public static void main(String[] a) throws Exception {
+        Path jdk = null, out = null, src = null;
+        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        boolean ir = false;
+        for (int k = 0; k < a.length; k++) {
+            switch (a[k]) {
+                case "--jdk" -> jdk = Path.of(a[++k]);
+                case "--cp" -> cp.add(Path.of(a[++k]));
+                case "--stub" -> stubs.add(Path.of(a[++k]));
+                case "--ir" -> ir = true;
+                case "-d" -> out = Path.of(a[++k]);
+                default -> src = Path.of(a[k]);
+            }
+        }
+        if (src == null || out == null || jdk == null) { System.err.println("usage: uirac --jdk <target JDK home> [--cp jar]... [--stub file]... [--ir] -d <out> file.uira"); System.exit(2); }
+        System.exit(run(src, out, jdk, cp, stubs, ir));
+    }
+
+    public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
+        String file = src.getFileName().toString();
+        String name = file.substring(0, file.lastIndexOf('.'));
+        List<Diag> diags = new ArrayList<>();
+        Syntax.File ast;
+        try { ast = Parser.parse(Files.readString(src)); }
+        catch (Parser.ParseError e) { System.err.println(e.diag.render(file)); return 1; }
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk);
+            for (Path p : cp) java.addClasspath(p);
+            for (Path s : stubs) java.addStub(s);
+            Checker checker = new Checker(java);
+            Ir.File ir = checker.check(ast, name);
+            diags.addAll(java.diags);
+            diags.addAll(checker.diags());
+            diags.sort(Comparator.comparingInt(Diag::line).thenComparingInt(Diag::col));
+            if (!diags.isEmpty()) { for (Diag d : diags) System.err.println(d.render(file)); return 1; }
+            if (printIr) System.out.print(Ir.print(ir));
+            Path target = out.resolve(ir.pkg().replace('.', '/')).resolve(ir.className() + ".class");
+            Files.createDirectories(target.getParent());
+            Files.write(target, Emitter.emit(ir));
+            return 0;
+        }
+    }
+}
+# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+JAVAC ?= javac
+JAVA  ?= java
+OUT   := build/fixtures
+
+.PHONY: help fixtures bytecode roundtrip clean
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+	@rm -rf $(OUT) && mkdir -p $(OUT)
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs -name '*.java')
+	$(JAVA) -cp $(OUT) CallUira
+	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
+	$(JAVA) -cp $(OUT) StubTest fixtures/stubs
+
+JAVA25 ?= $(HOME)/.local/jdks/25/bin
+ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
+BC     := build/bytecode
+
+bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
+	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
+	$(JAVAC) --release 21 -d $(BC)/rt fixtures/abi-ref/uira/rt/Nullable.java fixtures/abi-ref/uira/rt/NonNull.java fixtures/abi-ref/uira/rt/Rune.java
+	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
+	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
+	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
+	$(JAVA25)/java -cp $(BC)/tools25 CfaEmitter $(BC)/cfa
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
+	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+clean: ## Remove build output
+	rm -rf build
+
+JDK21 ?= /usr/lib/jvm/java-21-openjdk
+RT    := build/roundtrip
+
+roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
+	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/lib $(RT)/out $(RT)/test
+	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	$(JAVAC) --release 21 -d $(RT)/rt fixtures/abi-ref/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/lib prototype/tests/lib/demo/lib/Lib.java
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java
+	$(JAVA25)/java -Dlib=$(RT)/lib -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
+	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt -d $(RT)/test prototype/tests/java/Caller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib Caller
+compiler
+lib
+out
+rt
+test
+/home/hope/.local/jdks/25/bin/java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Two accepted cases appear to emit invalid bytecode: storing a typed `null` local and comparing `null` on the left. Shadowing is rejected, and conditions are emitted once; I haven’t found the suggested narrowing or duplicate-evaluation bugs. I’m checking member lookup and which test claims exceed the fixtures.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n 'fn |parse\\(|static|jrt|25|24' prototype/src/uirac/Parser.java docs/decisions/0009-bytecode-emitter.md; ls /home/hope/.local/jdks/25/bin/jshell; find .. -name AGENTS.md -print" in /home/hope/Documents/projects/uira-roundtrip
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/jshell --class-path build/roundtrip/compiler <<'EOF'
+import uirac.*;
+import java.nio.file.*;
+class Loader extends ClassLoader { Class<?> def(byte[] b) { return defineClass(null,b,0,b.length); } }
+var j = new JavaIndex();
+j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\"));
+for (var body : java.util.List.of(\"fn f() -> ?String { let x: ?String = null return x }\", \"fn f(s: ?String) -> Bool { return null == s }\", \"fn f(a: Bool, b: Bool) -> Int { if a { if b { return 1 } else { return 2 } } else { return 3 } }\", \"fn f(b: Bool) -> Int { if b { let x = 1 } else { let y = \\\"s\\\" } return 0 }\")) { try { var c = new Checker(j); var ir = c.check(Parser.parse(\"package demo\\n\" + body), \"probe\"); System.out.println(c.diags()); var bytes = Emitter.emit(ir); System.out.println(java.util.Arrays.toString(new Loader().def(bytes).getDeclaredMethods())); } catch(Throwable t) { System.out.println(t); } }
+j.close();
+/exit
+EOF" in /home/hope/Documents/projects/uira-roundtrip
+ exited 1 in 1621ms:
+Launching JShell execution engine threw: FailOverExecutionControlProvider: FAILED: 0:jdi:hostname(127.0.0.1) --
+  Exception: java.net.SocketException: Operation not permitted
+                  java.base/sun.nio.ch.Net.socket0(Native Method)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:501)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:495)
+                  java.base/sun.nio.ch.NioSocketImpl.create(NioSocketImpl.java:471)
+                  java.base/java.net.ServerSocket.getImpl(ServerSocket.java:255)
+FailOverExecutionControlProvider: FAILED: 1:jdi:launch(true) --
+  Exception: java.net.SocketException: Operation not permitted
+                  java.base/sun.nio.ch.Net.socket0(Native Method)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:501)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:495)
+                  java.base/sun.nio.ch.NioSocketImpl.create(NioSocketImpl.java:471)
+                  java.base/java.net.ServerSocket.getImpl(ServerSocket.java:255)
+FailOverExecutionControlProvider: FAILED: 2:jdi --
+  Exception: java.net.SocketException: Operation not permitted
+                  java.base/sun.nio.ch.Net.socket0(Native Method)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:501)
+                  java.base/sun.nio.ch.Net.serverSocket(Net.java:495)
+                  java.base/sun.nio.ch.NioSocketImpl.create(NioSocketImpl.java:471)
+                  java.base/java.net.ServerSocket.getImpl(ServerSocket.java:255)
+
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/jshell --execution local --class-path build/roundtrip/compiler <<'EOF'
+import uirac.*;
+import java.nio.file.*;
+class Loader extends ClassLoader { Class<?> def(byte[] b) { return defineClass(null,b,0,b.length); } }
+var j = new JavaIndex();
+j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\"));
+for (var body : java.util.List.of(\"fn f() -> ?String { let x: ?String = null return x }\", \"fn f(s: ?String) -> Bool { return null == s }\", \"fn f(a: Bool, b: Bool) -> Int { if a { if b { return 1 } else { return 2 } } else { return 3 }\", \"fn f(b: Bool) -> Int { if b { let x = 1 } else { let y = \\\"s\\\" } return 0 }\")) { try { var c = new Checker(j); var ir = c.check(Parser.parse(\"package demo\\n\" + body), \"probe\"); System.out.println(c.diags()); var bytes = Emitter.emit(ir); System.out.println(java.util.Arrays.toString(new Loader().def(bytes).getDeclaredMethods())); } catch(Throwable t) { System.out.println(t); } }
+j.close();
+/exit
+EOF" in /home/hope/Documents/projects/uira-roundtrip
+ exited 1 in 34978ms:
+docs/decisions/0009-bytecode-emitter.md:17:| | ASM 9.11.1 | Class-File API (JDK 25) |
+docs/decisions/0009-bytecode-emitter.md:20:| Runs on | any JDK from 8 | the compiler must run on JDK 24 or later (25 is an LTS) |
+docs/decisions/0009-bytecode-emitter.md:37:itself, so a new class file version needs no new library. Keep ASM as the fallback if the compiler has to run on a JDK before 24.
+docs/decisions/0009-bytecode-emitter.md:44:- The compiler's own build needs JDK 25 (an LTS) while the programs it emits target 21.
+prototype/src/uirac/Parser.java:11:    public static final class ParseError extends RuntimeException {
+prototype/src/uirac/Parser.java:19:    public static File parse(String src) {
+/home/hope/.local/jdks/25/bin/jshell
+find: ‘../bedwars/server/mysql/#innodb_redo’: Permission denied
+../esc/AGENTS.md
+../armorstand-editor-engine/AGENTS.md
+../react/website/AGENTS.md
+../react/AGENTS.md
+../claude-toolkit/AGENTS.md
+../fallowlight/AGENTS.md
+../bedwars2/.worktree/test-combo/tests/bots/node_modules/macaddress/AGENTS.md
+find: ‘../bedwars/server/mysql/#innodb_temp’: Permission denied
+find: ‘../bedwars/server/mysql/mysql’: Permission denied
+find: ‘../bedwars/server/mysql/performance_schema’: Permission denied
+find: ‘../bedwars/server/mysql/sys’: Permission denied
+find: ‘../bedwars/server/mysql/SkyCraft’: Permission denied
+find: ‘../criativo-server/data/mysql/#innodb_redo’: Permission denied
+../bedwars/server/bots/node_modules/macaddress/AGENTS.md
+../asthrum/AGENTS.md
+../skyblock/aetherion/AGENTS.md
+../skyblock/aetherion-bots/node_modules/macaddress/AGENTS.md
+../skyblock/aetherion-setupux/AGENTS.md
+../skyblock/HypixelRecreation/AGENTS.md
+../skyblock/aether/AGENTS.md
+../skyblock/aether/aetherskin/AGENTS.md
+../skyblock/aether/aethervia/AGENTS.md
+../skyblock/aether-window-clicks/AGENTS.md
+../skyblock/aether-window-clicks/aetherskin/AGENTS.md
+../skyblock/aether-window-clicks/aethervia/AGENTS.md
+../skyblock/aetherion-item-tooltip/AGENTS.md
+../skyblock/aetherion-menu-ampersand/AGENTS.md
+../skyblock/aetherion-preview-lab/AGENTS.md
+../criativo/.worktrees/docs-bridge-feito/AGENTS.md
+../criativo/AGENTS.md
+find: ‘../criativo-server/data/mysql/#innodb_temp’: Permission denied
+find: ‘../criativo-server/data/mysql/mysql’: Permission denied
+find: ‘../criativo-server/data/mysql/performance_schema’: Permission denied
+find: ‘../criativo-server/data/mysql/sys’: Permission denied
+find: ‘../criativo-server/data/mysql/criativo’: Permission denied
+find: ‘../criativo-test/data/mysql/#innodb_redo’: Permission denied
+../criativo-server/bots/node_modules/macaddress/AGENTS.md
+../terrario/AGENTS.md
+../terrario-anim-a1/AGENTS.md
+../terrario-anim-a2/AGENTS.md
+../terrario-w1-trees/AGENTS.md
+../terrario-w3-structures/AGENTS.md
+../fluentia/AGENTS.md
+../deep-contract/AGENTS.md
+../exploitable/.claude/worktrees/agent-a35eaafa70af4e14e/AGENTS.md
+../exploitable/.claude/worktrees/agent-a35eaafa70af4e14e/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-abd06cf57cea0d300/AGENTS.md
+../exploitable/.claude/worktrees/agent-abd06cf57cea0d300/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-a5e3797946656cbda/AGENTS.md
+../exploitable/.claude/worktrees/agent-a5e3797946656cbda/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-ac53e537b81afcee3/AGENTS.md
+../exploitable/.claude/worktrees/agent-ac53e537b81afcee3/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-ae4ab3f8dcdaafbfc/AGENTS.md
+../exploitable/.claude/worktrees/agent-ae4ab3f8dcdaafbfc/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-aa5e0fa0582db2210/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-aa5e0fa0582db2210/AGENTS.md
+../exploitable/.claude/worktrees/agent-a991d8d582e9f9ee8/AGENTS.md
+../exploitable/.claude/worktrees/agent-a991d8d582e9f9ee8/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-abe320f4b126ecede/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-abe320f4b126ecede/AGENTS.md
+../exploitable/.claude/worktrees/agent-a35a66fe1f046d668/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/.claude/worktrees/agent-a35a66fe1f046d668/AGENTS.md
+../exploitable/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../exploitable/AGENTS.md
+../minusversion/.claude/worktrees/agent-a788433e4395cbddc/AGENTS.md
+../minusversion/.claude/worktrees/agent-aaf346bc3a445c609/AGENTS.md
+../minusversion/.claude/worktrees/agent-aaf346bc3a445c609/node_modules/macaddress/AGENTS.md
+../minusversion/.claude/worktrees/agent-aaa368094e9dee599/AGENTS.md
+../minusversion/.claude/worktrees/agent-aaa368094e9dee599/node_modules/macaddress/AGENTS.md
+../minusversion/AGENTS.md
+../minusversion/node_modules/macaddress/AGENTS.md
+../minusdata/node_modules/macaddress/AGENTS.md
+../minusdata/AGENTS.md
+../exploitable-single-binary/AGENTS.md
+../exploitable-single-binary/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../criativo-hikari/AGENTS.md
+../skycraft/AGENTS.md
+../skycraft/hotbar/AGENTS.md
+find: ‘../criativo-test/data/mysql/#innodb_temp’: Permission denied
+find: ‘../criativo-test/data/mysql/mysql’: Permission denied
+find: ‘../criativo-test/data/mysql/performance_schema’: Permission denied
+find: ‘../criativo-test/data/mysql/sys’: Permission denied
+find: ‘../criativo-test/data/mysql/criativo’: Permission denied
+../exploitable-housing/AGENTS.md
+../exploitable-housing/node_modules/.pnpm/macaddress@0.5.4/node_modules/macaddress/AGENTS.md
+../bridge/AGENTS.md
+../spar/.claude/worktrees/agent-a71eeadae7cecab7b/AGENTS.md
+../spar/.claude/worktrees/agent-ae76bad5d12865645/AGENTS.md
+../spar/.claude/worktrees/agent-aff718ff8c6e279cd/AGENTS.md
+../spar/.claude/worktrees/agent-a9ff03f5f9cdbd08f/AGENTS.md
+../spar/.claude/worktrees/agent-af330d25742b41cac/AGENTS.md
+../spar/.claude/worktrees/agent-a176a2bccc9c2bc76/AGENTS.md
+../spar/.claude/worktrees/agent-aa5093b8596ca6c59/AGENTS.md
+../spar/.claude/worktrees/agent-aa907e754c85a1727/AGENTS.md
+../spar/.claude/worktrees/agent-a0904cc0878eb9c14/AGENTS.md
+../spar/.claude/worktrees/agent-add0705b0a4c3eb42/AGENTS.md
+../spar/.claude/worktrees/agent-a08ef9d60599b112e/AGENTS.md
+../spar/.claude/worktrees/input-status/AGENTS.md
+../spar/.claude/worktrees/docs-en/AGENTS.md
+../spar/.claude/worktrees/i18n/AGENTS.md
+../spar/.claude/worktrees/record/AGENTS.md
+../spar/.claude/worktrees/traj/AGENTS.md
+../spar/.claude/worktrees/memory/AGENTS.md
+../spar/.claude/worktrees/freeze/AGENTS.md
+../spar/.claude/worktrees/timings/AGENTS.md
+../spar/.claude/worktrees/turn/AGENTS.md
+../spar/.claude/worktrees/p45/AGENTS.md
+../spar/.claude/worktrees/anystart/AGENTS.md
+../spar/.claude/worktrees/lastflight/AGENTS.md
+../spar/.claude/worktrees/macro/AGENTS.md
+../spar/.claude/worktrees/coverage/AGENTS.md
+../spar/reference/parkourcalculatormod/AGENTS.md
+../spar/AGENTS.md
+../aseprite-ai-artist-src/aseprite-ai-artist/AGENTS.md
+../juscloud-estrutura-de-trabalho/AGENTS.md
+../skyn/node_modules/.pnpm/next@16.4.5_@opentelemetry+api@1.10.0_@playwright+test@1.65.0_@types+node@24.19.2_react_455a116f59a90c6268330f87a8cb244c/node_modules/next/AGENTS.md
+../skyn-skins/apps/web/AGENTS.md
+../skyn-skins/node_modules/.pnpm/next@16.4.5_@opentelemetry+api@1.10.0_@playwright+test@1.65.0_@types+node@24.19.2_react_455a116f59a90c6268330f87a8cb244c/node_modules/next/AGENTS.md
+../bots/AGENTS.md
+../bots/clients/minusversion-host/node_modules/macaddress/AGENTS.md
+../hypixel-recreation-test/repo/AGENTS.md
+../bots-protocol/AGENTS.md
+../bots-brain-service/AGENTS.md
+../forge/AGENTS.md
+../bots-physics/AGENTS.md
+../bots-world-model/AGENTS.md
+../bots-client-task/AGENTS.md
+../bots-motor/AGENTS.md
+../bots-motor/clients/minusversion-host/node_modules/macaddress/AGENTS.md
+../bots-esc-maps/AGENTS.md
+../bots-nav-climb/AGENTS.md
+../bots-nav-partial/AGENTS.md
+../bots-nav-merged/AGENTS.md
+../bots-nav-speed/AGENTS.md
+../bots-nav-diagnose/AGENTS.md
+../bots-nav-fixes/AGENTS.md
+../bots-nav-links/AGENTS.md
+../bots-atlas/AGENTS.md
+../bots-decision/AGENTS.md
+../bots-sim/AGENTS.md
+../bots-tactics/AGENTS.md
+../esc-bots-stack/AGENTS.md
+../hopp/AGENTS.md
+../codetrail/node_modules/cytoscape/AGENTS.md
+../whope/AGENTS.md
+../whope-json/AGENTS.md
+
+codex
+Java 25 is a defensible **provisional choice**, not a conclusion this experiment proves. Review below is source-based; sandbox restrictions prevented executable probes.
+
+1. **[BLOCKS] Fix accepted programs that emit invalid bytecode.** With `package demo`:
+
+   ```text
+   fn f() -> ?String {
+       let x: ?String = null
+       return x
+   }
+   fn g(s: ?String) -> Bool { return null == s }
+   ```
+
+   `f` passes checking, but `Ir.Let` retains only the initializer type: `NULL` selects `istore` after `aconst_null`. `g` selects `if_icmp*` because the left operand is `NULL`, despite both stack operands being references. Both violate verifier typing. Preserve the local’s declared type and classify null as a reference consistently.
+
+2. **[BLOCKS] Fix interface invocation and inaccessible declaring owners.** Given Java `public interface I { static int n() { return 1; } }`, Uira `return I.n()` emits `invokestatic(..., false)`: the constant-pool reference incorrectly identifies a class method. Separately, `public Child extends package-private Base`, with public `Base.n()`, resolves to inaccessible `Base`; emitting that owner can produce `IllegalAccessError` although Java can call `child.n()`. Check class/module accessibility and choose legal symbolic owners. Public-only filtering also rejects legitimate same-package package-private/protected access.
+
+3. **[BLOCKS] Replace broad soundness claims with adversarial regressions.** Several suggested holes are **not demonstrated**: shadowing is rejected with U0206; explicitly declaring `let x: String = nullableValue` invokes `assign`; conditions execute once; emitted receivers precede arguments, and operands evaluate left-to-right. Entry checks and checked-result checks appear structurally correct. `+`/`-` use exact arithmetic.
+
+   However, test nested returning branches, branch-local slot reuse across reference/primitive types, receiver/argument side-effect ordering, ignored checked results, subtraction overflow, and non-first parameter entry checks. `endsInReturn` misses recursively terminating conditionals, producing unreachable jumps; that alone does not establish invalid frames. Branch slots are reused, but post-branch allocation advances beyond both branches. Neither deserves an invented failure claim.
+
+4. **[BLOCKS] Repair misleading test evidence and ADR wording.** The two message assertions pass vacuously when nothing throws; earlier `throwsA` checks catch missing exceptions, but these checks independently disappear and no fixed count is enforced. `UIRA_BLESS` writes the actual IR before comparing it, making that comparison tautological—even `UIRA_BLESS=0` enables it. The golden run’s exit status is ignored. `NumberFormatException` does not test **checked** exceptions. Greetings contains **13**, not 15 functions; `roundtrip` supplies a directory, not a separately built jar.
+
+5. **[NON-BLOCKING, but required before finalizing the language decision] Expand the comparison and index probes.** Foreign `java.home` is explicitly supplied; don’t claim it silently reads the host. Prove provenance with differing class versions/members. Package-to-module lookup ignores exports and readability. Classpath duplicates correctly use first-root order, but roots also precede platform classes. Full-descriptor deduplication makes covariant bridges ambiguous; breadth-first traversal is not Java’s most-specific default-method resolution and inherits interface statics incorrectly. Varargs are effectively omitted with arrays.
+
+   Unmeasured factors that could reverse the pick: Rust frontend productivity/crate coverage, Kotlin interoperability, generic/type-annotation interpretation, target-classpath hierarchy resolution for frames, indexing scale, and offline Gradle deployment. “One artifact” conflicts with the baseline-compatible adapter requirement; Kotlin’s compiler adds more than class-file functionality.
+
+BLOCKING
+hook: Stop
+hook: Stop Completed
+tokens used
+23,665
+Java 25 is a defensible **provisional choice**, not a conclusion this experiment proves. Review below is source-based; sandbox restrictions prevented executable probes.
+
+1. **[BLOCKS] Fix accepted programs that emit invalid bytecode.** With `package demo`:
+
+   ```text
+   fn f() -> ?String {
+       let x: ?String = null
+       return x
+   }
+   fn g(s: ?String) -> Bool { return null == s }
+   ```
+
+   `f` passes checking, but `Ir.Let` retains only the initializer type: `NULL` selects `istore` after `aconst_null`. `g` selects `if_icmp*` because the left operand is `NULL`, despite both stack operands being references. Both violate verifier typing. Preserve the local’s declared type and classify null as a reference consistently.
+
+2. **[BLOCKS] Fix interface invocation and inaccessible declaring owners.** Given Java `public interface I { static int n() { return 1; } }`, Uira `return I.n()` emits `invokestatic(..., false)`: the constant-pool reference incorrectly identifies a class method. Separately, `public Child extends package-private Base`, with public `Base.n()`, resolves to inaccessible `Base`; emitting that owner can produce `IllegalAccessError` although Java can call `child.n()`. Check class/module accessibility and choose legal symbolic owners. Public-only filtering also rejects legitimate same-package package-private/protected access.
+
+3. **[BLOCKS] Replace broad soundness claims with adversarial regressions.** Several suggested holes are **not demonstrated**: shadowing is rejected with U0206; explicitly declaring `let x: String = nullableValue` invokes `assign`; conditions execute once; emitted receivers precede arguments, and operands evaluate left-to-right. Entry checks and checked-result checks appear structurally correct. `+`/`-` use exact arithmetic.
+
+   However, test nested returning branches, branch-local slot reuse across reference/primitive types, receiver/argument side-effect ordering, ignored checked results, subtraction overflow, and non-first parameter entry checks. `endsInReturn` misses recursively terminating conditionals, producing unreachable jumps; that alone does not establish invalid frames. Branch slots are reused, but post-branch allocation advances beyond both branches. Neither deserves an invented failure claim.
+
+4. **[BLOCKS] Repair misleading test evidence and ADR wording.** The two message assertions pass vacuously when nothing throws; earlier `throwsA` checks catch missing exceptions, but these checks independently disappear and no fixed count is enforced. `UIRA_BLESS` writes the actual IR before comparing it, making that comparison tautological—even `UIRA_BLESS=0` enables it. The golden run’s exit status is ignored. `NumberFormatException` does not test **checked** exceptions. Greetings contains **13**, not 15 functions; `roundtrip` supplies a directory, not a separately built jar.
+
+5. **[NON-BLOCKING, but required before finalizing the language decision] Expand the comparison and index probes.** Foreign `java.home` is explicitly supplied; don’t claim it silently reads the host. Prove provenance with differing class versions/members. Package-to-module lookup ignores exports and readability. Classpath duplicates correctly use first-root order, but roots also precede platform classes. Full-descriptor deduplication makes covariant bridges ambiguous; breadth-first traversal is not Java’s most-specific default-method resolution and inherits interface statics incorrectly. Varargs are effectively omitted with arrays.
+
+   Unmeasured factors that could reverse the pick: Rust frontend productivity/crate coverage, Kotlin interoperability, generic/type-annotation interpretation, target-classpath hierarchy resolution for frames, indexing scale, and offline Gradle deployment. “One artifact” conflicts with the baseline-compatible adapter requirement; Kotlin’s compiler adds more than class-file functionality.
+
+BLOCKING

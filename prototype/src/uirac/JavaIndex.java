@@ -1,0 +1,184 @@
+package uirac;
+
+import java.io.IOException;
+import java.lang.classfile.*;
+import java.lang.reflect.AccessFlag;
+import java.net.*;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Reads Java classes from class files, never by loading them: a JDK's runtime image (here the TARGET JDK 21, not the JDK this
+ * compiler runs on), jars and folders. Also holds the stubs that refine nullness (ADR 0008, a subset).
+ */
+public final class JavaIndex implements AutoCloseable {
+    /** A Java method as the compiler sees it, with the nullness that the stubs say. */
+    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked) {}
+
+    private record Contract(String nullness, String where) {}
+
+    private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
+    private final List<FileSystem> open = new ArrayList<>();
+    private Path modules;                                     // /modules of a runtime image
+    private Path packages;                                    // /packages
+    private final Map<String, Optional<ClassModel>> classes = new HashMap<>();
+    /** key: owner#name#desc#target, target is `return` or `param N` */
+    private final Map<String, Contract> contracts = new HashMap<>();
+    public final List<Diag> diags = new ArrayList<>();
+
+    /** Reads the runtime image of the JDK at `home` (a JDK 9+), without running it. */
+    public void addJdk(Path home) throws IOException {
+        URLClassLoader l = new URLClassLoader(new URL[] {home.resolve("lib/jrt-fs.jar").toUri().toURL()});
+        FileSystem fs = FileSystems.newFileSystem(URI.create("jrt:/"), Map.of("java.home", home.toString()), l);
+        open.add(fs);
+        modules = fs.getPath("/modules");
+        packages = fs.getPath("/packages");
+    }
+
+    public void addClasspath(Path jarOrDir) throws IOException {
+        if (Files.isDirectory(jarOrDir)) roots.add(jarOrDir);
+        else { FileSystem fs = FileSystems.newFileSystem(jarOrDir); open.add(fs); roots.add(fs.getPath("/")); }
+    }
+
+    @Override public void close() throws IOException { for (FileSystem f : open) f.close(); }
+
+    public boolean isPublic(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.PUBLIC)).orElse(false); }
+
+    public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
+
+    public Optional<ClassModel> find(String internalName) {
+        return classes.computeIfAbsent(internalName, n -> {
+            try {
+                for (Path r : roots) {
+                    Path p = r.resolve(n + ".class");
+                    if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                }
+                if (modules != null) {
+                    int slash = n.lastIndexOf('/');
+                    Path pkg = packages.resolve(n.substring(0, Math.max(slash, 0)).replace('/', '.'));
+                    if (Files.isDirectory(pkg)) {
+                        try (var mods = Files.list(pkg)) {
+                            for (Path m : (Iterable<Path>) mods::iterator) {
+                                Path p = modules.resolve(m.getFileName().toString()).resolve(n + ".class");
+                                if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                            }
+                        }
+                    }
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                diags.add(new Diag("U0404", 0, 0, "cannot read class `" + n + "`: " + e, null));
+            }
+            return Optional.empty();
+        });
+    }
+
+    // --- types of descriptors ---------------------------------------------------------------------------------------
+
+    /** The Uira type of a descriptor, or null when the prototype cannot express it (long, double, arrays, ...). */
+    static Ty ofDescriptor(String d, boolean nullableRef) {
+        return switch (d.charAt(0)) {
+            case 'I' -> Ty.Prim.INT;
+            case 'Z' -> Ty.Prim.BOOL;
+            case 'V' -> Ty.Prim.UNIT;
+            case 'L' -> new Ty.Ref(d.substring(1, d.length() - 1), nullableRef);
+            default -> null;
+        };
+    }
+
+    /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
+    public List<Method> methods(String owner, String name) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
+            for (MethodModel mm : m.get().methods()) {
+                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
+                if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
+                Method jm = describe(c, iface, mm);
+                // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
+                if (jm != null && out.stream().noneMatch(o -> o.desc().equals(jm.desc()))) out.add(jm);
+            }
+            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
+            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));
+        }
+        return out;
+    }
+
+    private Method describe(String owner, boolean iface, MethodModel mm) {
+        String desc = mm.methodType().stringValue();
+        MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
+        List<Ty> params = new ArrayList<>();
+        for (int k = 0; k < s.params.size(); k++) {
+            Contract c = contracts.get(key(owner, mm.methodName().stringValue(), desc, "param " + k));
+            Ty t = ofDescriptor(s.params.get(k), c != null && c.nullness.equals("nullable"));
+            if (t == null) return null;                 // not expressible yet: the method does not exist for the prototype
+            params.add(t);
+        }
+        Contract rc = contracts.get(key(owner, mm.methodName().stringValue(), desc, "return"));
+        Ty ret = ofDescriptor(s.ret, rc == null || rc.nullness.equals("nullable"));    // an unannotated Java reference is `?T`
+        if (ret == null) return null;
+        return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref);
+    }
+
+    private static String key(String owner, String name, String desc, String target) { return owner + "#" + name + "#" + desc + "#" + target; }
+
+    private record MethodTypeDescSplit(List<String> params, String ret) {
+        static MethodTypeDescSplit of(String d) {
+            List<String> ps = new ArrayList<>();
+            int k = 1;
+            while (d.charAt(k) != ')') {
+                int s = k;
+                while (d.charAt(k) == '[') k++;
+                k = d.charAt(k) == 'L' ? d.indexOf(';', k) + 1 : k + 1;
+                ps.add(d.substring(s, k));
+            }
+            return new MethodTypeDescSplit(ps, d.substring(k + 1));
+        }
+    }
+
+    // --- stubs (the ADR 0008 format, without type paths, versions or annotations) ------------------------------------
+
+    public void addStub(Path file) throws IOException {
+        String name = file.getFileName().toString();
+        String owner = null, member = null, desc = null;
+        boolean header = false;
+        List<String> lines = Files.readAllLines(file);
+        for (int n = 0; n < lines.size(); n++) {
+            String raw = lines.get(n);
+            String line = (raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw).stripTrailing();
+            if (line.isBlank()) continue;
+            String where = name + ":" + (n + 1), t = line.strip();
+            int indent = line.length() - line.stripLeading().length();
+            if (indent == 0 && t.equals("stubs 1")) header = true;
+            else if (indent == 0 && t.startsWith("library ")) { /* coordinates and versions are not checked by the prototype */ }
+            else if (indent == 0 && t.startsWith("class ")) { owner = t.substring(6).trim().replace('.', '/'); member = null; }
+            else if (indent == 2 && t.startsWith("fn ") && owner != null) {
+                String[] p = t.split(" +");
+                if (p.length != 3) { stubError("U0403", where, "expected `fn name descriptor`"); member = null; continue; }
+                member = p[1]; desc = p[2];
+                Optional<ClassModel> cm = find(owner);
+                boolean exists = cm.isPresent() && cm.get().methods().stream().anyMatch(m -> m.methodName().stringValue().equals(p[1]) && m.methodType().stringValue().equals(p[2]));
+                if (!exists) { stubError("U0402", where, "`" + owner.replace('/', '.') + "` has no method `" + p[1] + "` with descriptor `" + p[2] + "`"); member = null; }
+            } else if (indent == 4 && member != null) {
+                String[] p = t.split(" +");
+                String target = p[0].equals("return") && p.length == 2 ? "return" : p[0].equals("param") && p.length == 3 ? "param " + p[1] : null;
+                String value = p.length >= 2 ? p[p.length - 1] : "";
+                if (target == null || !(value.equals("nullable") || value.equals("nonnull"))) { stubError("U0403", where, "expected `return nullable|nonnull` or `param N nullable|nonnull`"); continue; }
+                String k = key(owner, member, desc, target);
+                Contract old = contracts.get(k);
+                if (old != null && !old.nullness.equals(value)) { stubError("U0401", where, "two stubs disagree: " + old.where + " says " + old.nullness + ", " + where + " says " + value); continue; }
+                contracts.putIfAbsent(k, new Contract(value, where));
+            } else stubError("U0403", where, "unexpected line");
+        }
+        if (!header) stubError("U0403", name, "the file does not start with `stubs 1`");
+        classes.clear();     // methods are described lazily, with the contracts known now
+    }
+
+    private void stubError(String code, String where, String msg) { diags.add(new Diag(code, 0, 0, where + ": " + msg, null)); }
+}

@@ -1,0 +1,41 @@
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it will be thrown away
+or rewritten for M1. About 900 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`). Everything else is not parsed or is U0901.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/java/CompilerTest.java` (23 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
+`Int` overflow throws `ArithmeticException`, not yet `uira.rt.Panic`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.

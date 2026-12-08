@@ -1,7 +1,7 @@
 # Architecture overview
 
-**Status: planned. Nothing is built.** The compiler's implementation language (Kotlin, Java or Rust) is chosen by M0, so
-this page names stages, not files.
+**Status: planned. Only the M0 prototype exists (`prototype/`, about 1000 lines, a tiny subset).** The compiler will be written in
+**Java 25** ([ADR 0010](../decisions/0010-compiler-language.md)). This page names stages, not files.
 
 Uira turns `.uira` source into JVM class files directly: no Java source in between, no `javac`.
 

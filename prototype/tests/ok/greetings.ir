@@ -1,0 +1,74 @@
+file demo.GreetingsFile
+fn clamp(x: Int, lo: Int, hi: Int) -> Int
+  if (< x#0:Int lo#1:Int)
+    return lo#1:Int
+  if (> x#0:Int hi#2:Int)
+    return hi#2:Int
+  return x#0:Int
+fn inc(x: Int) -> Int
+  return (+ x#0:Int 1)
+fn describe(n: Int) -> String
+  if (< n#0:Int 0)
+    return "negative"
+  else
+    if (== n#0:Int 0)
+      return "zero"
+    return "positive"
+fn length(s: ?String) -> Int
+  if (== s#0:?String null)
+    return 0
+  return (virtual java/lang/String.length()I : Int recv=s#0:String)
+fn orDefault(s: ?String, other: String) -> String
+  if (!= s#0:?String null)
+    return s#0:String
+  return other#1:String
+fn shout(s: String) -> String
+  return (virtual java/lang/String.toUpperCase()Ljava/lang/String; [checked non-null] : String recv=(virtual java/lang/String.trim()Ljava/lang/String; [checked non-null] : String recv=s#0:String))
+fn sameText(a: String, b: String) -> Bool
+  return (virtual java/lang/String.equals(Ljava/lang/Object;)Z : Bool recv=a#0:String b#1:String)
+fn parse(s: String) -> Int
+  return (static java/lang/Integer.parseInt(Ljava/lang/String;)I : Int s#0:String)
+fn greet(name: String) -> String
+  return (static demo/lib/Lib.greeting(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String name#0:String)
+fn lookup(key: String) -> String
+  return (static demo/lib/Lib.hostile(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String key#0:String)
+fn maybe(key: String) -> ?String
+  return (static demo/lib/Lib.maybe(Ljava/lang/String;)Ljava/lang/String; : ?String key#0:String)
+fn twice(x: Int) -> Int
+  let y#1 : Int = (self demo/GreetingsFile.inc(I)I : Int x#0:Int)
+  return (self demo/GreetingsFile.inc(I)I : Int y#1:Int)
+fn declared() -> ?String
+  let x#0 : ?String = null
+  return x#0:?String
+fn nullFirst(s: ?String) -> Bool
+  return (== null s#0:?String)
+fn nested(n: Int, s: String) -> String
+  if (< n#0:Int 0)
+    if (< n#0:Int (- 0 10))
+      return "very negative"
+    else
+      return "negative"
+  else
+    let t#2 : String = s#1:String
+    if (== n#0:Int 0)
+      let k#3 : Int = (+ n#0:Int 1)
+      if (== k#3:Int 1)
+        return t#2:String
+      return "unreachable in practice"
+    else
+      let msg#3 : String = "positive"
+      return msg#3:String
+fn order() -> String
+  return (static demo/lib/Lib.join(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String (static demo/lib/Lib.mark(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String "a") (static demo/lib/Lib.mark(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String "b"))
+fn receiverFirst() -> ?String
+  return (virtual java/lang/String.concat(Ljava/lang/String;)Ljava/lang/String; : ?String recv=(static demo/lib/Lib.mark(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String "r") (static demo/lib/Lib.mark(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String "x"))
+fn ignored(key: String) -> Unit
+  (static demo/lib/Lib.hostile(Ljava/lang/String;)Ljava/lang/String; [checked non-null] : String key#0:String)
+fn second(a: String, b: String) -> Int
+  return (+ (virtual java/lang/String.length()I : Int recv=a#0:String) (virtual java/lang/String.length()I : Int recv=b#1:String))
+fn dec(x: Int) -> Int
+  return (- x#0:Int 1)
+fn one() -> Int
+  return (static-interface demo/lib/Util.one()I : Int)
+fn childN(c: Child) -> Int
+  return (virtual demo/lib/Child.n()I : Int recv=c#0:Child)

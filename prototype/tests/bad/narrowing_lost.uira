@@ -1,0 +1,5 @@
+package bad
+fn f(s: ?String) -> Int {
+    if s != null { return 1 }
+    return s.length()
+}

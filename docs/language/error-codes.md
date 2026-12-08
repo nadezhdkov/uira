@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: scheme only; no error exists yet.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0206, U0210, U0211, U0301, U0304, U0305, U0401 to U0404 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -12,7 +12,7 @@ never reused. The compiler never crashes on bad input: a feature it does not sup
 | `U05xx` | Files, packages, modules and visibility |
 | `U09xx` | Not supported yet (names the milestone) |
 
-The first codes are assigned with the checker (M1). Reserved from the design (U0401 to U0403 are already produced by the stub prototype):
+The codes below are produced by the M0 prototype compiler (`prototype/`); the rest are reserved from the design (U0401 to U0403 are already produced by the stub prototype):
 
 | Code | Meaning |
 | ---- | ------- |
@@ -22,4 +22,18 @@ The first codes are assigned with the checker (M1). Reserved from the design (U0
 | U0401 | Two stubs disagree about a place, or a stub disagrees with a Java annotation without `override` ([ADR 0008](../decisions/0008-stubs.md)) |
 | U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
 | U0403 | Syntax error in a stub file |
+| U0101 | Unexpected character or token (parser) |
+| U0102 | A bad literal: unknown escape, unterminated string, integer that does not fit `Int` |
+| U0201 | Unknown name, function or type |
+| U0202 | Type mismatch |
+| U0203 | A Java class has no such method (or no overload for these argument types) |
+| U0204 | Wrong number of arguments, or an ambiguous overload |
+| U0205 | Function defined twice |
+| U0206 | Name already defined in this scope |
+| U0210 | A function can end without returning its value |
+| U0211 | Unreachable code |
+| U0304 | A member is read from a `?T` (it can be null) |
+| U0305 | Comparing a `T` with `null`: it can never be null |
+| U0404 | A Java class cannot be read, or is not on the classpath |
+| U0901 | Not supported yet (the message names the milestone) |
 | U0501 | Two files map to the same file class, or a declared type uses a reserved name |
