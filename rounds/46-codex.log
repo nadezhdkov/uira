@@ -1,0 +1,193 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-overloads
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25759-c8af-78b0-804b-c535d2d76451
+--------
+user
+Follow-up on the overload PR (worktree /home/hope/Documents/projects/uira-overloads, two commits on main). Round 45's two BLOCKING items: (1) varargs shapes now have one entry per argument (fixed params, then the element type repeated) so `va(String, String...)` against `va(Object...)` compares; (2) `fits` makes a parameter declared as a reference (type variable) that a receiver's type argument turned into a primitive need the boxing phase (still letting Int go to a Long element, as before), so `Box<Long>.set(1L)` picks `set(long)` over `set(T)` whatever the class-file order. Tests added: va("a","b") "ss1", va("a") "ss0", va() "o0", va(1,2) "o2", coll(["a"]) "iterable", Box<Long>.set(1L) "long", kind(c) with c typed CharSequence, amb2(1,2) ambiguous; README and ADR 0017 updated. Confirm both are resolved and say whether anything BLOCKING remains; if not, say so plainly. Short list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou conferir as duas correções e os casos de varargs sem cauda, mantendo a revisão somente leitura.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git log -2 --oneline; git diff HEAD''^ HEAD -- prototype/src/uirac/Checker.java prototype/tests docs/decisions/0017-java-overload-resolution.md' in /home/hope/Documents/projects/uira-overloads
+ succeeded in 0ms:
+d9489c4 fix: varargs shapes per argument, boxed generic parameters need the boxing phase (review round 45)
+6aa4de1 feat: Java overload resolution follows the most specific rule (ADR 0017)
+diff --git a/docs/decisions/0017-java-overload-resolution.md b/docs/decisions/0017-java-overload-resolution.md
+index aae26ed..42ae8ad 100644
+--- a/docs/decisions/0017-java-overload-resolution.md
++++ b/docs/decisions/0017-java-overload-resolution.md
+@@ -24,4 +24,7 @@ for Uira classes too.
+ 
+ - `which(Both())`, with `which(Object)` and `which(Handler)`, runs the `Handler` one, and so does a variable typed `Handler` (it was U0204).
+ - `num(1)` with `num(long)`, `num(int)` and `num(Object)` is `num(int)`; `num(1L)` is `num(long)`; `num(true)` is `num(Object)`.
+-- No existing corpus or prototype test changed its choice.
++- No other corpus or prototype test changed its choice; the one expectation that did change is PR 20's `which(Both())` (it was `object`).
++- A parameter Java declares as a type variable (`set(T)`) that a receiver's type argument turns into a primitive (`Box<Long>`) still needs the boxing
++  phase, so `set(long)` wins over `set(T)` whatever the order in the class file.
++- Varargs compare one parameter per argument (fixed ones, then the element type repeated), so overloads of different arity compare fine.
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index e5d18d2..33737b4 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1721,7 +1721,7 @@ public final class Checker {
+             for (JavaIndex.Method m : candidates) {
+                 List<Ty> ps = new ArrayList<>();
+                 boolean ok = true;
+-                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = sameShape(p, args.get(k).ty(), boxing); }
++                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                 if (ok) { shapes.add(ps); byShape.put(ps, m); }
+             }
+             if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }
+@@ -1735,10 +1735,9 @@ public final class Checker {
+                     int n = m.params().size();
+                     List<Ty> ps = new ArrayList<>();
+                     boolean ok = true;
+-                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = sameShape(p, args.get(k).ty(), boxing); }
++                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+-                    ps.add(elem);
+-                    for (int k = n - 1; k < args.size() && ok; k++) ok = sameShape(elem, args.get(k).ty(), boxing);
++                    for (int k = n - 1; k < args.size() && ok; k++) { ps.add(elem); ok = sameShape(elem, args.get(k).ty(), boxing); }      // one entry per argument, so overloads of different arity compare
+                     if (ok) { shapes.add(ps); byShape.put(ps, m); }
+                 }
+                 if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
+@@ -1838,6 +1837,15 @@ public final class Checker {
+         return param == arg;
+     }
+ 
++    /**
++     * Does the argument fit parameter `k` of `m`, whose type after substituting the receiver's type arguments is `p`? A parameter declared as a reference
++     * (`T`) that became a primitive (`Box<Long>`, `Long` is `Long`) is still a boxed value for Java: it needs the boxing phase, so `set(long)` wins over `set(T)`.
++     */
++    private boolean fits(JavaIndex.Method m, int k, Ty p, Ty arg, boolean boxing) {
++        if (p instanceof Ty.Prim && m.params().get(k) instanceof Ty.Ref) return boxing && (p == arg || p == Ty.Prim.LONG && arg == Ty.Prim.INT);      // an `Int` still goes to a `Long` element, as before
++        return sameShape(p, arg, boxing);
++    }
++
+     /** Is a parameter of type `x` at least as specific as one of type `y` (a subtype, or `Int` for `Long`)? */
+     private boolean atLeastAsSpecific(Ty x, Ty y) {
+         if (x == y) return true;
+diff --git a/prototype/tests/bad/overload_ambiguous_widening.uira b/prototype/tests/bad/overload_ambiguous_widening.uira
+new file mode 100644
+index 0000000..60bb4a5
+--- /dev/null
++++ b/prototype/tests/bad/overload_ambiguous_widening.uira
+@@ -0,0 +1,5 @@
++package bad
++import demo.gen.Handlers
++fn f() {
++    Handlers.amb2(1, 2)
++}
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index c86ec18..05ce79e 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -386,6 +386,7 @@ public final class CompilerTest {
+         rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
+         rejects("overload_ambiguous_null", "U0204", 4);            // `null` fits `String` and `StringBuilder`: neither is more specific
+         rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
++        rejects("overload_ambiguous_widening", "U0204", 4);        // (int, long) against (long, int) for (1, 2)
+         rejects("array_unit", "U0202", 2);
+ 
+         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
+diff --git a/prototype/tests/lib/demo/gen/Handlers.java b/prototype/tests/lib/demo/gen/Handlers.java
+index 3c04753..51fefb4 100644
+--- a/prototype/tests/lib/demo/gen/Handlers.java
++++ b/prototype/tests/lib/demo/gen/Handlers.java
+@@ -88,6 +88,20 @@ public final class Handlers {
+     public static String amb(StringBuilder b) { return "b"; }
+     public static String two(Handler a, Object b) { return "ho"; }
+     public static String two(Object a, Handler b) { return "oh"; }
++    public static String va(String a, String... r) { return "ss" + r.length; }
++    public static String va(Object... r) { return "o" + r.length; }
++    public static String amb2(int a, long b) { return "il"; }
++    public static String amb2(long a, int b) { return "li"; }
++    public static String coll(Object o) { return "object"; }
++    public static String coll(Iterable<String> c) { return "iterable"; }
++
++    /** `set(T)` and `set(long)`: for a `Box<Long>` the `T` one needs boxing. */
++    public static final class Box<T> {
++        public String set(T v) { return "T"; }
++        public String set(long v) { return "long"; }
++    }
++    public static Box<Long> boxLong() { return new Box<>(); }
++
+     public static String which(Object o) { return "object"; }
+     public static String which(Handler h) { return "handler"; }
+ }
+diff --git a/prototype/tests/run/java_interfaces/expected.out b/prototype/tests/run/java_interfaces/expected.out
+index aac97aa..670c0f3 100644
+--- a/prototype/tests/run/java_interfaces/expected.out
++++ b/prototype/tests/run/java_interfaces/expected.out
+@@ -17,4 +17,11 @@ object
+ int
+ long
+ object
++charseq
++ss1
++ss0
++o0
++o2
++iterable
++long
+ n=2
+diff --git a/prototype/tests/run/java_interfaces/main.uira b/prototype/tests/run/java_interfaces/main.uira
+index c0e80e5..1e2b1b6 100644
+--- a/prototype/tests/run/java_interfaces/main.uira
++++ b/prototype/tests/run/java_interfaces/main.uira
+@@ -1,6 +1,7 @@
+ package java_interfaces
+ 
+ import demo.gen.Handlers
++import java.lang.CharSequence
+ 
+ class Shout : Handlers.Handler {
+     init() { }
+@@ -99,6 +100,15 @@ fn overloads() {
+     println(Handlers.num(1) ?? "")
+     println(Handlers.num(1L) ?? "")
+     println(Handlers.num(true) ?? "")
++    let c CharSequence = "s"
++    println(Handlers.kind(c) ?? "")
++    println(Handlers.va("a", "b") ?? "")
++    println(Handlers.va("a") ?? "")
++    println(Handlers.va() ?? "")
++    println(Handlers.va(1, 2) ?? "")
++    println(Handlers.coll(["a"]) ?? "")
++    let b = Handlers.boxLong()
++    if b != null { println(b.set(1L) ?? "") }
+ }
+ 
+ fn main() {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+- **Resolvido:** o crash ao comparar varargs de aridades diferentes; as listas agora têm o mesmo tamanho.
+- **Resolvido:** `Box<Long>.set(1L)` seleciona `set(long)` antes de `set(T)`, independentemente da ordem.
+- **Ainda BLOCKING:** varargs sem argumentos perdem a informação do tipo da cauda. Com `f(Object...)` e `f(String...)`, `f()` produz duas listas vazias e `mostSpecific` escolhe o primeiro, podendo selecionar `Object...`. Com `f(String...)` e `f(StringBuilder...)`, aceita arbitrariamente em vez de U0204. A [construção das listas](/home/hope/Documents/projects/uira-overloads/prototype/src/uirac/Checker.java:1740) precisa preservar essa comparação. O teste `va()` não cobre isso: apenas `va(Object...)` é aplicável.
+
+Revisão estática, sem executar testes ou escrever arquivos.
+hook: Stop
+hook: Stop Completed
+tokens used
+36,874
+- **Resolvido:** o crash ao comparar varargs de aridades diferentes; as listas agora têm o mesmo tamanho.
+- **Resolvido:** `Box<Long>.set(1L)` seleciona `set(long)` antes de `set(T)`, independentemente da ordem.
+- **Ainda BLOCKING:** varargs sem argumentos perdem a informação do tipo da cauda. Com `f(Object...)` e `f(String...)`, `f()` produz duas listas vazias e `mostSpecific` escolhe o primeiro, podendo selecionar `Object...`. Com `f(String...)` e `f(StringBuilder...)`, aceita arbitrariamente em vez de U0204. A [construção das listas](/home/hope/Documents/projects/uira-overloads/prototype/src/uirac/Checker.java:1740) precisa preservar essa comparação. O teste `va()` não cobre isso: apenas `va(Object...)` é aplicável.
+
+Revisão estática, sem executar testes ou escrever arquivos.

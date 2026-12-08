@@ -1731,13 +1731,15 @@ public final class Checker {
             for (boolean boxing : new boolean[] {false, true}) {
                 if (!fit.isEmpty()) break;
                 shapes.clear(); byShape.clear();
+                int width = args.size();                                  // specificity compares the same number of parameters for every candidate, even with no argument for the tail
+                for (JavaIndex.Method m : varargs) width = Math.max(width, m.params().size());
                 for (JavaIndex.Method m : varargs) {
                     int n = m.params().size();
                     List<Ty> ps = new ArrayList<>();
                     boolean ok = true;
                     for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
-                    for (int k = n - 1; k < args.size() && ok; k++) { ps.add(elem); ok = sameShape(elem, args.get(k).ty(), boxing); }      // one entry per argument, so overloads of different arity compare
+                    for (int k = n - 1; k < width && ok; k++) { ps.add(elem); ok = k >= args.size() || sameShape(elem, args.get(k).ty(), boxing); }      // fixed parameters, then the element type up to a common width
                     if (ok) { shapes.add(ps); byShape.put(ps, m); }
                 }
                 if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();

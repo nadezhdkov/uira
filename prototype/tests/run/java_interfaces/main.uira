@@ -106,6 +106,7 @@ fn overloads() {
     println(Handlers.va("a") ?? "")
     println(Handlers.va() ?? "")
     println(Handlers.va(1, 2) ?? "")
+    println(Handlers.tail() ?? "")
     println(Handlers.coll(["a"]) ?? "")
     let b = Handlers.boxLong()
     if b != null { println(b.set(1L) ?? "") }

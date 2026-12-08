@@ -90,6 +90,10 @@ public final class Handlers {
     public static String two(Object a, Handler b) { return "oh"; }
     public static String va(String a, String... r) { return "ss" + r.length; }
     public static String va(Object... r) { return "o" + r.length; }
+    public static String tail(Object... r) { return "tailO"; }
+    public static String tail(String... r) { return "tailS"; }
+    public static String tail2(String... r) { return "tail2S"; }
+    public static String tail2(StringBuilder... r) { return "tail2B"; }
     public static String amb2(int a, long b) { return "il"; }
     public static String amb2(long a, int b) { return "li"; }
     public static String coll(Object o) { return "object"; }
