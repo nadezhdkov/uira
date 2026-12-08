@@ -1185,7 +1185,8 @@ public final class Checker {
     private Ir.Expr matchExpr(Match m, Env env) {
         Ir.Expr scr = expr(m.scrutinee(), env);
         if (scr.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
-        if (m.arms().stream().anyMatch(a -> a.pattern().isOption()) || scr.ty() instanceof Ty.Ref nr && nr.nullable() && module.enumByClass(nr.cls()) == null) return optMatch(m, scr, env);
+        boolean wildcardsOnly = m.arms().stream().allMatch(a -> a.pattern().variant() == null);      // `_` covers any `?T`, an enum included
+        if (m.arms().stream().anyMatch(a -> a.pattern().isOption()) || scr.ty() instanceof Ty.Ref nr && nr.nullable() && (module.enumByClass(nr.cls()) == null || wildcardsOnly)) return optMatch(m, scr, env);
         Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
         if (es == null) { report(Diag.at("U0202", m.pos(), "`match` needs an enum value, found `" + scr.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (((Ty.Ref) scr.ty()).nullable()) { report(Diag.at("U0304", m.pos(), "`match` on `" + scr.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }

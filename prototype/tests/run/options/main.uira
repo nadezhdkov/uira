@@ -30,6 +30,18 @@ fn show(v: ?Box) -> String {
     }
 }
 
+class Counter {
+    pub var n: Int = 0
+    init() { }
+    fn hit(v: ?String) -> ?String {
+        n = n + 1
+        return v
+    }
+    fn expect(msg: String) -> String { return "own {msg}" }          // a method called `expect` on the class itself
+}
+
+fn maybeLevel(n: Int) -> ?Level { return if n > 0 { Level.High } else { null } }
+
 fn main() {
     println(label(-4))
     println(label(0))
@@ -67,4 +79,22 @@ fn main() {
         _ => 7
     }
     println(both)
+    let c = Counter()
+    println(c.hit("x") ?? c.hit("y") ?? "z")                    // the fallback is not evaluated
+    println(c.n)
+    println(c.hit(null) ?? c.hit("y") ?? "z")
+    println(c.n)
+    let r = match c.hit("v") {
+        some(v) => v
+        none => "n"
+    }
+    println("{r} {c.n}")
+    println(c.expect("hello"))                                   // not nullable: the class method
+    let maybe: ?Counter = c
+    println(maybe.expect("unwrapped").n)                         // nullable: the intrinsic
+    println(match maybeLevel(1) { _ => 7 })                      // `_` alone covers a `?E`
+    println(match maybeLevel(0) {
+        some(l) => 1
+        none => 0
+    })
 }

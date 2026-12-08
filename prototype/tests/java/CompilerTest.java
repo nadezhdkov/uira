@@ -100,6 +100,7 @@ public final class CompilerTest {
         rejects("expect_arity", "U0204", 3);
         rejects("expect_type", "U0202", 3);
         rejects("option_mismatch", "U0202", 5);
+        rejects("ifexpr_long_int", "U0202", 3);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);
@@ -161,7 +162,6 @@ public final class CompilerTest {
         rejects("match_missing", "U0212", 4);
         rejects("match_missing_payload", "U0212", 8);
         rejects("match_not_enum", "U0202", 3);
-        rejects("match_nullable", "U0304", 8);
         rejects("match_after_wildcard", "U0211", 10);
         rejects("match_duplicate_arm", "U0211", 10);
         rejects("match_wrong_enum", "U0202", 10);
