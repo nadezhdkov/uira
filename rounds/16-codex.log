@@ -1,0 +1,770 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-irverify/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a2543d-7c25-7be3-8a52-e58ae4759a19
+--------
+user
+Round 16, from Claude. PR #14 (feat/ir-verifier, /home/hope/Documents/projects/uira-irverify): prototype/src/uirac/IrVerifier.java + tests/java/IrVerifierTest.java.
+Hostile and short: (1) invariants the emitter relies on that the verifier does NOT check and that could produce a VerifyError (look at Emitter.java: stack
+shapes, slot types across branches, `terminates`, goto elision, narrowing, int vs ref stores, NULL typed values, Unit calls used as values, checked calls);
+(2) a valid IR the verifier wrongly rejects; (3) vacuous tests. Give concrete IR examples. Max 300 words. End with BLOCKING / NON-BLOCKING.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll compare the verifier with the emitter’s JVM assumptions and check the tests for concrete gaps.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "pwd; rg --files -g AGENTS.md -g '*IrVerifier*' -g 'Emitter.java' -g '*Ir*.java'" in /home/hope/Documents/projects/uira-irverify
+ succeeded in 0ms:
+/home/hope/Documents/projects/uira-irverify
+prototype/src/uirac/Emitter.java
+prototype/tests/java/IrVerifierTest.java
+prototype/src/uirac/IrVerifier.java
+prototype/src/uirac/Ir.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat /home/hope/.agents/skills/onboard-repo/SKILL.md' in /home/hope/Documents/projects/uira-irverify/rounds
+ succeeded in 0ms:
+---
+name: onboard-repo
+description: Get oriented in an unfamiliar repository before changing it: rules, environment, real commands, layout, baseline tests.
+---
+
+# Onboard a repository
+
+Goal: in a few minutes, know how to build, test and change this project
+safely, and say so in a short brief. Read; do not edit anything during onboarding.
+
+## 1. Rules first
+
+Read whichever exist: `AGENTS.md`, `CLAUDE.md` (and files it imports with
+`@`), `CONTRIBUTING.md`, `README.md`, `.claude/rules/`, the PR template.
+Note hard rules (branching, worktrees, commit style, forbidden actions).
+
+## 2. Environment
+
+- `ctk doctor .` — toolchain pins vs installed versions, dependencies vs lockfile.
+- `ctk lsp .` — languages, and whether their language servers are ready.
+  Prefer go-to-definition and references over grep once they are.
+
+## 3. Commands
+
+Find the real build, test, lint and run commands — in this order of trust:
+CI workflows (`.github/workflows/`, `.gitlab-ci.yml`), then task runners
+(`Makefile`, `justfile`, `package.json` scripts, `pyproject.toml`,
+`Taskfile.yml`, project scripts), then the README. CI is what must pass.
+
+## 4. Layout
+
+Start from `ctk map` (files and their central symbols, within a line budget)
+and open only what it points to. Then note:
+
+- Top-level directories and what each holds (one line each).
+- Entry points (main modules, servers, CLI, scenes) and the main data flow.
+- Where tests live and how they map to source.
+- Generated or vendored directories that must not be edited.
+Use `ctk map --uses NAME` to find where something is handled instead of reading files in turn.
+
+## 5. Baseline
+
+Run the test suite (or the fastest meaningful subset) through
+`ctk runq -- <command>` and record the result. Failures that exist before you
+change anything are important context — never "fix" them silently.
+
+## 6. Brief
+
+Reply with at most ~25 lines:
+
+```
+Project: <what it is, stack>
+Rules: <the ones that constrain how to work>
+Commands: build `…` · test `…` · lint `…` · run `…`
+Environment: <ctk doctor / ctk lsp findings, or "ok">
+Layout: <key directories and entry points>
+Baseline: <N passed / M failed (pre-existing: …)>
+Unknowns: <what still needs an answer>
+```
+
+If the project has no `AGENTS.md`/`CLAUDE.md` and the user wants one, offer
+to write it from this brief — but ask first; it is a change to their repository.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat prototype/src/uirac/IrVerifier.java' in /home/hope/Documents/projects/uira-irverify
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+
+/**
+ * Checks the invariants the emitter relies on ("the emitter may assume the IR is valid"). A violation is a compiler bug, never a user
+ * mistake: the checker should have reported one first. The compiler reports it as U0999 instead of emitting bytes that fail to verify.
+ */
+public final class IrVerifier {
+    private final List<String> problems = new ArrayList<>();
+    private String where = "";
+
+    private IrVerifier() {}
+
+    public static List<String> verify(Ir.File f) {
+        IrVerifier v = new IrVerifier();
+        for (Ir.Fn fn : f.fns()) v.function(f, fn);
+        return v.problems;
+    }
+
+    private void bad(String what) { problems.add(where + ": " + what); }
+
+    private void function(Ir.File f, Ir.Fn fn) {
+        where = f.pkg() + "." + f.className() + "." + fn.name();
+        Map<Integer, Ty> slots = new HashMap<>();
+        for (int k = 0; k < fn.params().size(); k++) slots.put(k, fn.params().get(k).ty());
+        for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
+        boolean ends = block(fn.body(), slots, fn.ret(), fn.params().size());
+        if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
+    }
+
+    /** Returns true when the block always returns. `slots` is the scope: slot to declared type. */
+    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Ty ret, int firstLet) {
+        Map<Integer, Ty> slots = new HashMap<>(scope);
+        boolean ends = false;
+        for (Ir.Stmt s : body) {
+            if (ends) bad("a statement after a `return`");
+            switch (s) {
+                case Ir.Let l -> {
+                    Ty init = expr(l.init(), slots);
+                    if (l.slot() < firstLet) bad("`let " + l.name() + "` uses slot " + l.slot() + ", which belongs to a parameter");
+                    if (slots.containsKey(l.slot())) bad("`let " + l.name() + "` reuses the live slot " + l.slot());
+                    if (l.ty() == Ty.Prim.UNIT || l.ty() == Ty.Prim.NULL || l.ty() == Ty.Prim.ERROR) bad("`let " + l.name() + "` has type " + l.ty().show());
+                    if (!accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
+                    slots.put(l.slot(), l.ty());
+                }
+                case Ir.Do d -> expr(d.expr(), slots);
+                case Ir.Return r -> {
+                    if (r.value() == null) { if (ret != Ty.Prim.UNIT) bad("`return` without a value in a function returning " + ret.show()); }
+                    else {
+                        Ty t = expr(r.value(), slots);
+                        if (ret == Ty.Prim.UNIT) bad("`return` with a value in a function returning Unit");
+                        else if (!accepts(ret, t)) bad("returns " + t.show() + " from a function returning " + ret.show());
+                    }
+                    ends = true;
+                }
+                case Ir.If i -> {
+                    if (expr(i.cond(), slots) != Ty.Prim.BOOL) bad("the condition of an `if` is not Bool");
+                    boolean a = block(i.then(), slots, ret, 0), b = block(i.otherwise(), slots, ret, 0);
+                    ends |= !i.otherwise().isEmpty() && a && b;
+                }
+            }
+        }
+        return ends;
+    }
+
+    /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
+    static boolean accepts(Ty to, Ty from) {
+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return (t.cls().equals(f.cls()) || t.cls().equals("java/lang/Object")) && (t.nullable() || !f.nullable());
+        return to == from && to != Ty.Prim.ERROR;
+    }
+
+    private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
+        switch (e) {
+            case Ir.Lit l -> {
+                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
+                if (want == null || !want.equals(l.ty())) bad("literal " + l.value() + " has type " + l.ty().show());
+                return l.ty();
+            }
+            case Ir.Local l -> {
+                Ty declared = slots.get(l.slot());
+                if (declared == null) { bad("`" + l.name() + "` reads slot " + l.slot() + ", which is not in scope"); return l.ty(); }
+                // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
+                if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
+                    bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
+                return l.ty();
+            }
+            case Ir.Bin b -> {
+                Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
+                switch (b.op()) {
+                    case "+", "-" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
+                    case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
+                    case "==", "!=" -> {
+                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && a.cls().equals(c.cls());
+                        if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
+                    }
+                    default -> bad("unknown operator `" + b.op() + "`");
+                }
+                return b.ty();
+            }
+            case Ir.Call c -> {
+                boolean isStatic = c.kind().equals("static") || c.kind().equals("static-interface");
+                if (!List.of("static", "static-interface", "virtual", "interface").contains(c.kind())) bad("unknown call kind `" + c.kind() + "`");
+                if (isStatic == (c.recv() != null)) bad("`" + c.name() + "`: a " + c.kind() + " call " + (isStatic ? "has a receiver" : "has no receiver"));
+                if (c.recv() != null) {
+                    Ty r = expr(c.recv(), slots);
+                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
+                }
+                List<String> params = descriptorParams(c.desc());
+                if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
+                for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
+                    Ty a = expr(c.args().get(k), slots);
+                    String p = params.get(k);
+                    boolean ok = switch (p.charAt(0)) { case 'I' -> a == Ty.Prim.INT; case 'Z' -> a == Ty.Prim.BOOL; case 'L' -> a instanceof Ty.Ref || a == Ty.Prim.NULL; default -> false; };
+                    if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
+                }
+                String r = c.desc().substring(c.desc().indexOf(')') + 1);
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref; default -> false; };
+                if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
+                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
+                return c.ty();
+            }
+        }
+    }
+
+    private static List<String> descriptorParams(String d) {
+        List<String> out = new ArrayList<>();
+        int k = 1;
+        while (k < d.length() && d.charAt(k) != ')') {
+            int s = k;
+            while (d.charAt(k) == '[') k++;
+            k = d.charAt(k) == 'L' ? d.indexOf(';', k) + 1 : k + 1;
+            out.add(d.substring(s, k));
+        }
+        return out;
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat prototype/src/uirac/Ir.java; cat prototype/tests/java/IrVerifierTest.java' in /home/hope/Documents/projects/uira-irverify
+ succeeded in 0ms:
+package uirac;
+
+import java.util.List;
+
+/** The typed IR: every expression has a type, names are resolved to slots and to exact Java members, nullness is explicit. */
+public final class Ir {
+    private Ir() {}
+
+    public sealed interface Expr { Ty ty(); }
+    public record Lit(Object value, Ty ty) implements Expr {}
+    public record Local(String name, int slot, Ty ty) implements Expr {}
+    public record Bin(String op, Expr left, Expr right, Ty ty) implements Expr {}
+    /**
+     * A call. `kind` is static, virtual, interface or self. `checked` means a stub promised a non-null result: the emitted
+     * code checks it (Boundary.nonNull) because Java does not enforce it.
+     */
+    public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
+
+    public sealed interface Stmt {}
+    public record Let(String name, int slot, Ty ty, Expr init) implements Stmt {}
+    public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
+    public record Return(Expr value) implements Stmt {}
+    public record Do(Expr expr) implements Stmt {}
+
+    public record Param(String name, Ty ty) {}
+    public record Fn(String vis, String name, List<Param> params, Ty ret, List<Stmt> body) {}
+    public record File(String pkg, String className, List<Fn> fns) {}
+
+    // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
+
+    public static String print(File f) {
+        StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
+        for (Fn fn : f.fns) {
+            b.append(fn.vis.equals("private") ? "private fn " : "fn ").append(fn.name).append("(");
+            for (int k = 0; k < fn.params.size(); k++) b.append(k > 0 ? ", " : "").append(fn.params.get(k).name).append(": ").append(fn.params.get(k).ty.show());
+            b.append(") -> ").append(fn.ret.show()).append("\n");
+            stmts(b, fn.body, 1);
+        }
+        return b.toString();
+    }
+
+    private static void stmts(StringBuilder b, List<Stmt> ss, int depth) {
+        String pad = "  ".repeat(depth);
+        for (Stmt s : ss) {
+            switch (s) {
+                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(" = ").append(show(l.init)).append("\n");
+                case Return r -> b.append(pad).append("return").append(r.value == null ? "" : " " + show(r.value)).append("\n");
+                case Do d -> b.append(pad).append(show(d.expr)).append("\n");
+                case If i -> {
+                    b.append(pad).append("if ").append(show(i.cond)).append("\n");
+                    stmts(b, i.then, depth + 1);
+                    if (!i.otherwise.isEmpty()) { b.append(pad).append("else\n"); stmts(b, i.otherwise, depth + 1); }
+                }
+            }
+        }
+    }
+
+    public static String show(Expr e) {
+        return switch (e) {
+            case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
+            case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case Bin b -> "(" + b.op + " " + show(b.left) + " " + show(b.right) + ")";
+            case Call c -> {
+                StringBuilder s = new StringBuilder("(" + c.kind + " " + c.owner + "." + c.name + c.desc + (c.checked ? " [checked non-null]" : "") + " : " + c.ty.show());
+                if (c.recv != null) s.append(" recv=").append(show(c.recv));
+                for (Expr a : c.args) s.append(" ").append(show(a));
+                yield s.append(")").toString();
+            }
+        };
+    }
+}
+import java.util.*;
+import uirac.*;
+
+/** The verifier must accept what the checker builds (every other test compiles through it) and reject each way an IR can be wrong. */
+public final class IrVerifierTest {
+    static int passed, failed;
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    static final Ty STR = Ty.STRING, NSTR = new Ty.Ref("java/lang/String", true), INT = Ty.Prim.INT, BOOL = Ty.Prim.BOOL, UNIT = Ty.Prim.UNIT;
+
+    static Ir.File file(Ty ret, List<Ir.Param> ps, Ir.Stmt... body) {
+        return new Ir.File("t", "TFile", List.of(new Ir.Fn("", "f", ps, ret, List.of(body))));
+    }
+    static Ir.Lit i(int v) { return new Ir.Lit(v, INT); }
+    static Ir.Param p(String n, Ty t) { return new Ir.Param(n, t); }
+
+    static void rejects(String what, String fragment, Ir.File f) {
+        List<String> problems = IrVerifier.verify(f);
+        that(problems.stream().anyMatch(s -> s.contains(fragment)), what + ": expected a problem containing `" + fragment + "`, got " + problems);
+    }
+
+    public static void main(String[] a) {
+        // Valid programs, so a verifier that rejects everything cannot pass.
+        that(IrVerifier.verify(file(INT, List.of(p("x", INT)), new Ir.Return(new Ir.Bin("+", new Ir.Local("x", 0, INT), i(1), INT)))).isEmpty(), "x + 1 is valid");
+        that(IrVerifier.verify(file(UNIT, List.of())).isEmpty(), "an empty Unit function is valid");
+        that(IrVerifier.verify(file(STR, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(new Ir.Lit("none", STR))), List.of()),
+                new Ir.Return(new Ir.Local("s", 0, STR)))).isEmpty(), "a ?String narrowed to String after a null check is valid");
+
+        rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
+        rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
+        rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+        rejects("a ?T returned as T", "returns ?String from a function returning String", file(STR, List.of(p("s", NSTR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+        rejects("a missing return", "can end without a return", file(INT, List.of()));
+        rejects("a return without a value", "without a value", file(INT, List.of(), new Ir.Return(null)));
+        rejects("a value returned from Unit", "returning Unit", file(UNIT, List.of(), new Ir.Return(i(1))));
+        rejects("code after a return", "after a `return`", file(INT, List.of(), new Ir.Return(i(1)), new Ir.Return(i(2))));
+        rejects("a let on a parameter slot", "belongs to a parameter", file(UNIT, List.of(p("x", INT)), new Ir.Let("y", 0, INT, i(1))));
+        rejects("a let reusing a live slot", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("x", 0, INT, i(1)), new Ir.Let("y", 0, INT, i(2))));
+        rejects("a let with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, INT, new Ir.Lit("s", STR))));
+        rejects("a literal whose type lies", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit("s", INT))));
+        rejects("an if on an Int", "not Bool", file(UNIT, List.of(), new Ir.If(i(1), List.of(), List.of())));
+        rejects("+ on Bool", "is not Int, Int", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(true, BOOL), i(1), INT))));
+        rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
+        rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));
+        rejects("a virtual call with no receiver", "has no receiver", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", null, List.of(), INT, false))));
+        rejects("a static call with a receiver", "has a receiver", file(UNIT, List.of(p("s", STR)),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", new Ir.Local("s", 0, STR), List.of(new Ir.Local("s", 0, STR)), INT, false))));
+        rejects("a call on a ?String", "can be null", file(UNIT, List.of(p("s", NSTR)),
+                new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("s", 0, NSTR), List.of(), INT, false))));
+        rejects("a call with the wrong number of arguments", "takes 1 arguments", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(), INT, false))));
+        rejects("an argument of the wrong kind", "argument 0", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(i(1)), INT, false))));
+        rejects("a call whose type is not its descriptor's", "returns I", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Lit("1", STR)), STR, false))));
+        rejects("checked on a primitive", "checked", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Lit("1", STR)), INT, true))));
+        rejects("a parameter of type Unit", "parameter `u`", file(UNIT, List.of(p("u", UNIT))));
+
+        System.out.println("IrVerifierTest: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat prototype/src/uirac/Emitter.java; for p in /AGENTS.md /home/AGENTS.md /home/hope/AGENTS.md /home/hope/Documents/AGENTS.md /home/hope/Documents/projects/AGENTS.md /home/hope/Documents/projects/uira-irverify/AGENTS.md; do if test -f "$p"; then cat "$p"; fi; done' in /home/hope/Documents/projects/uira-irverify
+ succeeded in 0ms:
+package uirac;
+
+import java.lang.classfile.*;
+import java.lang.classfile.TypeAnnotation.*;
+import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
+import java.lang.constant.*;
+import java.lang.reflect.AccessFlag;
+import java.util.*;
+
+/** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
+public final class Emitter {
+    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
+    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, MATH = ClassDesc.of("java.lang.Math");
+
+    private Emitter() {}
+
+    public static byte[] emit(Ir.File f) {
+        ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(OBJECT);
+            for (Ir.Fn fn : f.fns()) function(cb, self, f, fn);
+        });
+    }
+
+    private static ClassDesc desc(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
+            case Ty.Ref r -> ClassDesc.ofInternalName(r.cls());
+        };
+    }
+
+    private static TypeAnnotation mark(Ty t, TargetInfo target) {
+        return TypeAnnotation.of(target, List.of(), Annotation.of(((Ty.Ref) t).nullable() ? NULLABLE : NONNULL));
+    }
+
+    private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
+        ClassDesc[] ps = fn.params().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps);
+        // `private` is file-local (a private method of the file class); everything else is public, module rules being the compiler's (ADR 0004).
+        cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
+            List<TypeAnnotation> marks = new ArrayList<>();
+            if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+            for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+            if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+            mb.withCode(c -> {
+                // Java can pass null to a `T` parameter: a public function checks before it uses it.
+                for (int k = 0; k < fn.params().size(); k++) {
+                    if (fn.params().get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
+                        c.aload(k).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
+                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                    }
+                }
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s);
+                if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
+            });
+        });
+    }
+
+    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s) {
+        switch (s) {
+            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.ty(), l.slot()); }
+            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
+            case Ir.Return r -> {
+                if (r.value() == null) { c.return_(); return; }
+                expr(c, self, r.value());
+                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else c.ireturn();
+            }
+            case Ir.If i -> {
+                Label otherwise = c.newLabel(), end = c.newLabel();
+                cond(c, self, i.cond(), otherwise);
+                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t);
+                if (!i.otherwise().isEmpty()) {
+                    if (!terminates(i.then())) c.goto_(end);
+                    c.labelBinding(otherwise);
+                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t);
+                    c.labelBinding(end);
+                } else c.labelBinding(otherwise);
+            }
+        }
+    }
+
+    /** True when control cannot reach the end of the block: it ends in `return`, or in an `if` whose two branches both terminate. */
+    private static boolean terminates(List<Ir.Stmt> ss) {
+        if (ss.isEmpty()) return false;
+        return switch (ss.get(ss.size() - 1)) {
+            case Ir.Return r -> true;
+            case Ir.If i -> !i.otherwise().isEmpty() && terminates(i.then()) && terminates(i.otherwise());
+            default -> false;
+        };
+    }
+
+    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else c.istore(slot); }
+
+    private static void expr(CodeBuilder c, ClassDesc self, Ir.Expr e) {
+        switch (e) {
+            case Ir.Lit l -> {
+                if (l.value() == null) c.aconst_null();
+                else if (l.value() instanceof Boolean b) { if (b) c.iconst_1(); else c.iconst_0(); }
+                else c.loadConstant((ConstantDesc) l.value());
+            }
+            case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else c.iload(l.slot()); }
+            case Ir.Bin b -> {
+                switch (b.op()) {
+                    case "+", "-" -> {         // checked arithmetic (ADR 0005): overflow throws instead of wrapping
+                        expr(c, self, b.left()); expr(c, self, b.right());
+                        c.invokestatic(MATH, b.op().equals("+") ? "addExact" : "subtractExact", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                    }
+                    default -> {               // a comparison used as a value: 1 or 0
+                        Label no = c.newLabel(), end = c.newLabel();
+                        cond(c, self, b, no);
+                        c.iconst_1().goto_(end);
+                        c.labelBinding(no);
+                        c.iconst_0();
+                        c.labelBinding(end);
+                    }
+                }
+            }
+            case Ir.Call call -> {
+                if (call.recv() != null) expr(c, self, call.recv());
+                for (Ir.Expr a : call.args()) expr(c, self, a);
+                ClassDesc owner = ClassDesc.ofInternalName(call.owner());
+                MethodTypeDesc mt = MethodTypeDesc.ofDescriptor(call.desc());
+                switch (call.kind()) {
+                    case "static" -> c.invokestatic(owner, call.name(), mt, false);
+                    case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
+                    case "self" -> c.invokestatic(self, call.name(), mt, false);
+                    case "interface" -> c.invokeinterface(owner, call.name(), mt);
+                    default -> c.invokevirtual(owner, call.name(), mt);
+                }
+                if (call.checked()) {          // a stub promised non-null; Java does not enforce it
+                    c.dup().loadConstant(call.owner().replace('/', '.') + "." + call.name());
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
+        }
+    }
+
+    /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
+    private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
+        if (e instanceof Ir.Bin b && List.of("<", ">", "<=", ">=", "==", "!=").contains(b.op())) {
+            boolean nullOnRight = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            boolean nullOnLeft = b.left() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            if (nullOnRight || nullOnLeft) {          // `x == null` and `null == x` are the same test
+                expr(c, self, nullOnRight ? b.left() : b.right());
+                if (b.op().equals("==")) c.ifnonnull(ifFalse); else c.ifnull(ifFalse);
+                return;
+            }
+            expr(c, self, b.left()); expr(c, self, b.right());
+            boolean refs = b.left().ty() instanceof Ty.Ref || b.left().ty() == Ty.Prim.NULL;
+            switch (b.op()) {
+                case "<" -> c.if_icmpge(ifFalse);
+                case ">" -> c.if_icmple(ifFalse);
+                case "<=" -> c.if_icmpgt(ifFalse);
+                case ">=" -> c.if_icmplt(ifFalse);
+                case "==" -> { if (refs) c.if_acmpne(ifFalse); else c.if_icmpne(ifFalse); }
+                default -> { if (refs) c.if_acmpeq(ifFalse); else c.if_icmpeq(ifFalse); }
+            }
+            return;
+        }
+        expr(c, self, e);
+        c.ifeq(ifFalse);
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n '\"self\"|new Ir.Call|narrow' prototype/src/uirac/Checker.java; nl -ba prototype/src/uirac/IrVerifier.java | tail -85; rg -n 'narrow|checked|rejects|that\\(' prototype/tests/java/IrVerifierTest.java; java -version; rg --files prototype | head -25" in /home/hope/Documents/projects/uira-irverify
+ succeeded in 0ms:
+9: * otherwise. `if x == null { return ... }` narrows `x` to `T` afterwards (flow typing, local variables only).
+20:    /** The variables in scope with their current type (narrowing replaces the entry) and slot. */
+146:        // `x == null` / `x != null` on a local nullable variable narrows it in one of the branches.
+147:        String narrowed = null; boolean nonNullWhenTrue = false;
+150:            narrowed = n.name(); nonNullWhenTrue = b.op().equals("!=");
+153:        if (narrowed != null) (nonNullWhenTrue ? thenEnv : elseEnv).types.put(narrowed, env.types.get(narrowed).withNullable(false));
+159:        if (narrowed != null) {
+161:            if (nullBranchEnds) env.types.put(narrowed, env.types.get(narrowed).withNullable(false));
+243:            return new Ir.Call("static", sym.unit.internalName(), c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
+305:        return new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+    55	                    }
+    56	                    ends = true;
+    57	                }
+    58	                case Ir.If i -> {
+    59	                    if (expr(i.cond(), slots) != Ty.Prim.BOOL) bad("the condition of an `if` is not Bool");
+    60	                    boolean a = block(i.then(), slots, ret, 0), b = block(i.otherwise(), slots, ret, 0);
+    61	                    ends |= !i.otherwise().isEmpty() && a && b;
+    62	                }
+    63	            }
+    64	        }
+    65	        return ends;
+    66	    }
+    67	
+    68	    /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
+    69	    static boolean accepts(Ty to, Ty from) {
+    70	        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
+    71	        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return (t.cls().equals(f.cls()) || t.cls().equals("java/lang/Object")) && (t.nullable() || !f.nullable());
+    72	        return to == from && to != Ty.Prim.ERROR;
+    73	    }
+    74	
+    75	    private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
+    76	        switch (e) {
+    77	            case Ir.Lit l -> {
+    78	                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
+    79	                if (want == null || !want.equals(l.ty())) bad("literal " + l.value() + " has type " + l.ty().show());
+    80	                return l.ty();
+    81	            }
+    82	            case Ir.Local l -> {
+    83	                Ty declared = slots.get(l.slot());
+    84	                if (declared == null) { bad("`" + l.name() + "` reads slot " + l.slot() + ", which is not in scope"); return l.ty(); }
+    85	                // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
+    86	                if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
+    87	                    bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
+    88	                return l.ty();
+    89	            }
+    90	            case Ir.Bin b -> {
+    91	                Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
+    92	                switch (b.op()) {
+    93	                    case "+", "-" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
+    94	                    case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
+    95	                    case "==", "!=" -> {
+    96	                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && a.cls().equals(c.cls());
+    97	                        if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
+    98	                    }
+    99	                    default -> bad("unknown operator `" + b.op() + "`");
+   100	                }
+   101	                return b.ty();
+   102	            }
+   103	            case Ir.Call c -> {
+   104	                boolean isStatic = c.kind().equals("static") || c.kind().equals("static-interface");
+   105	                if (!List.of("static", "static-interface", "virtual", "interface").contains(c.kind())) bad("unknown call kind `" + c.kind() + "`");
+   106	                if (isStatic == (c.recv() != null)) bad("`" + c.name() + "`: a " + c.kind() + " call " + (isStatic ? "has a receiver" : "has no receiver"));
+   107	                if (c.recv() != null) {
+   108	                    Ty r = expr(c.recv(), slots);
+   109	                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
+   110	                }
+   111	                List<String> params = descriptorParams(c.desc());
+   112	                if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
+   113	                for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
+   114	                    Ty a = expr(c.args().get(k), slots);
+   115	                    String p = params.get(k);
+   116	                    boolean ok = switch (p.charAt(0)) { case 'I' -> a == Ty.Prim.INT; case 'Z' -> a == Ty.Prim.BOOL; case 'L' -> a instanceof Ty.Ref || a == Ty.Prim.NULL; default -> false; };
+   117	                    if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
+   118	                }
+   119	                String r = c.desc().substring(c.desc().indexOf(')') + 1);
+   120	                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref; default -> false; };
+   121	                if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
+   122	                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
+   123	                return c.ty();
+   124	            }
+   125	        }
+   126	    }
+   127	
+   128	    private static List<String> descriptorParams(String d) {
+   129	        List<String> out = new ArrayList<>();
+   130	        int k = 1;
+   131	        while (k < d.length() && d.charAt(k) != ')') {
+   132	            int s = k;
+   133	            while (d.charAt(k) == '[') k++;
+   134	            k = d.charAt(k) == 'L' ? d.indexOf(';', k) + 1 : k + 1;
+   135	            out.add(d.substring(s, k));
+   136	        }
+   137	        return out;
+   138	    }
+   139	}
+7:    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+17:    static void rejects(String what, String fragment, Ir.File f) {
+19:        that(problems.stream().anyMatch(s -> s.contains(fragment)), what + ": expected a problem containing `" + fragment + "`, got " + problems);
+23:        // Valid programs, so a verifier that rejects everything cannot pass.
+24:        that(IrVerifier.verify(file(INT, List.of(p("x", INT)), new Ir.Return(new Ir.Bin("+", new Ir.Local("x", 0, INT), i(1), INT)))).isEmpty(), "x + 1 is valid");
+25:        that(IrVerifier.verify(file(UNIT, List.of())).isEmpty(), "an empty Unit function is valid");
+26:        that(IrVerifier.verify(file(STR, List.of(p("s", NSTR)),
+28:                new Ir.Return(new Ir.Local("s", 0, STR)))).isEmpty(), "a ?String narrowed to String after a null check is valid");
+30:        rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
+31:        rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
+32:        rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+33:        rejects("a ?T returned as T", "returns ?String from a function returning String", file(STR, List.of(p("s", NSTR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+34:        rejects("a missing return", "can end without a return", file(INT, List.of()));
+35:        rejects("a return without a value", "without a value", file(INT, List.of(), new Ir.Return(null)));
+36:        rejects("a value returned from Unit", "returning Unit", file(UNIT, List.of(), new Ir.Return(i(1))));
+37:        rejects("code after a return", "after a `return`", file(INT, List.of(), new Ir.Return(i(1)), new Ir.Return(i(2))));
+38:        rejects("a let on a parameter slot", "belongs to a parameter", file(UNIT, List.of(p("x", INT)), new Ir.Let("y", 0, INT, i(1))));
+39:        rejects("a let reusing a live slot", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("x", 0, INT, i(1)), new Ir.Let("y", 0, INT, i(2))));
+40:        rejects("a let with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, INT, new Ir.Lit("s", STR))));
+41:        rejects("a literal whose type lies", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit("s", INT))));
+42:        rejects("an if on an Int", "not Bool", file(UNIT, List.of(), new Ir.If(i(1), List.of(), List.of())));
+43:        rejects("+ on Bool", "is not Int, Int", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(true, BOOL), i(1), INT))));
+44:        rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
+45:        rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));
+46:        rejects("a virtual call with no receiver", "has no receiver", file(UNIT, List.of(),
+48:        rejects("a static call with a receiver", "has a receiver", file(UNIT, List.of(p("s", STR)),
+50:        rejects("a call on a ?String", "can be null", file(UNIT, List.of(p("s", NSTR)),
+52:        rejects("a call with the wrong number of arguments", "takes 1 arguments", file(UNIT, List.of(),
+54:        rejects("an argument of the wrong kind", "argument 0", file(UNIT, List.of(),
+56:        rejects("a call whose type is not its descriptor's", "returns I", file(UNIT, List.of(),
+58:        rejects("checked on a primitive", "checked", file(UNIT, List.of(),
+60:        rejects("a parameter of type Unit", "parameter `u`", file(UNIT, List.of(p("u", UNIT))));
+openjdk version "21.0.13.1" 2026-11-17
+OpenJDK Runtime Environment (build 21.0.13.1+2)
+OpenJDK 64-Bit Server VM (build 21.0.13.1+2, mixed mode, sharing)
+prototype/tests/bad/unsupported.uira
+prototype/tests/bad/unreachable.uira
+prototype/tests/bad/unknown_name.uira
+prototype/tests/bad/unknown_method.uira
+prototype/tests/bad/type_mismatch.uira
+prototype/tests/bad/syntax.uira
+prototype/tests/bad/nullable_receiver.uira
+prototype/tests/bad/nullable_as_nonnull.uira
+prototype/tests/bad/nullable_argument.uira
+prototype/tests/bad/null_into_nonnull.uira
+prototype/tests/bad/not_in_target_jdk.uira
+prototype/tests/bad/no_stub_chain.uira
+prototype/tests/bad/narrowing_lost.uira
+prototype/tests/bad/missing_return.uira
+prototype/tests/bad/int_overflow_literal.uira
+prototype/tests/bad/always_false.uira
+prototype/tests/stubs/jdk.stub
+prototype/tests/stubs/conflict.stub
+prototype/tests/stubs/nomember.stub
+prototype/tests/stubs/lib.stub
+prototype/README.md
+prototype/src/uirac/IrVerifier.java
+prototype/src/uirac/Ty.java
+prototype/src/uirac/Syntax.java
+prototype/src/uirac/Parser.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+1. **Reference compatibility is unchecked** ([IrVerifier.java:107](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:107)). These IR expressions pass verification but violate JVM operand types:
+   - Receiver: `virtual java/lang/String.length()I recv=Local(o,0,Object)`.
+   - Argument: `static java/lang/Integer.parseInt(Ljava/lang/String;)I Local(o,0,Object)`.
+   - Result: in `f()->String`, return `static java/util/Collections.emptyList()Ljava/util/List; : String`.
+   
+   Use non-null `Object` parameters for the first two. The verifier checks reference *category*, never receiver-owner, argument-descriptor, or result-descriptor compatibility. These can produce `VerifyError`. Setting `checked=true` on the third still passes: the emitter’s null check preserves the original reference; it supplies no cast.
+
+2. **Narrowing is trusted without proof** ([IrVerifier.java:86](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:86)): `f(s#0:?String)->String { return Local(s,0,String); }` passes without any guard. This breaks nullness guarantees, although it does **not** cause `VerifyError`.
+
+3. **Valid IR rejected:** define `g()->Int { return 1; }`, then `f()->Int { return Call("self","t/TFile","g","()I",null,[],Int,false); }`. The emitter explicitly supports `self`; [the verifier rejects it](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:104) as both unknown and missing a receiver.
+
+4. **Vacuous coverage:** [the narrowing-positive test](/home/hope/Documents/projects/uira-irverify/prototype/tests/java/IrVerifierTest.java:26) still passes after deleting its entire null-check `If`. It proves no flow analysis. No test emits and loads accepted IR, so the reference holes escape completely.
+
+I found no additional accepted-IR counterexample involving branch slot categories, `terminates`/goto elision, NULL loads/stores, or Unit calls consumed as values: existing checks cover those shapes. Findings are source-reviewed, not JVM-reproduced.
+
+**BLOCKING**
+hook: Stop
+hook: Stop Completed
+tokens used
+20,313
+1. **Reference compatibility is unchecked** ([IrVerifier.java:107](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:107)). These IR expressions pass verification but violate JVM operand types:
+   - Receiver: `virtual java/lang/String.length()I recv=Local(o,0,Object)`.
+   - Argument: `static java/lang/Integer.parseInt(Ljava/lang/String;)I Local(o,0,Object)`.
+   - Result: in `f()->String`, return `static java/util/Collections.emptyList()Ljava/util/List; : String`.
+   
+   Use non-null `Object` parameters for the first two. The verifier checks reference *category*, never receiver-owner, argument-descriptor, or result-descriptor compatibility. These can produce `VerifyError`. Setting `checked=true` on the third still passes: the emitter’s null check preserves the original reference; it supplies no cast.
+
+2. **Narrowing is trusted without proof** ([IrVerifier.java:86](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:86)): `f(s#0:?String)->String { return Local(s,0,String); }` passes without any guard. This breaks nullness guarantees, although it does **not** cause `VerifyError`.
+
+3. **Valid IR rejected:** define `g()->Int { return 1; }`, then `f()->Int { return Call("self","t/TFile","g","()I",null,[],Int,false); }`. The emitter explicitly supports `self`; [the verifier rejects it](/home/hope/Documents/projects/uira-irverify/prototype/src/uirac/IrVerifier.java:104) as both unknown and missing a receiver.
+
+4. **Vacuous coverage:** [the narrowing-positive test](/home/hope/Documents/projects/uira-irverify/prototype/tests/java/IrVerifierTest.java:26) still passes after deleting its entire null-check `If`. It proves no flow analysis. No test emits and loads accepted IR, so the reference holes escape completely.
+
+I found no additional accepted-IR counterexample involving branch slot categories, `terminates`/goto elision, NULL loads/stores, or Unit calls consumed as values: existing checks cover those shapes. Findings are source-reviewed, not JVM-reproduced.
+
+**BLOCKING**

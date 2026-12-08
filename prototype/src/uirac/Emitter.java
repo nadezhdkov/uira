@@ -125,7 +125,6 @@ public final class Emitter {
                 switch (call.kind()) {
                     case "static" -> c.invokestatic(owner, call.name(), mt, false);
                     case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
-                    case "self" -> c.invokestatic(self, call.name(), mt, false);
                     case "interface" -> c.invokeinterface(owner, call.name(), mt);
                     default -> c.invokevirtual(owner, call.name(), mt);
                 }
