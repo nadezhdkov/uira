@@ -1,6 +1,9 @@
 package demo.gen;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.*;
 
 /** Java interfaces that Uira classes implement (M2 PR 20): callbacks Java calls, with null, into code Uira wrote. */
 public final class Handlers {
@@ -126,4 +129,39 @@ public final class Handlers {
 
     public static String which(Object o) { return "object"; }
     public static String which(Handler h) { return "handler"; }
+
+    // Generic functional interfaces (M2 PR 20b): the type arguments are exact class types.
+    public interface Pick<A, B> { B pick(A a, int n); }
+    public interface Mixed<T> { void run(); }
+    public interface UnOp<T> extends Function<T, T> {}
+    public static int len(Function<String, Integer> f, String s) { return f.apply(s); }
+    public static String supplied(Supplier<String> s) { return s.get(); }
+    public static int suppliedInt(Supplier<Integer> s) { return s.get(); }
+    public static void each(Consumer<String> c) { c.accept("a"); c.accept("b"); }
+    public static boolean test(Predicate<String> p, String s) { return p.test(s); }
+    public static int add(BiFunction<Integer, Integer, Integer> f, int a, int b) { return f.apply(a, b); }
+    public static long wide(Function<Long, Long> f, long x) { return f.apply(x); }
+    public static String maybe(Function<String, @Nullable String> f, String s) { return String.valueOf(f.apply(s)); }
+    public static String maybeIn(Function<@Nullable String, String> f) { return f.apply(null); }
+    public static String nullIn(Function<String, String> f) { return f.apply(null); }
+    public static String nullInInt(Function<Integer, String> f) { return f.apply(null); }
+    public static String nullOut(Supplier<@Nullable String> s) { return String.valueOf(s.get()); }
+    public static String lie(Supplier<String> s) { return String.valueOf(s.get()); }
+    public static String picked(Pick<String, String> p) { return p.pick("x", 3); }
+    public static String listed(Function<String, Iterable<String>> f) { return String.valueOf(f.apply("q")); }
+    public static void mixed(Mixed<String> m) { m.run(); }
+    public static String unop(UnOp<String> u) { return u.apply("u"); }
+    public static String wild(Function<? super String, ? extends String> f) { return f.apply("w"); }
+    public static <T> T poly(Supplier<T> s) { return s.get(); }
+    /** What Java sees when a Uira callback fails: the exception itself, not a wrapper. */
+    public static String guarded(Callable<String> c) {
+        try { return c.call(); } catch (Throwable t) { return t.getClass().getName() + ": " + t.getMessage(); }
+    }
+    public static String boom() throws IOException { throw new IOException("disk"); }
+    public static String twiceSame(Callable<String> c) throws Exception {
+        Throwable first = null;
+        try { c.call(); } catch (Throwable t) { first = t; }
+        try { c.call(); } catch (Throwable t) { return String.valueOf(first != null && first.getClass() == t.getClass()); }
+        return "no exception";
+    }
 }

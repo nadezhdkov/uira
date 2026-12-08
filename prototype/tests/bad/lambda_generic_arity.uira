@@ -1,0 +1,7 @@
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    Handlers.add({ a -> a }, 1, 2)
+}

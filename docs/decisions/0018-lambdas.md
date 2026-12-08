@@ -1,6 +1,6 @@
 # 0018: Lambdas for Java functional interfaces
 
-Status: **proposed** (2026-12-08, M2 item 20b, first step).
+Status: **proposed** (2026-12-08, M2 item 20b; generic interfaces added 2026-12-09).
 
 ## Context
 
@@ -18,11 +18,20 @@ Java callbacks (`Runnable`, a library's `Handler`) took a class written by hand 
 5. **Captures.** Every immutable variable in scope is readable in the body (a copy; a `var` is not captured, so it is U0201 there). `this` is not captured yet.
 6. **Overloads.** A lambda fits any reference parameter during overload choice, then must fit the chosen one; two functional overloads (`submit(Runnable)`
    against `submit(Callable)`) are U0204 until the arity and result of the lambda take part.
-7. **Generic functional interfaces** (`Function<A, B>`, `Supplier<T>`) and wildcards are U0901: the next step.
+7. **Generic functional interfaces** (`Function<String, Int>`, `Supplier<String>`, `Callable<String>`, `Predicate`, `Consumer`, `BiFunction`). The Java
+   parameter must give an exact class type for every type argument (`Int`, `Long`, `Bool` for `Integer`, `Long`, `Boolean`; `@Nullable` on an argument
+   makes it `?T`). A parameter or result of the method that is a type variable has the type argument as its type, nullness included: `Function<String, Int>`
+   gives `{ s -> s.length() }` a `String` and wants an `Int`. Everything else is U0901: a wildcard (`Function<? super T, ? extends R>`), a type variable
+   (`<T> T poly(Supplier<T>)`), a method with type parameters of its own, a type variable inside another type (`List<T>`), and a method inherited from
+   another generic interface (`UnaryOperator<T> extends Function<T, T>`, the mapping of the type variables is not done yet).
 8. **Compiled** as a class the compiler writes (`File$LambdaN`) that implements the interface, holds the captures as private fields and checks its entry like
-   any Uira class that Java calls. No `invokedynamic`, no JDK internals.
-
+   any Uira class that Java calls. No `invokedynamic`, no JDK internals. For a method that mentions type variables the class has two methods: the
+   public one with Java's erased descriptor (`Object apply(Object)`), which stops a null for a non-null type (`BoundaryViolation`, a panic), casts, unboxes,
+   and calls a private typed one, and boxes the result.
+9. **Exceptions through callbacks.** The compiler adds no `try` and no wrapper: a panic or a Java exception raised inside a lambda leaves it as it is,
+   through the Java frames above it, and the Java caller sees the same class. A Java method that throws a checked exception can be called from a lambda
+   without declaring it (the JVM does not check), as from any Uira code. Converting an exception into a `Result` is `try[E]`, later (ADR 0003).
 ## Consequences
 
-Callbacks with plain parameter and result types read in one line. Generic callbacks need the type-argument inference of the next step; exceptions
-through callbacks are reported by it too.
+Callbacks read in one line, also the common `java.util.function` ones when the Java method names its type arguments. Calls whose type arguments Java infers
+(`stream.map { ... }`, `Optional.map`) need wildcards and inference and stay U0901 until M3.

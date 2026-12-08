@@ -17,7 +17,7 @@ example is in [docs/02-tour.md](../02-tour.md).
 | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
 | Java arrays: `Array[T]`, checked reads, varargs | [ADR 0014](../decisions/0014-java-arrays.md) | accepted |
 | Calling an overloaded Java method: subtyping, then boxing, the most specific wins | [ADR 0017](../decisions/0017-java-overload-resolution.md) | proposed |
-| Lambdas `{ x -> ... }` for Java functional interfaces (no type parameters yet) | [ADR 0018](../decisions/0018-lambdas.md) | proposed |
+| Lambdas `{ x -> ... }` for Java functional interfaces (generic ones with exact type arguments) | [ADR 0018](../decisions/0018-lambdas.md) | proposed |
 | A class implementing a Java interface (`class C : Callbacks.Handler`), parameters checked on entry | [ADR 0016](../decisions/0016-implementing-java-interfaces.md) | proposed |
 | Classes, interfaces, `open` | [CHARTER](../../CHARTER.md) section 3 | proposed |
 | Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |

@@ -400,6 +400,13 @@ public final class CompilerTest {
         rejects("lambda_not_public", "U0203", 6);                  // a package-private interface cannot be implemented from another package
         rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
         rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
+        rejects("lambda_generic_wildcard", "U0901", 6);            // `Function<? super String, ? extends String>`: wildcards are not read yet
+        rejects("lambda_generic_inherited", "U0901", 6);           // `UnOp<T> extends Function<T, T>`: the method comes from another generic interface
+        rejects("lambda_generic_poly", "U0901", 6);                // `<T> T poly(Supplier<T>)`: the type argument is a type variable
+        rejects("lambda_generic_result", "U0202", 6);              // `Function<String, Int>`: the lambda returns a `String`
+        rejects("lambda_generic_param", "U0202", 6);               // the parameter is a `String`, not an `Int`
+        rejects("lambda_generic_arity", "U0216", 6);               // `BiFunction.apply` takes 2 parameters
+        rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
