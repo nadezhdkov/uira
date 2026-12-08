@@ -14,3 +14,7 @@ within documented limits.
 - [rounds/](rounds/): the discussion between Claude and Codex that produced the charter.
 
 Sister project: [Harpia](https://github.com/nadezhdkov/harpia), a language that compiles to C.
+
+## Try the fixtures
+
+`make fixtures` needs a Java 21 JDK and nothing else. See [fixtures/README.md](fixtures/README.md).

@@ -1,0 +1,31 @@
+// Not compiled yet: the Uira source that fixtures/abi-ref/shop/OrdersFile.java stands for.
+package shop
+
+import java.sql.SQLException
+import fx.Db
+
+record Order(id: Long, customer: String)
+
+enum Lookup {
+    Found(order: Order)
+    Missing
+    Invalid(reason: String)
+}
+
+fn find(db: Db[Order], raw: String) -> !Lookup {
+    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    let order = (try[SQLException] db.find(id))?
+    match order {
+        some(o) => Lookup.Found(o)
+        none    => Lookup.Missing
+    }
+}
+
+fn describe(db: Db[Order], raw: String) -> !String {
+    let l = find(db, raw)?
+    match l {
+        Lookup.Found(f)   => "found {f.order.id}"
+        Lookup.Missing    => "missing"
+        Lookup.Invalid(i) => "invalid {i.reason}"
+    }
+}
