@@ -62,7 +62,7 @@ public final class JavaIndex implements AutoCloseable {
     }
 
     /** A public Java field as the compiler sees it: a reference is `?T` unless a contract says non-null, and then each read is checked. */
-    public record Field(String owner, String name, String desc, boolean isStatic, Ty ty, boolean checked, String conflict) {}
+    public record Field(String owner, String name, String desc, boolean isStatic, Ty ty, boolean checked, String conflict, boolean isFinal) {}
 
     /** What a stub or an annotation says about one place; `override` (stubs only) settles a disagreement with the class file. */
     private record Contract(String nullness, String where, boolean override) {
@@ -100,6 +100,27 @@ public final class JavaIndex implements AutoCloseable {
     public boolean isPublic(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.PUBLIC)).orElse(false); }
 
     public boolean isAbstract(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.ABSTRACT)).orElse(false); }
+
+    public boolean isFinal(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.FINAL)).orElse(false); }
+
+    /** An enum, an annotation, a record or an interface: a class the program cannot extend. */
+    public boolean isSpecialKind(String internalName) {
+        return find(internalName).map(m -> m.flags().has(AccessFlag.ENUM) || m.flags().has(AccessFlag.ANNOTATION) || m.flags().has(AccessFlag.INTERFACE)
+                || m.superclass().map(x -> x.asInternalName().equals("java/lang/Record")).orElse(false)).orElse(false);
+    }
+
+    public Optional<String> superclassOf(String internalName) { return find(internalName).flatMap(m -> m.superclass().map(x -> x.asInternalName())); }
+
+    /** Does a subclass in another package have a constructor to call: a public or a protected one? */
+    public boolean hasSubclassConstructor(String internalName) {
+        return find(internalName).map(m -> m.methods().stream().anyMatch(mm -> mm.methodName().stringValue().equals("<init>")
+                && (mm.flags().has(AccessFlag.PUBLIC) || mm.flags().has(AccessFlag.PROTECTED)))).orElse(false);
+    }
+
+    /** The Java interfaces a class declares itself (not those of its superclasses). */
+    public List<String> directInterfaces(String internalName) {
+        return find(internalName).map(m -> m.interfaces().stream().map(x -> x.asInternalName()).toList()).orElse(List.of());
+    }
 
     public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
 
@@ -176,7 +197,7 @@ public final class JavaIndex implements AutoCloseable {
      * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`) or mentions its interface's (`T get()`);
      * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
      */
-    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
+    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars, boolean isFinal) {}
 
     /**
      * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
@@ -199,14 +220,43 @@ public final class JavaIndex implements AutoCloseable {
                 boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
                 boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
                 boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
-                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested));
+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested, false));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Every instance method a subclass in another package can override or must implement, declared by the class `cls` and its superclasses up to
+     * (not including) `Object`: public or protected, not static, not a constructor, one entry per declaration. The `Object` methods are left out.
+     */
+    public List<IfaceMethod> classMethods(String cls) {
+        List<IfaceMethod> out = new ArrayList<>();
+        for (String c = cls; c != null && !c.equals("java/lang/Object"); c = superclassOf(c).orElse(null)) {
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) break;
+            for (MethodModel mm : m.get().methods()) {
+                boolean vis = mm.flags().has(AccessFlag.PUBLIC) || mm.flags().has(AccessFlag.PROTECTED);
+                if (mm.flags().has(AccessFlag.STATIC) || !vis || mm.flags().has(AccessFlag.BRIDGE) || mm.methodName().stringValue().startsWith("<")) continue;
+                String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
+                String key = name + desc;
+                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
+                List<String> tps = typeParams(m.get());
+                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
+                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
+                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
+                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
+                out.add(new IfaceMethod(describe(c, false, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested, mm.flags().has(AccessFlag.FINAL)));
             }
         }
         return out;
     }
 
     /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
-    public List<Method> methods(String owner, String name) {
+    public List<Method> methods(String owner, String name) { return methods(owner, name, false); }
+
+    /** As above; `protectedToo` also reads protected methods (the constructors a subclass calls with `super(...)`). */
+    public List<Method> methods(String owner, String name, boolean protectedToo) {
         List<Method> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Deque<String> todo = new ArrayDeque<>(List.of(owner));
@@ -217,7 +267,7 @@ public final class JavaIndex implements AutoCloseable {
             if (m.isEmpty()) continue;
             boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
             for (MethodModel mm : m.get().methods()) {
-                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
+                if (!mm.methodName().stringValue().equals(name) || !(mm.flags().has(AccessFlag.PUBLIC) || protectedToo && mm.flags().has(AccessFlag.PROTECTED))) continue;
                 if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
                 Method jm = describe(c, iface, mm, m.get());
                 // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
@@ -248,7 +298,7 @@ public final class JavaIndex implements AutoCloseable {
         if (t == null) return Optional.empty();
         Contract top = said.at("type");
         boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
-        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
+        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict, fm.flags().has(AccessFlag.FINAL)));
     }
 
     /**

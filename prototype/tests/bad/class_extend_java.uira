@@ -1,3 +1,5 @@
 package bad
-import java.lang.Thread
-class B : Thread {}
+
+import java.lang.String
+
+class B : String {}

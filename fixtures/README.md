@@ -39,7 +39,7 @@ the compiler. Controls do not count as proof of anything about Uira.
 | `Wildcards.max` | the recursive bound is accepted |
 | `Exceptions.checked()` inside `try[IOException]` | `Err` holds the same object, with its stack trace; a subclass (`AppException`) is caught, its cause kept |
 | `Exceptions.unchecked()`, `error()` | not an `IOException`: they propagate unchanged |
-| `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira must store fields before calling `super(...)` (legal in bytecode), so the **acceptance test for the compiler** is: the subclass override observes `"set"`. Today `Hazards` only holds the control (observes `null`) |
+| `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira does not move the stores (they need not be constants); it checks the read: a non-null field read before its constructor set it is a `BoundaryViolation` (ADR 0020, corpus case `constructor_escape`). `Hazards` holds the control (observes `null`) |
 | `Hostile.Box<T>.get()`, `Hostile.Source<T>` default, `Hostile.Names` covariant override | checked after generic substitution, through both receivers |
 | `Hostile.nullOptional()` | a violation, never an empty `Optional` |
 | `Hostile.varargsLength` | a null array and an array holding null are different; `?String` elements only |

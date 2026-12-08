@@ -1,5 +1,7 @@
 package bad
-import demo.gen.Handlers
-class A : Handlers.Base {
-    init() { }
+
+import java.util.ArrayList
+
+class A : ArrayList {
+    init() {}
 }

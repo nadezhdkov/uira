@@ -385,15 +385,40 @@ public final class Checker {
     private final Map<String, List<JavaIndex.IfaceMethod>> declsCache = new HashMap<>();
     private List<JavaIndex.IfaceMethod> javaDecls(String ic) { return declsCache.computeIfAbsent(ic, java::interfaceMethods); }
 
+    private final Map<String, List<JavaIndex.IfaceMethod>> classDeclsCache = new HashMap<>();
+
+    /** What a Java superclass offers to override: its methods and its superclasses', and the methods of every interface any of them names. */
+    private List<JavaIndex.IfaceMethod> javaClassDecls(String jc) {
+        return classDeclsCache.computeIfAbsent(jc, k -> {
+            List<JavaIndex.IfaceMethod> out = new ArrayList<>(java.classMethods(k));
+            for (String c = k; c != null && !c.equals("java/lang/Object"); c = java.superclassOf(c).orElse(null))
+                for (String ic : java.directInterfaces(c)) out.addAll(javaDecls(ic));
+            return out;
+        });
+    }
+
+    /** The Java classes and interfaces a Java superclass brings (itself, its superclasses, their interfaces). */
+    private Set<String> javaChainNames(String jc) {
+        Set<String> s = new LinkedHashSet<>();
+        for (String c = jc; c != null && !c.equals("java/lang/Object"); c = java.superclassOf(c).orElse(null)) {
+            s.add(c);
+            for (String ic : java.directInterfaces(c)) { s.add(ic); s.addAll(java.superInterfaces(ic)); }
+        }
+        return s;
+    }
+
     /** Every declaration of the Java interfaces `cs` and its superclasses name, grouped by name and descriptor (the same method seen through several interfaces). */
     private Map<String, List<JavaIndex.IfaceMethod>> javaGroups(Module.ClassSym cs, boolean ownOnly) {
         Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();
-        for (Module.ClassSym c = cs; c != null; c = ownOnly ? null : c.superSym)
-            for (String ic : c.javaIfaces)
-                for (JavaIndex.IfaceMethod im : javaDecls(ic)) {
-                    List<JavaIndex.IfaceMethod> g = groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>());
-                    if (!g.contains(im)) g.add(im);
-                }
+        for (Module.ClassSym c = cs; c != null; c = ownOnly ? null : c.superSym) {
+            List<JavaIndex.IfaceMethod> all = new ArrayList<>();
+            for (String ic : c.javaIfaces) all.addAll(javaDecls(ic));
+            if (c.javaSuper != null) all.addAll(javaClassDecls(c.javaSuper));
+            for (JavaIndex.IfaceMethod im : all) {
+                List<JavaIndex.IfaceMethod> g = groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>());
+                if (!g.contains(im)) g.add(im);
+            }
+        }
         return groups;
     }
 
@@ -401,7 +426,7 @@ public final class Checker {
     private boolean mustImplement(List<JavaIndex.IfaceMethod> group) {
         List<JavaIndex.IfaceMethod> maximal = new ArrayList<>();
         for (JavaIndex.IfaceMethod d : group)
-            if (group.stream().noneMatch(o -> !o.declaring().equals(d.declaring()) && java.superInterfaces(o.declaring()).contains(d.declaring()))) maximal.add(d);
+            if (group.stream().noneMatch(o -> !o.declaring().equals(d.declaring()) && java.subtype(o.declaring(), d.declaring()))) maximal.add(d);
         return maximal.stream().anyMatch(JavaIndex.IfaceMethod::isAbstract) || maximal.stream().filter(d -> !d.isAbstract()).count() >= 2;
     }
 
@@ -457,6 +482,22 @@ public final class Checker {
         return null;
     }
 
+    /**
+     * A class names a Java class after `:` (ADR 0020). It must be public, not final, not an enum, a record, an annotation or an interface, not an inner
+     * class (it needs an outer instance), without type parameters (a generic superclass is U0901) and with a constructor a subclass can call.
+     */
+    private void extendJava(Module.ClassSym cs, String sc, Syntax.ClassDecl cd) {
+        String name = cd.superName();
+        Syntax.Pos at = cd.superPos();
+        if (java.isSpecialKind(sc)) report(Diag.at("U0218", at, "`" + name + "` is an enum, a record, an annotation or an interface and cannot be extended here"));
+        else if (!java.isPublic(sc)) report(Diag.at("U0203", at, "`" + name + "` is not public"));
+        else if (java.isFinal(sc)) report(Diag.at("U0218", at, "the Java class `" + name + "` is final and cannot be extended"));
+        else if (java.isInnerInstance(sc)) report(Diag.at("U0901", at, "`" + name + "` is an inner class: it needs an instance of its outer class, which is not supported yet"));
+        else if (java.typeParamCount(sc) > 0) report(Diag.at("U0901", at, "extending the generic Java class `" + name + "` is not supported yet", "a class without type parameters can be extended"));
+        else if (!java.hasSubclassConstructor(sc)) report(Diag.at("U0203", at, "`" + name + "` has no public or protected constructor: a subclass cannot call one"));
+        else cs.javaSuper = sc;
+    }
+
     /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
     private void prepareClass(Syntax.ClassDecl cd) {
         Module.ClassSym cs = module.classSymOf(cd);
@@ -476,8 +517,9 @@ public final class Checker {
             else if (module.classByClass(sc) != null && module.classByClass(sc).iface) { if (!cs.ifaces.contains(module.classByClass(sc))) cs.ifaces.add(0, module.classByClass(sc)); }
             else {
                 Module.ClassSym sup = module.classByClass(sc);
-                if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
-                        module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending a Java class (`" + cd.superName() + "`) is not supported yet"));
+                if (sup == null && isJavaClass(sc)) extendJava(cs, sc, cd);
+                else if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
+                        module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending `" + cd.superName() + "` is not supported"));
                 else if (!sup.open) report(Diag.at("U0218", cd.superPos(), "class `" + cd.superName() + "` is final", "declare it `open class " + cd.superName() + "` to extend it"));
                 else {
                     boolean cycle = false;
@@ -490,7 +532,7 @@ public final class Checker {
         if (cd.superName() != null && cs.superSym == null) {                 // named, yet unusable: reported above, unless it is an interface
             String sc = classNamed(cd.superName());
             Module.ClassSym named = sc == null ? null : module.classByClass(sc);
-            cs.superError = named == null ? !(sc != null && java.isInterface(sc) && module.recordByClass(sc) == null && module.enumByClass(sc) == null) : !named.iface;
+            cs.superError = cs.javaSuper == null && (named == null ? !(sc != null && java.isInterface(sc) && module.recordByClass(sc) == null && module.enumByClass(sc) == null) : !named.iface);
         }
         Set<String> names = new HashSet<>();
         for (Module.FieldSym f : cs.fields) {
@@ -631,6 +673,8 @@ public final class Checker {
                 case Assign a when !env.declared.containsKey(a.name()) && curClass != null && env.types.containsKey("this") && curClass.field(a.name()) != null -> {
                     assignField(thisLocal(env), curClass.field(a.name()), a.pos(), a.value(), true, env, out);
                 }
+                case AssignMember am when am.recv() instanceof Name cn && !env.types.containsKey(cn.name()) && classes.containsKey(cn.name()) && isJavaClass(classes.get(cn.name())) ->
+                    javaFieldWrite(am, classes.get(cn.name()), null, env, out);               // `Constructors.observed = x`: a static field of a Java class
                 case AssignMember am -> {
                     boolean thisRecv = am.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this");
                     Ir.Expr recv = thisRecv ? thisLocal(env) : expr(am.recv(), env);
@@ -638,7 +682,7 @@ public final class Checker {
                     else if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", am.pos(), "`" + recv.ty().show() + "` has no fields")); expr(am.value(), env); }
                     else if (r.nullable()) { report(Diag.at("U0304", am.pos(), "`." + am.name() + "` on `" + recv.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); expr(am.value(), env); }
                     else if (module.recordByClass(r.cls()) != null) { report(Diag.at("U0214", am.pos(), "`" + am.name() + "` is a component of a record and cannot be assigned", "records are immutable: build a new one")); expr(am.value(), env); }
-                    else if (module.classByClass(r.cls()) == null) { report(Diag.at("U0901", am.pos(), "assigning a field of a Java class is not supported yet")); expr(am.value(), env); }
+                    else if (module.classByClass(r.cls()) == null) javaFieldWrite(am, r.cls(), recv, env, out);
                     else {
                         Module.FieldSym f = module.classByClass(r.cls()).field(am.name());
                         if (f == null) { report(Diag.at("U0203", am.pos(), "class `" + module.classByClass(r.cls()).ast.name() + "` has no field `" + am.name() + "`")); expr(am.value(), env); }
@@ -919,6 +963,7 @@ public final class Checker {
     }
 
     private Ty.Ref ctorTy;                    // while a Java constructor call is resolved: the class with its type arguments
+    private boolean superMode;                // that call is `super(...)` of a subclass: protected constructors count too
 
     /**
      * `Hostile.Box[String]()`, `Pair[String, Int]("a", 1)`: a Java class given its type arguments and called (ADR 0019). Its constructors are resolved
@@ -1000,6 +1045,18 @@ public final class Checker {
         argEnv = env;
         try { return member(new Call(pos, null, "<init>", ast), cls, new Ir.Lit(null, self), args, badArgs, false); }
         finally { ctorTy = saved; }
+    }
+
+    /** `super(args)` of a class that extends a Java class: the constructor is chosen like any Java overload (ADR 0019), protected ones included. */
+    private Ir.Stmt javaSuperInit(Module.ClassSym cs, Syntax.Pos at, List<Expr> ast, List<Ir.Expr> args, Env env) {
+        boolean saved = superMode;
+        superMode = true;
+        int before = diags.size();
+        Ir.Expr r;
+        try { r = javaNew(at, cs.javaSuper, List.of(), ast, args, env); } finally { superMode = saved; }
+        if (r instanceof Ir.New n) return new Ir.SuperInit(cs.javaSuper, n.desc(), n.args());
+        if (diags.size() == before && args.stream().noneMatch(a -> a.ty() == Ty.Prim.ERROR)) report(Diag.at("U0224", at, "no constructor of `" + cs.javaSuper.substring(cs.javaSuper.lastIndexOf('/') + 1) + "` takes these arguments"));
+        return new Ir.SuperInit(cs.javaSuper, "()V", List.of());          // after an error: the program is not emitted
     }
 
     private Ir.Expr unsupportedExpr(Syntax.Pos at, String what) { unsupported(at, what); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -1173,6 +1230,7 @@ public final class Checker {
                 Module.ClassSym cls = module.classByClass(r.cls());
                 if (cls != null) {
                     Module.FieldSym f = cls.field(m.name());
+                    if (f == null && javaSuperOf(cls) != null && java.field(javaSuperOf(cls), m.name()).isPresent()) return javaField(m, javaSuperOf(cls), recv);      // a public field of the Java superclass
                     if (f == null) { report(Diag.at("U0203", m.pos(), "class `" + cls.ast.name() + "` has no field `" + m.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                     return readField(recv, f, m.pos(), env, m.recv() instanceof Name tn && tn.name().equals("this"));
                 }
@@ -1240,7 +1298,10 @@ public final class Checker {
             report(Diag.at("U0215", at, "field `" + f.name + "` can be read before it is assigned", "assign it first"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
-        if (own) return new Ir.GetField(recv, f.owner.cls, f.name, f.ty);
+        if (own) {
+            boolean late = !inInit && (javaSuperOf(curClass) != null || curClass.hasJavaSuper("java/io/Serializable")) && f.ty instanceof Ty.Ref fr && !fr.nullable();      // only a Java constructor can run an override early (Uira's own are stopped by U0223), and deserialization skips constructors
+            return new Ir.GetField(recv, f.owner.cls, f.name, f.ty, late);
+        }
         String getter = accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name);
         return new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), getter, "()" + descriptor(f.ty), recv, List.of(), f.ty, false);
     }
@@ -1265,8 +1326,41 @@ public final class Checker {
         } else out.add(new Ir.Do(new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), accessor("set", f.name), "(" + descriptor(f.ty) + ")V", recv, List.of(v), Ty.Prim.UNIT, false)));
     }
 
+    /**
+     * `x.field = v` or `JavaClass.field = v` for a public, non-final field of a Java class. The value must fit the field's type as Java code reads it
+     * (a reference field is `?T` unless a contract says otherwise: null can be stored there, and a non-null contract refuses a nullable value).
+     */
+    private void javaFieldWrite(AssignMember am, String owner, Ir.Expr recv, Env env, List<Ir.Stmt> out) {
+        Ir.Expr v = expr(am.value(), env);
+        String simple = owner.substring(owner.lastIndexOf('/') + 1);
+        Optional<JavaIndex.Field> found = java.field(owner, am.name());
+        if (found.isEmpty()) { report(Diag.at("U0203", am.pos(), "`" + simple + "` has no public field `" + am.name() + "` the prototype can read")); return; }
+        JavaIndex.Field f = found.get();
+        if (f.isStatic() != (recv == null)) { report(Diag.at("U0203", am.pos(), "`" + am.name() + "` is " + (f.isStatic() ? "a static field: write it as `" + simple + "." + am.name() + " = ...`" : "an instance field of `" + simple + "`: write it on an object"))); return; }
+        if (f.isFinal()) { report(Diag.at("U0214", am.pos(), "`" + am.name() + "` is a final field of `" + simple + "` and cannot be assigned")); return; }
+        if (f.conflict() != null) { report(Diag.at("U0401", am.pos(), "conflicting nullness contracts for " + f.conflict(), "remove one of them, or settle it with a stub")); return; }
+        if (v.ty() == Ty.Prim.ERROR) return;
+        int before = diags.size();
+        assign(f.ty(), v.ty(), am.value().pos());
+        if (diags.size() != before) return;
+        out.add(new Ir.SetJavaField(recv, owner, f.name(), f.desc(), f.ty(), widen(f.ty(), v)));
+    }
+
+    /** The Java class a program class extends, directly or through its program superclasses, or null. */
+    private static String javaSuperOf(Module.ClassSym cs) {
+        for (Module.ClassSym k = cs; k != null; k = k.superSym) if (k.javaSuper != null) return k.javaSuper;
+        return null;
+    }
+
+    /** Does the Java superclass of `cs` have a public instance method `name` with `n` parameters? */
+    private boolean inheritsJavaMethod(Module.ClassSym cs, String name, int n) {
+        String js = javaSuperOf(cs);
+        return js != null && java.methods(js, name).stream().anyMatch(m -> !m.isStatic() && m.params().size() == n);
+    }
+
     private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
         Module.MethodSym m = cs.method(c.name(), args.size());
+        if (m == null && javaSuperOf(cs) != null) { argEnv = env; return member(c, javaSuperOf(cs), recv, args, badArgs, false); }      // a public method inherited from the Java superclass
         if (m == null) {
             report(Diag.at("U0203", c.pos(), "class `" + cs.ast.name() + "` has no method `" + c.name() + "` with " + args.size() + " parameters"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1361,7 +1455,7 @@ public final class Checker {
         // Every group of Java declarations in the chain (this class's interfaces and its superclasses'): is there a body, and does it fit the contract?
         for (var g : javaGroups(cs, false).values()) {
             JavaIndex.IfaceMethod first = g.get(0);
-            boolean mine = g.stream().anyMatch(d -> cs.javaSupers.contains(d.declaring()));       // this class names an interface of the group (a superclass's alone was checked there)
+            boolean mine = g.stream().anyMatch(d -> cs.javaSupers.contains(d.declaring()) || cs.javaSuper != null && javaChainNames(cs.javaSuper).contains(d.declaring()));       // this class names an interface of the group (a superclass's alone was checked there)
             int n = arity(first.desc());
             List<Module.MethodSym> named = new ArrayList<>();
             Module.MethodSym impl = null;
@@ -1387,6 +1481,15 @@ public final class Checker {
             }
             if (impl == null && !mustImplement(g)) continue;         // an unrelated overload next to a default: the JVM keeps both
             if (!mine && subject.owner != cs) continue;
+            if (subject.owner == cs && impl != null && g.stream().anyMatch(JavaIndex.IfaceMethod::isFinal)) {
+                JavaIndex.IfaceMethod fin = g.stream().filter(JavaIndex.IfaceMethod::isFinal).findFirst().get();
+                report(Diag.at("U0229", subject.ast.pos(), "`" + first.name() + "` is final in `" + fin.declaring().replace('/', '.') + "`: it cannot be overridden"));
+                continue;
+            }
+            if (subject.owner == cs && cs.javaSuper != null && g.stream().anyMatch(d -> !java.isInterface(d.declaring()) && (d.methodGeneric() || d.method() != null && (d.method().generic() || d.method().varargs())))) {
+                report(Diag.at("U0901", subject.ast.pos(), "overriding the Java method `" + first.name() + "` is not supported yet: it is generic or has varargs", "a method without type parameters or varargs can be overridden"));
+                continue;
+            }
             String why = javaMismatch(g, subject);
             if (why != null) report(Diag.at("U0229", subject.owner == cs ? subject.ast.pos() : cs.ast.pos(), (subject.owner == cs ? "`" : "inherited `") + first.name() + "` does not fit the Java interface: " + why));
         }
@@ -1458,13 +1561,18 @@ public final class Checker {
             beforeSuper = false;
             stmts = stmts.subList(1, stmts.size());
             Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
-            if (cs.superSym == null) { if (!cs.superError) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call")); }
+            if (cs.javaSuper != null) out.add(javaSuperInit(cs, sc.pos(), sc.args(), args, env));
+            else if (cs.superSym == null) { if (!cs.superError) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call")); }
             else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
             else {
                 StringBuilder d = new StringBuilder("(");
                 if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); args.set(j, widen(target.params.get(j).ty(), args.get(j))); d.append(descriptor(target.params.get(j).ty())); }
                 out.add(new Ir.SuperInit(cs.superCls(), d + ")V", args));
             }
+        } else if (cs.javaSuper != null) {
+            boolean noArg = java.methods(cs.javaSuper, "<init>", true).stream().anyMatch(m -> m.owner().equals(cs.javaSuper) && m.params().isEmpty());
+            if (!noArg) report(Diag.at("U0224", at, "`" + cs.javaSuper.substring(cs.javaSuper.lastIndexOf('/') + 1) + "` has no constructor without parameters that a subclass can call: call `super(...)` first"));
+            else out.add(javaSuperInit(cs, at, List.of(), List.of(), env));
         } else {
             if (cs.superSym != null && !cs.superSym.ctors.isEmpty() && cs.superSym.ctor(0) == null)
                 report(Diag.at("U0224", at, "`" + cs.superSym.ast.name() + "` has no `init` without parameters: call `super(...)` first"));
@@ -2043,7 +2151,7 @@ public final class Checker {
             }
             return new Ir.Print(args.get(0), c.name().equals("println"));
         }
-        if (c.recv() == null && curClass != null && env.types.containsKey("this") && curClass.method(c.name(), args.size()) != null)
+        if (c.recv() == null && curClass != null && env.types.containsKey("this") && (curClass.method(c.name(), args.size()) != null || inheritsJavaMethod(curClass, c.name(), args.size())))
             return callMethod(c, curClass, thisLocal(env), args, bad, env, true);
         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.classByClass(classes.get(c.name())) != null) {
             Module.ClassSym cs = module.classByClass(classes.get(c.name()));
@@ -2170,13 +2278,14 @@ public final class Checker {
         if (!java.isPublic(owner)) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         List<JavaIndex.Method> candidates = new ArrayList<>();
         boolean ctor = ctorTy != null && c.name().equals("<init>");
-        for (JavaIndex.Method m : java.methods(owner, c.name()))
+        for (JavaIndex.Method m : java.methods(owner, c.name(), ctor && superMode))
             if (m.isStatic() == wantStatic && m.params().size() == args.size() && (!ctor || m.owner().equals(owner))) candidates.add(m);
         List<JavaIndex.Method> varargs = new ArrayList<>();                 // `String...`: the arguments from the last parameter on are packed into an array
-        for (JavaIndex.Method m : java.methods(owner, c.name()))
+        for (JavaIndex.Method m : java.methods(owner, c.name(), ctor && superMode))
             if (m.isStatic() == wantStatic && m.varargs() && args.size() >= m.params().size() - 1 && m.params().get(m.params().size() - 1) instanceof Ty.Ref lp && lp.isArray() && (!ctor || m.owner().equals(owner))) varargs.add(m);
         if (candidates.isEmpty() && varargs.isEmpty()) {
-            report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
+            if (ctor) report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no constructor with " + args.size() + " parameters the prototype can call"));
+            else report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -2296,7 +2405,11 @@ public final class Checker {
     private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
 
     /** Is class `a` the same as `b`, a subclass or an implementation of it (program classes and Java ones), or is `b` `Object`? */
-    private boolean isSub(String a, String b) { return module.isSubclass(a, b) || java.subtype(a, b); }
+    private boolean isSub(String a, String b) {
+        if (module.isSubclass(a, b) || java.subtype(a, b)) return true;
+        for (Module.ClassSym c = module.classByClass(a); c != null; c = c.superSym) if (c.javaSuper != null && java.subtype(c.javaSuper, b)) return true;      // a class that extends a Java class is that class
+        return false;
+    }
 
     /**
      * Can an argument of type `arg` go to a parameter of type `param`, in the phase being tried? Java's phases: (1) subtyping and primitive widening

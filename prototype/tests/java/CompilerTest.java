@@ -276,7 +276,7 @@ public final class CompilerTest {
         rejects("class_extend_final", "U0218", 3);
         rejects("class_extend_unknown", "U0201", 2);
         rejects("class_extend_record", "U0218", 3);
-        rejects("class_extend_java", "U0901", 3);
+        rejects("class_extend_java", "U0218", 5);          // a final Java class cannot be extended
         rejects("class_cycle", "U0230", 3);
         rejects("class_missing_override", "U0225", 7);
         rejects("class_override_nothing", "U0226", 7);
@@ -310,7 +310,7 @@ public final class CompilerTest {
         rejects("class_wrong_subtype", "U0202", 8);
         rejects("class_missing_return", "U0210", 3);
         rejects("class_record_assign", "U0214", 4);
-        rejects("class_assign_java_field", "U0901", 3);
+        rejects("class_assign_java_field", "U0203", 3);
         rejects("continue_outside", "U0217", 3);
         rejects("break_in_if_outside", "U0217", 3);
         rejects("after_break", "U0211", 5);
@@ -369,7 +369,16 @@ public final class CompilerTest {
         rejects("java_iface_wrong_sig", "U0229", 5);      // another descriptor than Java's
         rejects("java_iface_nullable_param", "U0229", 6); // Java may pass null: `s ?String`
         rejects("java_iface_generic", "U0901", 3);        // generic Java interfaces come with lambdas
-        rejects("java_class_super", "U0901", 3);          // a Java class cannot be extended yet
+        rejects("java_class_super", "U0901", 5);          // a generic Java class cannot be extended yet
+        rejects("java_super_enum", "U0218", 5);
+        rejects("java_super_private_ctor", "U0203", 5);            // no constructor a subclass can call
+        rejects("java_super_final_method", "U0229", 7);
+        rejects("java_super_no_override", "U0225", 7);
+        rejects("java_super_abstract", "U0232", 5);
+        rejects("java_super_no_default_ctor", "U0224", 6);
+        rejects("java_super_bad_args", "U0203", 6);
+        rejects("java_super_null_param", "U0229", 7);
+        rejects("java_super_use_before_super", "U0223", 8);
         rejects("java_iface_not_implemented", "U0203", 7);// `Plain` is not a `Handler`
         rejects("java_iface_default_nullable", "U0229", 5);        // a default promises non-null: no `?String` override
         rejects("java_iface_merged_nullness", "U0229", 5);         // `Vague` and `Sure` declare `get`: the promise of `Sure` binds
@@ -439,6 +448,10 @@ public final class CompilerTest {
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
         rejects("result_init_q", "U0307", 9);                      // `?` in an `init`: it returns nothing
         rejects("result_nested_inject", "U0202", 4);               // `!!Int`: the success is itself a Result, so it is not wrapped twice
+        rejects("java_field_write_final", "U0214", 7);
+        rejects("java_field_write_type", "U0202", 7);
+        rejects("java_field_write_missing", "U0203", 7);
+        rejects("ctor_escape_uira", "U0223", 4);                    // a superclass's `init` cannot call an override: Uira stops it before any field is unset
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface

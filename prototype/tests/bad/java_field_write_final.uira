@@ -1,0 +1,8 @@
+package bad
+
+import demo.gen.Widget
+
+fn main() {
+    let w = Widget()
+    w.label = "x"
+}
