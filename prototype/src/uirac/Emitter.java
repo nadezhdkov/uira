@@ -113,11 +113,16 @@ public final class Emitter {
             case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else c.iload(l.slot()); }
             case Ir.Bin b -> {
                 switch (b.op()) {
-                    case "+", "-" -> {         // checked arithmetic (ADR 0005): overflow throws instead of wrapping
+                    case "+", "-", "*", "/", "%" -> {         // checked arithmetic (ADR 0005): overflow and division by zero panic
                         expr(c, self, b.left()); expr(c, self, b.right());
-                        c.invokestatic(INTS, b.op().equals("+") ? "add" : "sub", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                        String fn = switch (b.op()) { case "+" -> "add"; case "-" -> "sub"; case "*" -> "mul"; case "/" -> "div"; default -> "rem"; };
+                        c.invokestatic(INTS, fn, MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
                     }
-                    default -> {               // a comparison used as a value: 1 or 0
+                    case "+%", "-%", "*%" -> {                // the explicit wrapping operators
+                        expr(c, self, b.left()); expr(c, self, b.right());
+                        switch (b.op()) { case "+%" -> c.iadd(); case "-%" -> c.isub(); default -> c.imul(); }
+                    }
+                    default -> {               // a comparison or `&&`/`||` used as a value: 1 or 0
                         Label no = c.newLabel(), end = c.newLabel();
                         cond(c, self, b, no);
                         c.iconst_1().goto_(end);
@@ -126,6 +131,16 @@ public final class Emitter {
                         c.labelBinding(end);
                     }
                 }
+            }
+            case Ir.Concat cc -> {
+                ClassDesc sb = ClassDesc.of("java.lang.StringBuilder");
+                c.new_(sb).dup().invokespecial(sb, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+                for (Ir.Expr part : cc.parts()) {
+                    expr(c, self, part);
+                    ClassDesc a = part.ty() == Ty.Prim.INT ? ConstantDescs.CD_int : part.ty() == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : STRING;
+                    c.invokevirtual(sb, "append", MethodTypeDesc.of(sb, a));
+                }
+                c.invokevirtual(sb, "toString", MethodTypeDesc.of(STRING));
             }
             case Ir.Print p -> {
                 c.getstatic(SYSTEM, "out", PRINT_STREAM);
@@ -154,6 +169,16 @@ public final class Emitter {
 
     /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
     private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
+        if (e instanceof Ir.Bin b && b.op().equals("&&")) { cond(c, self, b.left(), ifFalse); cond(c, self, b.right(), ifFalse); return; }
+        if (e instanceof Ir.Bin b && b.op().equals("||")) {
+            Label right = c.newLabel(), done = c.newLabel();
+            cond(c, self, b.left(), right);
+            c.goto_(done);
+            c.labelBinding(right);
+            cond(c, self, b.right(), ifFalse);
+            c.labelBinding(done);
+            return;
+        }
         if (e instanceof Ir.Bin b && List.of("<", ">", "<=", ">=", "==", "!=").contains(b.op())) {
             boolean nullOnRight = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
             boolean nullOnLeft = b.left() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;

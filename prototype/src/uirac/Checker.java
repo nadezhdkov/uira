@@ -188,10 +188,32 @@ public final class Checker {
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
             case IntLit l -> {
-                if (l.value() > Integer.MAX_VALUE) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                if (l.value() > Integer.MAX_VALUE || l.value() < Integer.MIN_VALUE) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 return new Ir.Lit((int) l.value(), Ty.Prim.INT);
             }
             case StrLit l -> { return new Ir.Lit(l.value(), Ty.STRING); }
+            case Interp in -> {
+                List<Ir.Expr> parts = new ArrayList<>();
+                boolean bad = false;
+                for (Expr x : in.parts()) {
+                    Ir.Expr p = expr(x, env);
+                    Ty t = p.ty();
+                    if (t == Ty.Prim.ERROR) { bad = true; continue; }
+                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) {
+                        report(Diag.at("U0202", x.pos(), "`{...}` in a string takes an Int, a Bool or a String, not `" + t.show() + "`"));
+                        bad = true;
+                    } else parts.add(p);
+                }
+                return bad ? new Ir.Lit(0, Ty.Prim.ERROR) : new Ir.Concat(parts);
+            }
+            case Unary u -> {
+                Ir.Expr x = expr(u.operand(), env);
+                Ty want = u.op().equals("-") ? Ty.Prim.INT : Ty.Prim.BOOL;
+                if (x.ty() == Ty.Prim.ERROR) return x;
+                if (x.ty() != want) { report(Diag.at("U0202", u.pos(), "`" + u.op() + "` needs a `" + want.show() + "`, found `" + x.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                return u.op().equals("-") ? new Ir.Bin("-", new Ir.Lit(0, Ty.Prim.INT), x, Ty.Prim.INT)       // 0 - x: the checked subtraction panics on MIN
+                                          : new Ir.Bin("==", x, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);
+            }
             case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
             case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
             case Name n -> {
@@ -212,7 +234,11 @@ public final class Checker {
         Ty lt = l.ty(), rt = r.ty();
         if (lt == Ty.Prim.ERROR || rt == Ty.Prim.ERROR) return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
         switch (b.op()) {
-            case "+", "-" -> {
+            case "&&", "||" -> {
+                if (lt != Ty.Prim.BOOL || rt != Ty.Prim.BOOL) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Bool`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+            }
+            case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> {
                 if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.INT);
             }
@@ -227,6 +253,11 @@ public final class Checker {
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
+                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals("java/lang/String") && c.cls().equals("java/lang/String")) {
+                    // text is compared by content, never by identity
+                    Ir.Expr eq = new Ir.Call("static", "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", null, List.of(l, r), Ty.Prim.BOOL, false);
+                    return b.op().equals("==") ? eq : new Ir.Bin("==", eq, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);
+                }
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
             }
         }

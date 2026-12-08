@@ -1,0 +1,20 @@
+package int_ops
+
+fn main() {
+    println(7 / 2)
+    println(-7 / 2)
+    println(7 % 3)
+    println(-7 % 3)
+    println(3 * 4 - 5)
+    println(2147483647 +% 1)
+    println(0 -% 2147483647 -% 2)
+    println(65536 *% 65536)
+    println(-2147483648)
+    println(-2147483648 % -1)
+    println(2 + 3 * 4)
+    println((2 + 3) * 4)
+    println(10 - 4 - 3)
+    let x = 5
+    println(-x)
+    println(- -x)
+}

@@ -1,0 +1,6 @@
+package panic_mul
+
+fn main() {
+    let x = 65536
+    println(x * x)
+}

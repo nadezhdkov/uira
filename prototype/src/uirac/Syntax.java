@@ -11,7 +11,12 @@ public final class Syntax {
     public record Param(Pos pos, String name, TypeRef type) {}
 
     public sealed interface Expr { Pos pos(); }
+    /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
+    /** A string with `{expr}` parts: literal pieces and expressions, in order. */
+    public record Interp(Pos pos, List<Expr> parts) implements Expr {}
+    /** `-x` or `!x`. */
+    public record Unary(Pos pos, String op, Expr operand) implements Expr {}
     public record StrLit(Pos pos, String value) implements Expr {}
     public record BoolLit(Pos pos, boolean value) implements Expr {}
     public record NullLit(Pos pos) implements Expr {}

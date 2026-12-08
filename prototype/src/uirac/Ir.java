@@ -9,6 +9,8 @@ public final class Ir {
     public sealed interface Expr { Ty ty(); }
     public record Lit(Object value, Ty ty) implements Expr {}
     public record Local(String name, int slot, Ty ty) implements Expr {}
+    /** A string with `{expr}` parts: every part is an Int, a Bool or a String (a null String prints `null`). Its type is String. */
+    public record Concat(List<Expr> parts) implements Expr { public Ty ty() { return Ty.STRING; } }
     public record Bin(String op, Expr left, Expr right, Ty ty) implements Expr {}
     /**
      * A call. `kind` is static, virtual, interface or self. `checked` means a stub promised a non-null result: the emitted
@@ -63,6 +65,7 @@ public final class Ir {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
             case Print p -> "(" + (p.newline ? "println" : "print") + " " + show(p.arg) + ")";
+            case Concat c -> "(concat" + c.parts.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Bin b -> "(" + b.op + " " + show(b.left) + " " + show(b.right) + ")";
             case Call c -> {
                 StringBuilder s = new StringBuilder("(" + c.kind + " " + c.owner + "." + c.name + c.desc + (c.checked ? " [checked non-null]" : "") + " : " + c.ty.show());

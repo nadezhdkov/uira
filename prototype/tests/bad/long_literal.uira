@@ -1,0 +1,4 @@
+package bad
+fn main() {
+    println(5L)
+}

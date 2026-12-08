@@ -86,6 +86,16 @@ public final class CompilerTest {
         rejects("main_with_params", "U0219", 2);
         rejects("print_two_args", "U0204", 3);
         rejects("print_unit", "U0202", 4);
+        rejects("and_int", "U0202", 3);
+        rejects("not_int", "U0202", 3);
+        rejects("neg_bool", "U0202", 3);
+        rejects("mul_string", "U0202", 3);
+        rejects("interp_unit", "U0202", 4);
+        rejects("min_plus_one", "U0102", 3);
+        rejects("long_literal", "U0901", 3);
+        rejects("unterminated_string", "U0102", 3);
+        rejects("unclosed_brace", "U0102", 3);
+        rejects("bad_escape", "U0102", 3);
         // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
         rejects("not_in_target_jdk", "U0203", 3);
         // The same program that failed for lack of a stub passes with it.
