@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Handlers
+class A : Handlers.Poly {
+    init() { }
+}

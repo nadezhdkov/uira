@@ -1,0 +1,243 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-lambdas
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25735-4841-7eb1-9c58-e688196e8980
+--------
+user
+Follow-up on M2 PR 20 (worktree /home/hope/Documents/projects/uira-lambdas, three commits on main). Round 42's four BLOCKING items: the per-method and obligation loops in Checker.checkClass were replaced by one loop over `javaGroups(cs, false)` (the whole chain), finding the implementation by name+descriptor, validating `javaMismatch` when the class names an interface of the group or the subject method is its own, reporting U0232 only for a group the class touches, and U0229 for a same-name-and-arity method with another descriptor when the group must be implemented; varargs matching has the subtype pass. New bad tests: java_iface_sub_override, java_iface_inherited_nullable, java_iface_overloads, java_iface_default_inherited; run case passes a program class to `Handler...`. Confirm they are resolved and say whether anything BLOCKING remains. Short list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll inspect the unified group check and new tests, focusing on descriptor matching and contracts across the superclass chain.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git log -2 --oneline; git diff HEAD~1 HEAD -- prototype/src/uirac/Checker.java; cat prototype/tests/bad/java_iface_{sub_override,inherited_nullable,overloads,default_inherited}.uira' in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+7f5613f fix: check Java contracts along the superclass chain, same-arity overloads and varargs subtype pass (review round 42)
+360b1b7 fix: Java interface implementation covers defaults, merged contracts, method generics and type arguments (review round 41)
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 51ff593..e0d06d9 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1218,19 +1218,28 @@ public final class Checker {
+                 if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+                 else if (!sameSignature(im, impl)) report(Diag.at("U0229", impl.owner == cs ? impl.ast.pos() : cs.ast.pos(), "`" + im.name + "` has another signature than `" + i.ast.name() + "." + im.name + "`", "an override keeps the parameter and return types"));
+             }
+-        for (Module.MethodSym m : cs.methods) {                                // an own method that implements or overrides a Java one must fit every declaration of it
+-            if (cs.superSym != null && cs.superSym.method(m.name, m.params.size()) != null) continue;
+-            List<JavaIndex.IfaceMethod> rel = javaRelated(cs, m);
+-            if (rel.isEmpty()) continue;
+-            String why = javaMismatch(rel, m);
+-            if (why != null) report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` does not fit the Java interface: " + why));
+-        }
+-        for (var g : javaGroups(cs, true).values()) {                          // what a class must write, and what an inherited method must still fit
++        // Every group of Java declarations in the chain (this class's interfaces and its superclasses'): is there a body, and does it fit the contract?
++        for (var g : javaGroups(cs, false).values()) {
+             JavaIndex.IfaceMethod first = g.get(0);
+-            if (!mustImplement(g)) continue;
+-            Module.MethodSym impl = cs.method(first.name(), arity(first.desc()));
+-            if (impl == null) { report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`")); continue; }
+-            if (impl.owner != cs) { String why = javaMismatch(g, impl); if (why != null) report(Diag.at("U0229", cs.ast.pos(), "inherited `" + first.name() + "` does not fit the Java interface: " + why)); }
++            boolean mine = g.stream().anyMatch(d -> cs.javaSupers.contains(d.declaring()));       // this class names an interface of the group (a superclass's alone was checked there)
++            int n = arity(first.desc());
++            List<Module.MethodSym> named = new ArrayList<>();
++            Module.MethodSym impl = null;
++            for (Module.ClassSym c = cs; c != null; c = c.superSym)
++                for (Module.MethodSym m : c.methods) {
++                    if (!m.name.equals(first.name()) || m.params.size() != n || (c != cs && m.isPrivate())) continue;
++                    if (impl == null && methodDesc(m).equals(first.desc())) impl = m;
++                    named.add(m);
++                }
++            Module.MethodSym subject = impl != null ? impl : named.isEmpty() ? null : named.get(0);
++            if (subject == null) {
++                if (mine && mustImplement(g)) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`"));
++                continue;
++            }
++            if (impl == null && !mustImplement(g)) continue;         // an unrelated overload next to a default: the JVM keeps both
++            if (!mine && subject.owner != cs) continue;
++            String why = javaMismatch(g, subject);
++            if (why != null) report(Diag.at("U0229", subject.owner == cs ? subject.ast.pos() : cs.ast.pos(), (subject.owner == cs ? "`" : "inherited `") + first.name() + "` does not fit the Java interface: " + why));
+         }
+         List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+         List<Ir.Fn> ctors = new ArrayList<>();
+@@ -1709,13 +1718,13 @@ public final class Checker {
+         }).toList();
+         boolean packed = false;
+         if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
+-            for (boolean widening : new boolean[] {false, true}) {
++            for (boolean[] mode : new boolean[][] {{false, false}, {true, false}, {true, true}}) {       // exact, then `Int` to `Long`, then a program class for its interface
+                 if (!fit.isEmpty()) break;
+                 fit = varargs.stream().filter(m -> {
+                     int n = m.params().size();
+-                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), widening)) return false;
++                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), mode[0], mode[1])) return false;
+                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+-                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), widening)) return false;
++                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), mode[0], mode[1])) return false;
+                     return true;
+                 }).toList();
+             }
+package bad
+import demo.gen.Handlers
+open class Base {
+    init() { }
+    fn get() -> ?String { return null }
+}
+class Child : Base, Handlers.Sure {
+    init() { }
+    override fn get() -> ?String { return null }
+}
+package bad
+import demo.gen.Handlers
+open class Base {
+    init() { }
+    fn label() -> ?String { return null }
+}
+class Child : Base, Handlers.Promising {
+    init() { }
+}
+package bad
+import demo.gen.Handlers
+class A : Handlers.Over {
+    init() { }
+    override fn f(s String) -> String { return s }
+}
+package bad
+import demo.gen.Handlers
+open class Base : Handlers.DefA {
+    init() { }
+}
+class Child : Base, Handlers.DefB {
+    init() { }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '375,400p' prototype/src/uirac/JavaIndex.java; sed -n '125,165p' prototype/src/uirac/Emitter.java; rg -n 'accessorName|pub var|pub let' prototype/src/uirac/Checker.java prototype/tests/run/classes*/main.uira; rg -n 'java_iface_(sub_override|inherited_nullable|overloads|default_inherited)|varargs|callAll' prototype/tests/java/CompilerTest.java prototype/tests/run/java_interfaces/main.uira prototype/tests/lib/demo/gen/Handlers.java" in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+            MethodSignature ms = MethodSignature.parseFrom(sig.get().signature().stringValue());
+            if (ms.arguments().size() == params.size())
+                for (int k = 0; k < params.size(); k++) {
+                    Signature a = ms.arguments().get(k);
+                    if (a instanceof Signature.TypeVarSig tv) vars.set(k, tps.indexOf(tv.identifier()));
+                    else if (mentions(a, tps)) vars.set(k, -2);
+                }
+            if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
+        }
+        return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict, mm.flags().has(AccessFlag.VARARGS));
+    }
+
+    /** Annotation names that mean a nullness, by simple name: JSpecify, JetBrains, javax, jakarta, Checker Framework, Android and the fixtures'. */
+    private static String nullnessOf(String descriptor) {
+        String n = descriptor.substring(descriptor.lastIndexOf('/') + 1, descriptor.length() - 1);
+        n = n.substring(n.lastIndexOf('$') + 1);
+        return switch (n) { case "NonNull", "NotNull", "Nonnull" -> "nonnull"; case "Nullable", "CheckForNull" -> "nullable"; default -> null; };
+    }
+
+    private static String join(String old, String now) { return old == null || old.equals(now) ? now : "conflict"; }
+
+    /** A type annotation's path as a stub writes it (`<0>`, `[]`, `?`), or null when it goes through an owner type (`Outer.@A Inner`), which stubs cannot address. */
+    private static String pathOf(List<TypeAnnotation.TypePathComponent> path) {
+        StringBuilder b = new StringBuilder();
+        for (TypeAnnotation.TypePathComponent c : path)
+            }
+        });
+        return CF.build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
+            annots(cb, NOTES.get(cd, ""));
+            if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(sup);
+            for (Ir.FieldDef fd : cd.fields()) {
+                cb.withField(fd.name(), desc(fd.ty()), fb -> {
+                    if (fd.mutable()) fb.withFlags(AccessFlag.PRIVATE); else fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                    annots(fb, NOTES.get(fd, ""));
+                    if (fd.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofField())));
+                });
+                if (!fd.pub()) continue;
+                cb.withMethod(getter(fd), MethodTypeDesc.of(desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodReturn())));
+                    mb.withCode(c -> {
+                        c.aload(0).getfield(self, fd.name(), desc(fd.ty()));
+                        if (fd.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
+                    });
+                });
+                if (fd.mutable()) cb.withMethod("set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1), MethodTypeDesc.of(ConstantDescs.CD_void, desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodFormalParameter(0))));
+                    mb.withCode(c -> {
+                        if (fd.ty() instanceof Ty.Ref r && !r.nullable()) {
+                            c.aload(1).loadConstant(cd.cls().replace('/', '.') + ".set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1) + "(" + fd.name() + ")");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
+                        c.aload(0);
+                        if (fd.ty() instanceof Ty.Ref) c.aload(1); else c.iload(1);
+                        c.putfield(self, fd.name(), desc(fd.ty())).return_();
+                    });
+                });
+            }
+            for (Ir.Fn k : cd.ctors()) instanceMember(cb, self, f, k, "<init>", ClassFile.ACC_PUBLIC);
+            for (Ir.Fn m : cd.methods()) instanceMember(cb, self, f, m, m.name(), m.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC);
+        });
+    }
+
+    /** A constructor or an instance method: `fn.params()[0]` is `this`; a non-null parameter is checked on entry because Java can pass null. */
+prototype/tests/run/classes/main.uira:4:    pub var energy Int = 0
+prototype/tests/run/classes/main.uira:55:    pub let value Int
+prototype/tests/run/classes/main.uira:56:    pub var next ?Node
+prototype/src/uirac/Checker.java:1076:    private static String accessorName(Module.FieldSym f) { return accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name); }
+prototype/src/uirac/Checker.java:1077:    private static String accessorName(String prefix, Module.FieldSym f) { return accessor(prefix, f.name); }
+prototype/src/uirac/Checker.java:1185:            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+prototype/src/uirac/Checker.java:1190:            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+prototype/src/uirac/Checker.java:1191:            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+prototype/tests/java/CompilerTest.java:353:        // Java arrays (M2 PR 19): `Array[T]`, checked reads, packed varargs.
+prototype/tests/java/CompilerTest.java:362:        rejects("varargs_wrong_elem", "U0203", 4);        // `String...` does not take Ints
+prototype/tests/java/CompilerTest.java:364:        rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
+prototype/tests/java/CompilerTest.java:380:        rejects("java_iface_sub_override", "U0229", 9);            // a subclass adds a non-null Java contract and overrides with `?String`
+prototype/tests/java/CompilerTest.java:381:        rejects("java_iface_inherited_nullable", "U0229", 7);      // an inherited `?String` method meets a non-null Java default
+prototype/tests/java/CompilerTest.java:382:        rejects("java_iface_overloads", "U0229", 5);               // `f(int)` is left abstract: `f(String)` has the same arity
+prototype/tests/java/CompilerTest.java:383:        rejects("java_iface_default_inherited", "U0232", 6);       // `DefA` in the superclass and `DefB` here compete
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Round 42’s four blockers and the varargs subtype issue are resolved in the inspected code; regression tests cover those cases.
+
+**BLOCKING remains:**
+
+- **Generated accessors bypass Java contracts.** The unified loop examines only `c.methods`, excluding public-field accessors. A Java default `@NonNull String getName()` can be overridden silently by the generated getter for Uira `pub var name ?String`, returning null. [Checker.java:1229](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1229)  
+  **Missing test:** nullable public field colliding with a non-null Java default getter, including an inherited field.
+
+- **Nested generic return types escape U0901.** Generic detection recognizes a return type variable only when it is the entire result; it misses `List<T>`. Thus `interface Source<T> { List<T> get(); }` can accept an erased Uira implementation returning raw List with incompatible elements, causing `ClassCastException` in a typed Java caller. [JavaIndex.java:382](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/JavaIndex.java:382)  
+  **Missing test:** reject a class type variable nested in a return type, directly and through a specialized child interface.
+
+Static review only; no files changed or tests executed.
+hook: Stop
+hook: Stop Completed
+tokens used
+71,883
+Round 42’s four blockers and the varargs subtype issue are resolved in the inspected code; regression tests cover those cases.
+
+**BLOCKING remains:**
+
+- **Generated accessors bypass Java contracts.** The unified loop examines only `c.methods`, excluding public-field accessors. A Java default `@NonNull String getName()` can be overridden silently by the generated getter for Uira `pub var name ?String`, returning null. [Checker.java:1229](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1229)  
+  **Missing test:** nullable public field colliding with a non-null Java default getter, including an inherited field.
+
+- **Nested generic return types escape U0901.** Generic detection recognizes a return type variable only when it is the entire result; it misses `List<T>`. Thus `interface Source<T> { List<T> get(); }` can accept an erased Uira implementation returning raw List with incompatible elements, causing `ClassCastException` in a typed Java caller. [JavaIndex.java:382](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/JavaIndex.java:382)  
+  **Missing test:** reject a class type variable nested in a return type, directly and through a specialized child interface.
+
+Static review only; no files changed or tests executed.

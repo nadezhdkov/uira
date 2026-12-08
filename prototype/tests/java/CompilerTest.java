@@ -364,6 +364,26 @@ public final class CompilerTest {
         rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
         rejects("array_boxed_nullable", "U0203", 4, "stubs/boxed_maybe.stub");     // `Integer[]` with nullable elements would need `?Int`
         rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
+        rejects("java_iface_missing", "U0232", 3);        // a Java interface method with no body here
+        rejects("java_iface_no_override", "U0225", 5);    // implementing a Java method needs `override`
+        rejects("java_iface_wrong_sig", "U0229", 5);      // another descriptor than Java's
+        rejects("java_iface_nullable_param", "U0229", 6); // Java may pass null: `s ?String`
+        rejects("java_iface_generic", "U0901", 3);        // generic Java interfaces come with lambdas
+        rejects("java_class_super", "U0901", 3);          // a Java class cannot be extended yet
+        rejects("java_iface_not_implemented", "U0203", 7);// `Plain` is not a `Handler`
+        rejects("java_iface_default_nullable", "U0229", 5);        // a default promises non-null: no `?String` override
+        rejects("java_iface_merged_nullness", "U0229", 5);         // `Vague` and `Sure` declare `get`: the promise of `Sure` binds
+        rejects("java_iface_merged_nullness_rev", "U0229", 5);     // ... in either order
+        rejects("java_iface_conflicting_defaults", "U0232", 3);    // two unrelated defaults: the class must choose
+        rejects("java_iface_method_generic", "U0901", 3);          // `<T> T pick(T)`
+        rejects("java_iface_type_args", "U0229", 5);               // `MutList[Int]` for Java's `List<String>`
+        rejects("java_iface_sub_override", "U0229", 9);            // a subclass adds a non-null Java contract and overrides with `?String`
+        rejects("java_iface_inherited_nullable", "U0229", 7);      // an inherited `?String` method meets a non-null Java default
+        rejects("java_iface_overloads", "U0229", 5);               // `f(int)` is left abstract: `f(String)` has the same arity
+        rejects("java_iface_default_inherited", "U0232", 6);       // `DefA` in the superclass and `DefB` here compete
+        rejects("java_iface_nested_generic", "U0901", 3);          // `List<T> items()` through a specialized child interface
+        rejects("java_iface_accessor", "U0207", 4);                // the getter of `pub var name ?String` would override a non-null default
+        rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

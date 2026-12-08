@@ -309,8 +309,8 @@ public final class Parser {
         List<Ref> ifaces = new ArrayList<>();
         if (accept(":")) {
             if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
-            Tok s = ident(); superName = s.text; superPos = s.pos;
-            while (accept(",")) { Tok n = ident(); ifaces.add(new Ref(n.pos, n.text)); }
+            Tok s = dottedIdent(); superName = s.text; superPos = s.pos;
+            while (accept(",")) { Tok n = dottedIdent(); ifaces.add(new Ref(n.pos, n.text)); }
         }
         expect("{");
         List<FieldDecl> fields = new ArrayList<>();
@@ -458,6 +458,14 @@ public final class Parser {
         return new Fn(kw.pos, vis, name.text, ps, ret, block());
     }
 
+    /** A name that may be dotted (`Callbacks.Handler`, a nested Java class): the parts must follow each other on one line. */
+    private Tok dottedIdent() {
+        Tok first = ident();
+        StringBuilder sb = new StringBuilder(first.text);
+        while (is(".") && i + 1 < toks.size() && toks.get(i + 1).kind.equals("id") && peek().pos.line() == lastLine()) { i++; sb.append('.').append(ident().text); }
+        return sb.length() == first.text.length() ? first : new Tok(first.kind, sb.toString(), first.pos, first.parts, first.endLine);
+    }
+
     private TypeRef type() {
         Pos p = peek().pos;
         if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
@@ -467,7 +475,7 @@ public final class Parser {
             expect("]");
             return new TypeRef(p, "[]", nullable, List.of(elem));
         }
-        Tok name = ident();
+        Tok name = dottedIdent();
         if (is("[") && peek().pos.line() == lastLine()) {                  // `MutMap[K, V]`
             i++;
             List<TypeRef> targs = new ArrayList<>();

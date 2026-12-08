@@ -1,0 +1,6 @@
+package bad
+import demo.gen.Handlers
+class A : Handlers.Counter {
+    init() { }
+    override fn add(a Int, b Int) -> Int { return a + b }
+}

@@ -1,0 +1,109 @@
+package java_interfaces
+
+import demo.gen.Handlers
+
+class Shout : Handlers.Handler {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return input.toUpperCase()
+    }
+}
+
+class Calc : Handlers.Counter {
+    var total Int
+
+    init() { this.total = 0 }
+
+    override fn add(a Int, b Int) -> Int {
+        this.total = this.total + a + b
+        return this.total
+    }
+
+    override fn reset() {
+        this.total = 0
+    }
+}
+
+class Polite : Handlers.Named {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return "hello {input}"
+    }
+
+    override fn name() -> String {
+        return "polite"
+    }
+}
+
+class Loose : Handlers.Maybe {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return input
+    }
+
+    override fn describe(s ?String) -> String {
+        return s ?? "nothing"
+    }
+}
+
+// The child interface supplies `part`, so this class writes nothing for it.
+class Part : Handlers.Child {
+    init() { }
+}
+
+// A default method may be overridden, with `override`, keeping what the Java contract says.
+class Kind : Handlers.Promising {
+    init() { }
+
+    override fn label() -> String {
+        return "kind"
+    }
+}
+
+class Pair : Handlers.Vague, Handlers.Sure {
+    init() { }
+
+    override fn get() -> String {
+        return "pair"
+    }
+}
+
+class Plain {
+    init() { }
+}
+
+class Both : Handlers.Handler {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return input
+    }
+}
+
+fn more() {
+    println(Handlers.part(Part()) ?? "")
+    println(Handlers.label(Kind()) ?? "")
+    println(Handlers.get(Pair()) ?? "")
+    println(Handlers.which(Both()) ?? "")
+    println(Handlers.which(Plain()) ?? "")
+}
+
+fn main() {
+    println(Handlers.call(Shout(), "ok") ?? "")
+    println(Handlers.twice(Shout(), "ab") ?? "")
+    let c = Calc()
+    println(Handlers.addVia(c))
+    println(Handlers.addVia(c))
+    Handlers.resetVia(c)
+    println(Handlers.addVia(c))
+    println(Handlers.nameOf(Polite()) ?? "")
+    println(Handlers.describe(Loose(), null) ?? "")
+    println(Handlers.describe(Loose(), "x") ?? "")
+    let h Handlers.Handler = Shout()
+    println(h.handle("up") ?? "")
+    more()
+    println(Handlers.hand(Both(), Both()) ?? "")
+}

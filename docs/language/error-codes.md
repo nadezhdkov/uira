@@ -50,10 +50,10 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0235 | An annotation cannot be written on this kind of declaration (its `@Target`) |
 | U0234 | `@Name` is a type of the program or a class that is not an annotation type |
 | U0233 | An interface is built like a class (`I()`) |
-| U0232 | A class does not implement a method of an interface it names |
+| U0232 | A class does not implement a method of an interface it names (a Uira one or a Java one) |
 | U0231 | A class names a class after the first position of its supertypes (only interfaces may follow) |
 | U0230 | A class extends itself, directly or through others |
-| U0229 | An `override` has another signature than the method it overrides |
+| U0229 | An `override` has another signature than the method it overrides (for a Java interface: another descriptor, or non-null where Java may pass null) |
 | U0228 | A private field or method used outside its class |
 | U0226 | `override` with nothing to override |
 | U0225 | A method overrides a superclass method without `override` |
