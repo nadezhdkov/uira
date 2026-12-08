@@ -1,0 +1,65 @@
+package java_interfaces
+
+import demo.gen.Handlers
+
+class Shout : Handlers.Handler {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return input.toUpperCase()
+    }
+}
+
+class Calc : Handlers.Counter {
+    var total Int
+
+    init() { this.total = 0 }
+
+    override fn add(a Int, b Int) -> Int {
+        this.total = this.total + a + b
+        return this.total
+    }
+
+    override fn reset() {
+        this.total = 0
+    }
+}
+
+class Polite : Handlers.Named {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return "hello {input}"
+    }
+
+    override fn name() -> String {
+        return "polite"
+    }
+}
+
+class Loose : Handlers.Maybe {
+    init() { }
+
+    override fn handle(input String) -> String {
+        return input
+    }
+
+    override fn describe(s ?String) -> String {
+        return s ?? "nothing"
+    }
+}
+
+fn main() {
+    println(Handlers.call(Shout(), "ok") ?? "")
+    println(Handlers.twice(Shout(), "ab") ?? "")
+    let c = Calc()
+    println(Handlers.addVia(c))
+    println(Handlers.addVia(c))
+    Handlers.resetVia(c)
+    println(Handlers.addVia(c))
+    println(Handlers.nameOf(Polite()) ?? "")
+    println(Handlers.describe(Loose(), null) ?? "")
+    println(Handlers.describe(Loose(), "x") ?? "")
+    let h Handlers.Handler = Shout()
+    println(h.handle("up") ?? "")
+}

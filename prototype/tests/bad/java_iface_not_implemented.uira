@@ -1,0 +1,8 @@
+package bad
+import demo.gen.Handlers
+class Plain {
+    init() { }
+}
+fn f() {
+    Handlers.call(Plain(), "a")
+}

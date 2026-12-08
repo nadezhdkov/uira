@@ -364,6 +364,13 @@ public final class CompilerTest {
         rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
         rejects("array_boxed_nullable", "U0203", 4, "stubs/boxed_maybe.stub");     // `Integer[]` with nullable elements would need `?Int`
         rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
+        rejects("java_iface_missing", "U0232", 3);        // a Java interface method with no body here
+        rejects("java_iface_no_override", "U0225", 5);    // implementing a Java method needs `override`
+        rejects("java_iface_wrong_sig", "U0229", 5);      // another descriptor than Java's
+        rejects("java_iface_nullable_param", "U0229", 6); // Java may pass null: `s ?String`
+        rejects("java_iface_generic", "U0901", 3);        // generic Java interfaces come with lambdas
+        rejects("java_class_super", "U0901", 3);          // a Java class cannot be extended yet
+        rejects("java_iface_not_implemented", "U0203", 7);// `Plain` is not a `Handler`
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

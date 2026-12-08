@@ -141,6 +141,40 @@ public final class JavaIndex implements AutoCloseable {
         };
     }
 
+    /** Every interface `iface` extends, directly or not (not `iface` itself). */
+    public Set<String> superInterfaces(String iface) {
+        Set<String> out = new LinkedHashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(iface));
+        while (!todo.isEmpty()) {
+            Optional<ClassModel> m = find(todo.pop());
+            if (m.isEmpty()) continue;
+            for (var s : m.get().interfaces()) if (out.add(s.asInternalName())) todo.add(s.asInternalName());
+        }
+        return out;
+    }
+
+    /**
+     * The abstract methods a class must implement to implement the interface `iface` (its own and its superinterfaces'), without the ones
+     * of `java.lang.Object` that an interface may redeclare (`equals`, `hashCode`, `toString`). A method the prototype cannot express is null in the list.
+     */
+    public List<Method> abstractMethods(String iface) {
+        List<Method> out = new ArrayList<>();
+        Set<String> all = new LinkedHashSet<>(List.of(iface));
+        all.addAll(superInterfaces(iface));
+        Set<String> seen = new HashSet<>();
+        for (String c : all) {
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            for (MethodModel mm : m.get().methods()) {
+                if (!mm.flags().has(AccessFlag.ABSTRACT) || mm.flags().has(AccessFlag.STATIC)) continue;
+                String key = mm.methodName().stringValue() + mm.methodType().stringValue();
+                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;") || !seen.add(key)) continue;
+                out.add(describe(c, true, mm, m.get()));
+            }
+        }
+        return out;
+    }
+
     /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
     public List<Method> methods(String owner, String name) {
         List<Method> out = new ArrayList<>();
