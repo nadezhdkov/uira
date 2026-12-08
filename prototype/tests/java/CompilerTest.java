@@ -406,6 +406,8 @@ public final class CompilerTest {
         rejects("lambda_generic_result", "U0202", 6);              // `Function<String, Int>`: the lambda returns a `String`
         rejects("lambda_generic_param", "U0202", 6);               // the parameter is a `String`, not an `Int`
         rejects("lambda_generic_arity", "U0216", 6);               // `BiFunction.apply` takes 2 parameters
+        rejects("lambda_generic_array", "U0901", 6);               // `T[] all(T)`: a type variable inside another type
+        rejects("lambda_generic_list", "U0901", 6);                // `List<T> wrap(T)`
         rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null
         rejects("array_unit", "U0202", 2);
 

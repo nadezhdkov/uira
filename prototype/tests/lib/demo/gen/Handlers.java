@@ -164,4 +164,14 @@ public final class Handlers {
         try { c.call(); } catch (Throwable t) { return String.valueOf(first != null && first.getClass() == t.getClass()); }
         return "no exception";
     }
+    public interface Clash<T> { T lambda$body(T x); }
+    public static String clash(Clash<String> c) { return c.lambda$body("c"); }
+    public interface Num<T extends Number> { T twice(T x); }
+    public static String num2(Num<Integer> n) { return String.valueOf(n.twice(21)); }
+    public interface Arr<T> { T[] all(T x); }
+    public interface Own { <T> T same(T x); }
+    public interface Lst<T> { List<T> wrap(T x); }
+    public static String arr(Arr<String> a) { return "arr"; }
+    public static String lst(Lst<String> a) { return "lst"; }
+    public static Boolean isEmpty(Function<String, Boolean> f, String s) { return f.apply(s); }
 }

@@ -1689,7 +1689,11 @@ public final class Checker {
         if (!viaVars) methods.add(new Ir.Fn("pub", jm.name(), mparams, ret, body));
         else {
             // Java calls the erased method (`Object apply(Object)`): it checks and converts what came in, calls the typed body, and boxes the result.
-            methods.add(new Ir.Fn("private", "lambda$body", mparams, ret, body));
+            Set<String> taken = new HashSet<>();                         // a Java interface may have a method of any name, even this one
+            for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) taken.add(im.name());
+            String bodyName = "lambda$body";
+            while (taken.contains(bodyName)) bodyName += "$";
+            methods.add(new Ir.Fn("private", bodyName, mparams, ret, body));
             List<Ir.Param> bparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
             List<Ir.Expr> bargs = new ArrayList<>();
             StringBuilder bdesc = new StringBuilder("(");
@@ -1708,7 +1712,7 @@ public final class Checker {
                 }
                 bdesc.append(descriptor(t));
             }
-            Ir.Expr call = new Ir.Call("virtual", cls, "lambda$body", bdesc + ")" + descriptor(ret), thisRef, bargs, ret, false);
+            Ir.Expr call = new Ir.Call("virtual", cls, bodyName, bdesc + ")" + descriptor(ret), thisRef, bargs, ret, false);
             List<Ir.Stmt> bbody = new ArrayList<>();
             if (ret == Ty.Prim.UNIT) bbody.add(new Ir.Do(call));
             else bbody.add(new Ir.Return(jm.retVar() >= 0 ? boxed(call) : call));
