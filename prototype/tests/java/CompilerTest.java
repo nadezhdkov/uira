@@ -345,6 +345,9 @@ public final class CompilerTest {
         rejects("let_missing_eq", "U0101", 4);       // `let a Int` needs a value: the error is where `=` was expected
         that(compile("bad/colon_param.uira").getValue().contains("help: write `x Int`"), "the help for `x: Int` is `x Int`");
         that(compile("bad/colon_let.uira").getValue().contains("help: write `x MutMap[String, Int]`"), "the help keeps type arguments: `x MutMap[String, Int]`:\n" + compile("bad/colon_let.uira").getValue());
+        rejects("colon_eof", "U0101", 3);
+        that(compile("bad/colon_eof.uira").getValue().contains("help: write `x Int`") && !compile("bad/colon_eof.uira").getValue().contains("Int}"),
+                "the help stops at `}` and the end of the file:\n" + compile("bad/colon_eof.uira").getValue());
         that(compile("bad/param_no_type.uira").getValue().contains("expected the type of `x`"), "a parameter without a type says so");
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

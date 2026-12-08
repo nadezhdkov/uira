@@ -263,7 +263,7 @@ public final class Parser {
         int depth = 0;                               // inside `[...]` a comma belongs to the type: `MutMap[String, Int]`
         for (int k = i + 1; k < toks.size() && toks.get(k).pos.line() == peek().pos.line(); k++) {
             String t = toks.get(k).text;
-            if (depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
+            if (toks.get(k).kind.equals("eof") || t.equals("}") || depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
             if (t.equals("[")) depth++;
             if (t.equals("]")) depth--;
             b.append(t);

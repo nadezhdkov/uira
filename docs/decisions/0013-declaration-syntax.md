@@ -49,8 +49,8 @@ examples the owner compared (styles A to D: `name: Type`, `name Type`, `Type nam
        pub let side Int
 
        init(side Int) {
-           this.side = side
            super("square")
+           this.side = side
        }
 
        override fn area() -> Int { return side * side }
@@ -59,8 +59,8 @@ examples the owner compared (styles A to D: `name: Type`, `name Type`, `Type nam
 
 ## Why it parses
 
-After the name of a declaration the parser always expects a type, so `?String`, `!T`, `[Int]`, `MutMap[K, V]` and
-qualified names need no separator. In `let` and `var`, an `=` right after the name means the type is inferred; anything
+After the name of a declaration the parser always expects a type, so `?String`, `!T`, `[Int]` and `MutMap[K, V]` need no
+separator (a qualified type such as `java.lang.String` is not accepted in a declaration yet: import the class). In `let` and `var`, an `=` right after the name means the type is inferred; anything
 else on the same line is a type. The keywords (`let`, `var`, `fn`, `record`, `enum`, `class`), the commas and the `=`
 before a value keep every boundary explicit. A declaration's type must be on the same line as its name.
 

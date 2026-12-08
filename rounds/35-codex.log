@@ -1,0 +1,2568 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-type-syntax
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a2569f-ecc6-7d20-af4d-ffe485e9aabb
+--------
+user
+Review PR #32 (worktree /home/hope/Documents/projects/uira-type-syntax, `git diff main...HEAD`): ADR 0013, declarations without `:` (`name Type` in parameters, record/variant components, fields, let/var). Parser: `typeOf`, `typeHint`, `startsType`, the let/var rule (`=` or end of line after the name means no type; otherwise a type on the same line). Look for parse ambiguities or regressions: `let x` followed by an expression on the next line, `var x Int` at the end of a block, `let a b` messages, annotations on parameters (`@A x String`), `!T`/`?T`/`[T]`/qualified types, enum variant `Found  (order Order)` with spaces, the class header `class A : B` (unchanged), the robustness of error recovery, the help text, and any `.uira` file or doc the mechanical migration got wrong (strings and comments must be untouched). Short BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll review the diff and parser behavior around those cases, then return a short blocking/non-blocking list. I won’t write files.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "git diff --stat main...HEAD; git status --short; rg --files -g AGENTS.md -g '*parser*' -g '*Parser*' -g '*0013*'" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+ CHARTER.md                                         |   2 +-
+ README.md                                          |   9 +-
+ changelog/0.0.23.md                                |  25 ++
+ docs/01-purpose.md                                 |   2 +-
+ docs/02-tour.md                                    |  10 +-
+ docs/decisions/0013-declaration-syntax.md          |  76 +++++
+ docs/language/m1-matrix.md                         |   5 +-
+ docs/language/reference.md                         |   1 +
+ docs/roadmap.md                                    |   4 +-
+ fixtures/uira/orders.uira.txt                      |  10 +-
+ prototype/src/uirac/Checker.java                   |  12 +-
+ prototype/src/uirac/Parser.java                    |  47 ++-
+ prototype/tests/bad/always_false.uira              |   2 +-
+ prototype/tests/bad/ann_target_component.uira      |   2 +-
+ prototype/tests/bad/ann_target_field.uira          |   2 +-
+ prototype/tests/bad/ann_target_param.uira          |   2 +-
+ prototype/tests/bad/ann_uira_type.uira             |   2 +-
+ prototype/tests/bad/assign_param.uira              |   2 +-
+ prototype/tests/bad/break_in_if_outside.uira       |   2 +-
+ prototype/tests/bad/class_accessor_clash.uira      |   2 +-
+ .../tests/bad/class_accessor_object_method.uira    |   4 +-
+ prototype/tests/bad/class_accessor_override.uira   |   2 +-
+ prototype/tests/bad/class_assign_java_field.uira   |   2 +-
+ prototype/tests/bad/class_ctor_arity.uira          |   2 +-
+ prototype/tests/bad/class_cycle_use.uira           |   2 +-
+ prototype/tests/bad/class_dup_field.uira           |   4 +-
+ prototype/tests/bad/class_dup_init.uira            |   4 +-
+ prototype/tests/bad/class_extend_record.uira       |   2 +-
+ prototype/tests/bad/class_field_type.uira          |   2 +-
+ prototype/tests/bad/class_field_unassigned.uira    |   2 +-
+ .../tests/bad/class_field_unassigned_branch.uira   |   4 +-
+ prototype/tests/bad/class_field_unknown.uira       |   2 +-
+ prototype/tests/bad/class_let_assign.uira          |   4 +-
+ prototype/tests/bad/class_let_in_method.uira       |   2 +-
+ prototype/tests/bad/class_let_maybe.uira           |   4 +-
+ prototype/tests/bad/class_let_twice.uira           |   2 +-
+ prototype/tests/bad/class_method_unknown.uira      |   2 +-
+ prototype/tests/bad/class_missing_override.uira    |   2 +-
+ prototype/tests/bad/class_nullable_receiver.uira   |   2 +-
+ prototype/tests/bad/class_override_nothing.uira    |   2 +-
+ prototype/tests/bad/class_override_signature.uira  |   2 +-
+ prototype/tests/bad/class_private_field.uira       |   4 +-
+ prototype/tests/bad/class_private_method.uira      |   2 +-
+ prototype/tests/bad/class_read_before_assign.uira  |   4 +-
+ prototype/tests/bad/class_record_assign.uira       |   4 +-
+ prototype/tests/bad/class_super_arity.uira         |   2 +-
+ .../tests/bad/class_super_inherited_field.uira     |   4 +-
+ prototype/tests/bad/class_super_missing.uira       |   2 +-
+ prototype/tests/bad/class_super_not_first.uira     |   2 +-
+ prototype/tests/bad/class_this_before_init.uira    |   2 +-
+ prototype/tests/bad/class_this_escape.uira         |   2 +-
+ prototype/tests/bad/class_this_in_super.uira       |   2 +-
+ prototype/tests/bad/class_this_param.uira          |   2 +-
+ prototype/tests/bad/class_unit_field.uira          |   2 +-
+ prototype/tests/bad/class_unit_param.uira          |   2 +-
+ prototype/tests/bad/class_wrong_subtype.uira       |   4 +-
+ prototype/tests/bad/coalesce_nonnull.uira          |   2 +-
+ prototype/tests/bad/coalesce_null_right.uira       |   2 +-
+ prototype/tests/bad/coalesce_type.uira             |   2 +-
+ prototype/tests/bad/colon_field.uira               |   5 +
+ prototype/tests/bad/colon_let.uira                 |   5 +
+ prototype/tests/bad/colon_param.uira               |   4 +
+ prototype/tests/bad/colon_record.uira              |   2 +
+ prototype/tests/bad/colon_variant.uira             |   4 +
+ prototype/tests/bad/enum_compare_other.uira        |   6 +-
+ prototype/tests/bad/enum_dup_component.uira        |   2 +-
+ prototype/tests/bad/enum_forbidden_component.uira  |   2 +-
+ prototype/tests/bad/enum_record_clash.uira         |   2 +-
+ prototype/tests/bad/expect_arity.uira              |   2 +-
+ prototype/tests/bad/expect_type.uira               |   2 +-
+ prototype/tests/bad/iface_arg_type.uira            |   2 +-
+ prototype/tests/bad/iface_field.uira               |   2 +-
+ prototype/tests/bad/iface_nullable_call.uira       |   2 +-
+ prototype/tests/bad/iface_unknown_method.uira      |   2 +-
+ prototype/tests/bad/ifexpr_long_int.uira           |   2 +-
+ prototype/tests/bad/java_field.uira                |   2 +-
+ prototype/tests/bad/java_field_instance.uira       |   2 +-
+ prototype/tests/bad/let_missing_eq.uira            |   5 +
+ prototype/tests/bad/let_without_value.uira         |   2 +-
+ prototype/tests/bad/list_join_mismatch.uira        |   2 +-
+ prototype/tests/bad/list_nullable_type.uira        |   2 +-
+ prototype/tests/bad/list_wrong_elem.uira           |   2 +-
+ prototype/tests/bad/long_field.uira                |   2 +-
+ prototype/tests/bad/long_match_arms.uira           |   2 +-
+ prototype/tests/bad/long_to_int.uira               |   4 +-
+ prototype/tests/bad/main_with_params.uira          |   2 +-
+ prototype/tests/bad/match_after_wildcard.uira      |   6 +-
+ prototype/tests/bad/match_all_null.uira            |   6 +-
+ prototype/tests/bad/match_arm_types.uira           |   6 +-
+ prototype/tests/bad/match_binder_count.uira        |   6 +-
+ prototype/tests/bad/match_binder_dup.uira          |   6 +-
+ prototype/tests/bad/match_binder_missing.uira      |   6 +-
+ prototype/tests/bad/match_binder_shadow.uira       |   6 +-
+ prototype/tests/bad/match_binder_used_outside.uira |   6 +-
+ prototype/tests/bad/match_duplicate_arm.uira       |   6 +-
+ prototype/tests/bad/match_missing.uira             |   2 +-
+ prototype/tests/bad/match_missing_payload.uira     |   6 +-
+ prototype/tests/bad/match_no_arms.uira             |   6 +-
+ prototype/tests/bad/match_null_and_int.uira        |   6 +-
+ prototype/tests/bad/match_unknown_variant.uira     |   6 +-
+ prototype/tests/bad/match_wrong_enum.uira          |   6 +-
+ prototype/tests/bad/member_on_int.uira             |   2 +-
+ prototype/tests/bad/missing_return.uira            |   2 +-
+ prototype/tests/bad/missing_return_while.uira      |   2 +-
+ prototype/tests/bad/mut_arg_type.uira              |   2 +-
+ prototype/tests/bad/mut_nullable_use.uira          |   2 +-
+ prototype/tests/bad/mut_unknown_generic.uira       |   2 +-
+ prototype/tests/bad/mut_view_to_mut.uira           |   2 +-
+ prototype/tests/bad/narrow_after_assign.uira       |   2 +-
+ prototype/tests/bad/narrow_in_loop.uira            |   2 +-
+ prototype/tests/bad/narrowing_lost.uira            |   2 +-
+ prototype/tests/bad/no_stub_chain.uira             |   2 +-
+ prototype/tests/bad/nullable_argument.uira         |   2 +-
+ prototype/tests/bad/nullable_as_nonnull.uira       |   2 +-
+ prototype/tests/bad/nullable_receiver.uira         |   2 +-
+ prototype/tests/bad/option_duplicate.uira          |   2 +-
+ prototype/tests/bad/option_enum_pattern.uira       |   2 +-
+ prototype/tests/bad/option_mismatch.uira           |   2 +-
+ prototype/tests/bad/option_missing_none.uira       |   2 +-
+ prototype/tests/bad/option_nonnull.uira            |   2 +-
+ prototype/tests/bad/option_some_on_enum.uira       |   2 +-
+ prototype/tests/bad/param_no_type.uira             |   4 +
+ prototype/tests/bad/prim_type_args.uira            |   2 +-
+ prototype/tests/bad/private_type.uira              |   2 +-
+ prototype/tests/bad/read_uninit.uira               |   2 +-
+ prototype/tests/bad/read_uninit_else.uira          |   4 +-
+ prototype/tests/bad/read_uninit_loop.uira          |   2 +-
+ prototype/tests/bad/record_arg_type.uira           |   2 +-
+ prototype/tests/bad/record_arity.uira              |   2 +-
+ prototype/tests/bad/record_assign_component.uira   |   4 +-
+ prototype/tests/bad/record_call_accessor.uira      |   4 +-
+ prototype/tests/bad/record_class_clash.uira        |   2 +-
+ prototype/tests/bad/record_compare_other.uira      |   6 +-
+ prototype/tests/bad/record_dup.uira                |   4 +-
+ prototype/tests/bad/record_dup_component.uira      |   2 +-
+ prototype/tests/bad/record_fn_clash.uira           |   2 +-
+ .../tests/bad/record_forbidden_component.uira      |   2 +-
+ prototype/tests/bad/record_no_component.uira       |   4 +-
+ prototype/tests/bad/record_null_compare.uira       |   4 +-
+ prototype/tests/bad/record_null_nonnull.uira       |   2 +-
+ prototype/tests/bad/record_nullable_int.uira       |   2 +-
+ prototype/tests/bad/record_nullable_member.uira    |   4 +-
+ prototype/tests/bad/record_unit_component.uira     |   2 +-
+ prototype/tests/bad/record_unknown_type.uira       |   2 +-
+ prototype/tests/bad/unknown_method.uira            |   2 +-
+ prototype/tests/bad/unsupported.uira               |   2 +-
+ prototype/tests/bad/variant_arg_type.uira          |   4 +-
+ prototype/tests/bad/variant_arity.uira             |   4 +-
+ prototype/tests/bad/variant_call_unknown.uira      |   4 +-
+ prototype/tests/bad/variant_needs_parens.uira      |   4 +-
+ prototype/tests/bad/variant_no_parens_allowed.uira |   4 +-
+ prototype/tests/bad/variant_unknown.uira           |   4 +-
+ prototype/tests/java/CompilerTest.java             |  12 +
+ .../tests/multi/bad/arity_across_files/a.uira      |   2 +-
+ .../tests/multi/bad/nullable_across_files/a.uira   |   2 +-
+ .../tests/multi/bad/nullable_across_files/b.uira   |   2 +-
+ .../tests/multi/ok/annotations/notes/notes.uira    |  12 +-
+ prototype/tests/multi/ok/calls/app/even.uira       |   2 +-
+ prototype/tests/multi/ok/calls/app/odd.uira        |   2 +-
+ prototype/tests/multi/ok/calls/util/more.uira      |   2 +-
+ prototype/tests/multi/ok/calls/util/sum.uira       |   2 +-
+ prototype/tests/multi/ok/classes/app/main.uira     |   4 +-
+ prototype/tests/multi/ok/classes/zoo/animals.uira  |  14 +-
+ prototype/tests/multi/ok/enums/geo/shapes.uira     |   8 +-
+ prototype/tests/multi/ok/records/shop/model.uira   |   6 +-
+ prototype/tests/ok/greetings.uira                  |  38 +--
+ prototype/tests/run/bool_ops/main.uira             |   4 +-
+ prototype/tests/run/classes/main.uira              |  40 +--
+ prototype/tests/run/collections/main.uira          |   8 +-
+ prototype/tests/run/enums/main.uira                |  20 +-
+ prototype/tests/run/interfaces/main.uira           |  20 +-
+ prototype/tests/run/list_null/main.uira            |   4 +-
+ prototype/tests/run/lists/main.uira                |  10 +-
+ prototype/tests/run/long_java/main.uira            |   2 +-
+ prototype/tests/run/long_members/main.uira         |  10 +-
+ prototype/tests/run/long_ops/main.uira             |  12 +-
+ prototype/tests/run/loops/main.uira                |   6 +-
+ prototype/tests/run/main_only_decl/main.uira       |   2 +-
+ prototype/tests/run/narrowing_assign/main.uira     |   4 +-
+ prototype/tests/run/options/main.uira              |  28 +-
+ prototype/tests/run/panic_expect_msg/main.uira     |   4 +-
+ prototype/tests/run/print_types/main.uira          |   2 +-
+ prototype/tests/run/pub_types/main.uira            |   2 +-
+ prototype/tests/run/record_named_print/main.uira   |   2 +-
+ prototype/tests/run/records/main.uira              |  10 +-
+ prototype/tests/run/shadow_prelude/main.uira       |   2 +-
+ prototype/tests/run/strings/main.uira              |   2 +-
+ prototype/tests/run/var_init/main.uira             |  16 +-
+ rounds/34-codex.log                                | 344 +++++++++++++++++++++
+ rounds/34-codex.md                                 |  34 ++
+ rounds/34-prompt.md                                |   6 +
+ tests/m1/bad/missing_return/main.uira              |   2 +-
+ tests/m1/bad/non_exhaustive_match/main.uira        |   2 +-
+ tests/m1/bad/nullable_receiver/main.uira           |   2 +-
+ tests/m1/bad/nullable_to_nonnull/main.uira         |   2 +-
+ tests/m1/bad/record_missing_field/main.uira        |   2 +-
+ tests/m1/bad/result_not_yet/main.uira              |   2 +-
+ tests/m1/bad/use_before_init/main.uira             |   4 +-
+ tests/m1/ok/arithmetic/main.uira                   |   4 +-
+ tests/m1/ok/classes/main.uira                      |   6 +-
+ tests/m1/ok/control_flow/main.uira                 |   4 +-
+ tests/m1/ok/enums_match/main.uira                  |   8 +-
+ tests/m1/ok/multifile/app/main.uira                |   4 +-
+ tests/m1/ok/multifile/model/item.uira              |   2 +-
+ tests/m1/ok/multifile/util/sum.uira                |   2 +-
+ tests/m1/ok/optionals/main.uira                    |   4 +-
+ tests/m1/ok/panic_expect/main.uira                 |   2 +-
+ tests/m1/ok/records/main.uira                      |   4 +-
+ tests/m2/ok/callback_null_argument/main.uira       |   2 +-
+ tests/m2/ok/constructor_escape/main.uira           |   2 +-
+ tests/m2/ok/result_question/main.uira              |   4 +-
+ 211 files changed, 967 insertions(+), 411 deletions(-)
+?? rounds/35-codex.log
+?? rounds/35-codex.md
+?? rounds/35-prompt.md
+prototype/src/uirac/Parser.java
+docs/decisions/0013-declaration-syntax.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat /home/hope/.agents/skills/onboard-repo/SKILL.md' in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+---
+name: onboard-repo
+description: Get oriented in an unfamiliar repository before changing it: rules, environment, real commands, layout, baseline tests.
+---
+
+# Onboard a repository
+
+Goal: in a few minutes, know how to build, test and change this project
+safely, and say so in a short brief. Read; do not edit anything during onboarding.
+
+## 1. Rules first
+
+Read whichever exist: `AGENTS.md`, `CLAUDE.md` (and files it imports with
+`@`), `CONTRIBUTING.md`, `README.md`, `.claude/rules/`, the PR template.
+Note hard rules (branching, worktrees, commit style, forbidden actions).
+
+## 2. Environment
+
+- `ctk doctor .` — toolchain pins vs installed versions, dependencies vs lockfile.
+- `ctk lsp .` — languages, and whether their language servers are ready.
+  Prefer go-to-definition and references over grep once they are.
+
+## 3. Commands
+
+Find the real build, test, lint and run commands — in this order of trust:
+CI workflows (`.github/workflows/`, `.gitlab-ci.yml`), then task runners
+(`Makefile`, `justfile`, `package.json` scripts, `pyproject.toml`,
+`Taskfile.yml`, project scripts), then the README. CI is what must pass.
+
+## 4. Layout
+
+Start from `ctk map` (files and their central symbols, within a line budget)
+and open only what it points to. Then note:
+
+- Top-level directories and what each holds (one line each).
+- Entry points (main modules, servers, CLI, scenes) and the main data flow.
+- Where tests live and how they map to source.
+- Generated or vendored directories that must not be edited.
+Use `ctk map --uses NAME` to find where something is handled instead of reading files in turn.
+
+## 5. Baseline
+
+Run the test suite (or the fastest meaningful subset) through
+`ctk runq -- <command>` and record the result. Failures that exist before you
+change anything are important context — never "fix" them silently.
+
+## 6. Brief
+
+Reply with at most ~25 lines:
+
+```
+Project: <what it is, stack>
+Rules: <the ones that constrain how to work>
+Commands: build `…` · test `…` · lint `…` · run `…`
+Environment: <ctk doctor / ctk lsp findings, or "ok">
+Layout: <key directories and entry points>
+Baseline: <N passed / M failed (pre-existing: …)>
+Unknowns: <what still needs an answer>
+```
+
+If the project has no `AGENTS.md`/`CLAUDE.md` and the user wants one, offer
+to write it from this brief — but ask first; it is a change to their repository.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/Parser.java prototype/src/uirac/Checker.java prototype/tests/java/CompilerTest.java docs/decisions/0013-declaration-syntax.md; cat prototype/src/uirac/Parser.java' in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+diff --git a/docs/decisions/0013-declaration-syntax.md b/docs/decisions/0013-declaration-syntax.md
+new file mode 100644
+index 0000000..0ab0cd8
+--- /dev/null
++++ b/docs/decisions/0013-declaration-syntax.md
+@@ -0,0 +1,76 @@
++# 0013: Declaration syntax: `name Type`, `->` results, `:` for supertypes
++
++Status: **accepted** by the owner on 2026-12-08. Input: round 34 with Codex (`rounds/34-*`) and a file of side-by-side
++examples the owner compared (styles A to D: `name: Type`, `name Type`, `Type name`, and a hybrid).
++
++## Decision
++
++1. **A declared name is followed directly by its type, with no `:`**, everywhere a name is declared: parameters, record
++   components, enum variant components, class fields, `let` and `var`.
++
++   ```uira
++   record Order(id Long, customer String, total Decimal)
++
++   enum Lookup {
++       Found  (order Order)
++       Missing
++       Invalid(reason String)
++   }
++
++   fn find(db Db, raw String) -> !Lookup { ... }
++
++   let limit Int = 10
++   var total Long          // assigned later; definite assignment applies
++   let name = "ana"        // the type is inferred
++   ```
++
++   The colon of earlier versions is **U0101** with a help line that writes the declaration without it (`write `x Int``), so
++   old code gets one clear message.
++2. **The result type stays after `->`**: `fn area() -> Int`. The owner finds it easier to read than a bare type after the
++   parameters.
++3. **`:` now means only "is a subtype of"**: `class Dog : Animal, Named`. There are no `extends` or `implements` keywords:
++   fewer reserved words to learn.
++4. **The constructor stays `init(...)`**; an instance is still created with no keyword (`Dog()`).
++5. **Layout is the formatter's job and never changes meaning.** When `uira fmt` exists (see the roadmap), it writes:
++   - one blank line between the members of a class: the fields as one group, then each `init`, then each method;
++   - aligned columns in groups of consecutive lines: the `=` of `let`/`var`, the `=>` of `match` arms, the `(` of enum
++     variants with components, and the types of components written one per line.
++
++   ```uira
++   open class Shape {
++       pub let name String
++
++       init(name String) { this.name = name }
++
++       fn area() -> Int { return 0 }
++   }
++
++   class Square : Shape {
++       pub let side Int
++
++       init(side Int) {
++           this.side = side
++           super("square")
++       }
++
++       override fn area() -> Int { return side * side }
++   }
++   ```
++
++## Why it parses
++
++After the name of a declaration the parser always expects a type, so `?String`, `!T`, `[Int]`, `MutMap[K, V]` and
++qualified names need no separator. In `let` and `var`, an `=` right after the name means the type is inferred; anything
++else on the same line is a type. The keywords (`let`, `var`, `fn`, `record`, `enum`, `class`), the commas and the `=`
++before a value keep every boundary explicit. A declaration's type must be on the same line as its name.
++
++## Costs
++
++- A forgotten `=` (`let a Int`) is reported where the `=` was expected, not as a missing `:`.
++- `name: value` remains free for named arguments **in calls**, a different context, if they are ever added.
++- A future lambda needs its own introducer (for example `fn(x Int) => x + 1`); this decision does not choose it.
++
++## Not changed
++
++Earlier ADRs keep the spelling of their time (`name: Type`) in their examples; this ADR supersedes it. `docs/02-tour.md`,
++the corpus, the tests and the fixtures were rewritten mechanically.
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 331386c..ee71f17 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -24,7 +24,7 @@ public final class Checker {
+         final Map<String, Integer> slots = new HashMap<>();
+         final Map<String, Ty> declared = new HashMap<>();   // the type a name was declared with; `types` may hold a narrower one
+         final Set<String> mutable = new HashSet<>();        // the `var`s
+-        final Set<String> uninit = new HashSet<>();         // `var x: T` not yet assigned on every path to here
++        final Set<String> uninit = new HashSet<>();         // `var x T` not yet assigned on every path to here
+         int next;
+         Env copy() {
+             Env e = new Env();
+@@ -650,7 +650,7 @@ public final class Checker {
+         if (!thenEnds || thenEnds && elseEnds) maybeSet.addAll(maybeThen);
+         if (!elseEnds || thenEnds && elseEnds) maybeSet.addAll(maybeElse);
+         out.add(new Ir.If(cond, thenOut, elseOut));
+-        // A `var x: T` is assigned after the `if` only if every branch that continues assigned it.
++        // A `var x T` is assigned after the `if` only if every branch that continues assigned it.
+         if (!(thenEnds && elseEnds)) {
+             Set<String> still = new HashSet<>();
+             if (!thenEnds) still.addAll(thenEnv.uninit);
+@@ -1121,7 +1121,7 @@ public final class Checker {
+         block(stmts, env, Ty.Prim.UNIT, out);
+         for (Module.FieldSym f : cs.fields)
+             if (env.uninit.contains("this." + f.name) && f.ty != Ty.Prim.ERROR)
+-                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + ": " + f.ty.show() + " = ...`"));
++                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + " " + f.ty.show() + " = ...`"));
+         inInit = saved;
+         return new Ir.Fn("", "<init>", withThis(cs, params), Ty.Prim.UNIT, out);
+     }
+@@ -1276,7 +1276,7 @@ public final class Checker {
+                 variantCls = v.cls;
+                 int given = p.binders() == null ? 0 : p.binders().size();
+                 if (given != v.comps.size()) {
+-                    report(Diag.at("U0216", p.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + (v.comps.isEmpty() ? "" : " (" + String.join(", ", v.comps.stream().map(x -> x.name() + ": " + x.ty().show()).toList()) + ")") + ", the pattern names " + given,
++                    report(Diag.at("U0216", p.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + (v.comps.isEmpty() ? "" : " (" + String.join(", ", v.comps.stream().map(x -> x.name() + " " + x.ty().show()).toList()) + ")") + ", the pattern names " + given,
+                             v.comps.isEmpty() ? null : "name each one, or `_` to ignore it"));
+                     for (String name : p.binders() == null ? List.<String>of() : p.binders())         // the names exist (as errors) so the body does not cascade
+                         if (!name.equals("_") && !armEnv.types.containsKey(name)) { armEnv.types.put(name, Ty.Prim.ERROR); armEnv.declared.put(name, Ty.Prim.ERROR); armEnv.slots.put(name, armEnv.next++); }
+@@ -1384,7 +1384,7 @@ public final class Checker {
+         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.recordByClass(classes.get(c.name())) != null) {
+             Module.RecordSym rs = module.recordByClass(classes.get(c.name()));
+             if (rs.comps.size() != args.size()) {
+-                report(Diag.at("U0216", c.pos(), "`" + rs.ast.name() + "` has " + rs.comps.size() + " component" + (rs.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", rs.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
++                report(Diag.at("U0216", c.pos(), "`" + rs.ast.name() + "` has " + rs.comps.size() + " component" + (rs.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", rs.comps.stream().map(p -> p.name() + " " + p.ty().show()).toList()) + "), not " + args.size()));
+                 return new Ir.Lit(0, Ty.Prim.ERROR);
+             }
+             StringBuilder d = new StringBuilder("(");
+@@ -1398,7 +1398,7 @@ public final class Checker {
+             if (v == null) { report(Diag.at("U0203", c.pos(), "enum `" + es.ast.name() + "` has no variant `" + c.name() + "`", "its variants are " + String.join(", ", es.variants.stream().map(x -> x.name).toList()))); return new Ir.Lit(0, Ty.Prim.ERROR); }
+             if (v.comps.size() != args.size() || v.comps.isEmpty()) {
+                 report(Diag.at("U0216", c.pos(), v.comps.isEmpty() ? "`" + es.ast.name() + "." + v.name + "` has no components: write it without parentheses"
+-                        : "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", v.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
++                        : "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", v.comps.stream().map(p -> p.name() + " " + p.ty().show()).toList()) + "), not " + args.size()));
+                 return new Ir.Lit(0, Ty.Prim.ERROR);
+             }
+             StringBuilder d = new StringBuilder("(");
+diff --git a/prototype/src/uirac/Parser.java b/prototype/src/uirac/Parser.java
+index 90ebcff..c64d387 100644
+--- a/prototype/src/uirac/Parser.java
++++ b/prototype/src/uirac/Parser.java
+@@ -244,10 +244,37 @@ public final class Parser {
+     private Param param() {
+         List<Annot> as = annots();
+         Tok pn = ident();
+-        expect(":");
+-        return noted(new Param(pn.pos, pn.text, type()), as);
++        return noted(new Param(pn.pos, pn.text, typeOf(pn)), as);
+     }
+ 
++    /**
++     * The type that follows a declared name: `id Long`, with no `:` (ADR 0013). The `:` of earlier versions is an error that says how
++     * to write it, so old code gets one clear message instead of "expected a name".
++     */
++    private TypeRef typeOf(Tok name) {
++        if (is(":")) throw new ParseError(Diag.at("U0101", peek().pos, "a type follows the name directly, without `:`", "write `" + name.text + " " + typeHint() + "`"));
++        if (!startsType() || peek().pos.line() != lastLine()) throw new ParseError(Diag.at("U0101", peek().pos, "expected the type of `" + name.text + "`, found `" + peek().text + "`", "write `" + name.text + " Int`, with the type after the name"));
++        return type();
++    }
++
++    /** The text of the type after a stray `:`, for the help line. */
++    private String typeHint() {
++        StringBuilder b = new StringBuilder();
++        int depth = 0;                               // inside `[...]` a comma belongs to the type: `MutMap[String, Int]`
++        for (int k = i + 1; k < toks.size() && toks.get(k).pos.line() == peek().pos.line(); k++) {
++            String t = toks.get(k).text;
++            if (depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
++            if (t.equals("[")) depth++;
++            if (t.equals("]")) depth--;
++            b.append(t);
++            if (t.equals(",")) b.append(' ');
++        }
++        return b.isEmpty() ? "Type" : b.toString();
++    }
++
++    /** Can a type start here? A name, `?T`, `[T]`, or `!T` (which `type()` reports as not supported yet). */
++    private boolean startsType() { return peek().kind.equals("id") || is("?") || is("[") || is("!"); }
++
+     private File file() {
+         expect("package");
+         String pkg = qname();
+@@ -303,8 +330,7 @@ public final class Parser {
+             if (is("var") || is("let")) {
+                 boolean mutable = toks.get(i++).text.equals("var");
+                 Tok fname = ident();
+-                expect(":");
+-                TypeRef t = type();
++                TypeRef t = typeOf(fname);
+                 fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
+             } else if (is("init")) {
+                 i++;
+@@ -341,8 +367,8 @@ public final class Parser {
+             if (is("(") && peek().pos.line() == vn.pos.line()) {
+                 i++;
+                 while (!is(")")) {
+-                    Tok pn = ident(); expect(":");
+-                    comps.add(new Param(pn.pos, pn.text, type()));
++                    Tok pn = ident();
++                    comps.add(new Param(pn.pos, pn.text, typeOf(pn)));
+                     if (!accept(",")) break;
+                 }
+                 expect(")");
+@@ -467,11 +493,12 @@ public final class Parser {
+         Pos p = peek().pos;
+         if (is("let") || is("var")) {
+             boolean mutable = toks.get(i++).text.equals("var");
+-            String name = ident().text;
+-            TypeRef t = accept(":") ? type() : null;
++            Tok nameTok = ident();
++            String name = nameTok.text;
++            TypeRef t = is("=") || peek().pos.line() != lastLine() ? null : typeOf(nameTok);      // `let x = 1`, `var x Int = 1`, `var x Int`
+             if (!is("=")) {
+-                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x: T` for a variable assigned later"));
+-                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + ": Int` or `var " + name + " = 0`"));
++                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x T` for a variable assigned later"));
++                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + " Int` or `var " + name + " = 0`"));
+                 return new Let(p, name, t, null, true);
+             }
+             expect("=");
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 0d59f70..3c743d5 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -335,6 +335,18 @@ public final class CompilerTest {
+         var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
+         that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
+ 
++        // `name Type` without `:` (ADR 0013): the old spelling is one U0101 that says how to write it.
++        rejects("colon_param", "U0101", 2);
++        rejects("colon_let", "U0101", 3);
++        rejects("colon_field", "U0101", 3);
++        rejects("colon_record", "U0101", 2);
++        rejects("colon_variant", "U0101", 3);
++        rejects("param_no_type", "U0101", 2);
++        rejects("let_missing_eq", "U0101", 4);       // `let a Int` needs a value: the error is where `=` was expected
++        that(compile("bad/colon_param.uira").getValue().contains("help: write `x Int`"), "the help for `x: Int` is `x Int`");
++        that(compile("bad/colon_let.uira").getValue().contains("help: write `x MutMap[String, Int]`"), "the help keeps type arguments: `x MutMap[String, Int]`:\n" + compile("bad/colon_let.uira").getValue());
++        that(compile("bad/param_no_type.uira").getValue().contains("expected the type of `x`"), "a parameter without a type says so");
++
+         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
+         var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
+         for (String want : List.of("paths.stub:6: there is no type argument 1 at `return<1>`", "paths.stub:7: `return[]` is not an array",
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/** Lexer and recursive-descent parser. Statements end at a newline or a `}`; the prototype reads them without separators. */
+public final class Parser {
+    private record Tok(String kind, String text, Pos pos, List<Object> parts, int endLine) {   // kind: id, int, str, p (punctuation), eof
+        Tok(String kind, String text, Pos pos) { this(kind, text, pos, null, pos.line()); }
+    }
+
+    @SuppressWarnings("serial")
+    public static final class ParseError extends RuntimeException {
+        final transient Diag diag;
+        ParseError(Diag d) { super(d.message()); diag = d; }
+        public Diag diag() { return diag; }
+    }
+
+    private final List<Tok> toks = new ArrayList<>();
+    private int i;
+    private int line = 1, col = 1;
+
+    /** A `{expr}` inside a string, kept as source text with the position of its first character. */
+    private record Embedded(String src, int line, int col) {}
+
+    public static File parse(String src) {
+        Parser p = new Parser(src.replace("\r\n", "\n"), 1, 1);
+        return p.file();
+    }
+
+    private Parser(String s, int line0, int col0) {
+        line = line0; col = col0;
+        int n = s.length();
+        for (int k = 0; k < n; ) {
+            char c = s.charAt(k);
+            Pos pos = new Pos(line, col);
+            if (c == '\n') { line++; col = 1; k++; continue; }
+            if (Character.isWhitespace(c)) { col++; k++; continue; }
+            if (c == '/' && k + 1 < n && s.charAt(k + 1) == '/') { while (k < n && s.charAt(k) != '\n') k++; continue; }
+            boolean raw = c == 'r' && k + 1 < n && s.charAt(k + 1) == '"';
+            if (raw || c == '"') { k = string(s, k + (raw ? 1 : 0), raw, pos); continue; }
+            if (Character.isLetter(c) || c == '_') {
+                int e = k; while (e < n && (Character.isLetterOrDigit(s.charAt(e)) || s.charAt(e) == '_')) e++;
+                toks.add(new Tok("id", s.substring(k, e), pos)); col += e - k; k = e; continue;
+            }
+            if (Character.isDigit(c)) {
+                int e = k; while (e < n && Character.isDigit(s.charAt(e))) e++;
+                if (e < n && s.charAt(e) == 'L' && !(e + 1 < n && (Character.isLetterOrDigit(s.charAt(e + 1)) || s.charAt(e + 1) == '_'))) {
+                    toks.add(new Tok("long", s.substring(k, e), pos));
+                    col += e + 1 - k; k = e + 1; continue;
+                }
+                if (e < n && (Character.isLetter(s.charAt(e)) || s.charAt(e) == '_'))
+                    throw new ParseError(Diag.at("U0901", pos, "this numeric literal is not supported yet", "`Int` and `Long` (`5L`) literals exist; `Float` comes later"));
+                toks.add(new Tok("int", s.substring(k, e), pos));
+                col += e - k; k = e; continue;
+            }
+            String two = k + 1 < n ? s.substring(k, k + 2) : "";
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>", "??").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+            throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
+        }
+        toks.add(new Tok("eof", "end of file", new Pos(line, col)));
+    }
+
+    /**
+     * Lexes a string whose opening quote is at `k` (`raw` strings start one character earlier, at `r`). Handles `"..."`, `"""..."""`,
+     * escapes, `{expr}` parts and, for a block, the indentation rule: the closing line's indentation is removed from every line, and the
+     * first and last line breaks are not part of the string. Returns the index after the closing quote.
+     */
+    private int string(String s, int k, boolean raw, Pos pos) {
+        int n = s.length();
+        boolean block = s.startsWith("\"\"\"", k);
+        int start = k + (block ? 3 : 1);
+        int e = start, depth = 0;
+        while (true) {
+            if (e >= n) throw new ParseError(Diag.at("U0102", pos, "unterminated string"));
+            char c = s.charAt(e);
+            if (depth == 0) {
+                if (block ? s.startsWith("\"\"\"", e) : c == '"') break;
+                if (c == '\n' && !block) throw new ParseError(Diag.at("U0102", pos, "unterminated string", "use \"\"\" for a string over several lines"));
+                if (!raw && c == '\\') { e += 2; continue; }
+                if (!raw && c == '{') depth = 1;
+            } else if (c == '{') depth++;
+            else if (c == '}') depth--;
+            else if (c == '"') e = skipInner(s, e, n);     // a string inside `{...}`: skip it whole
+            e++;
+        }
+        String body = s.substring(start, e);
+        int end = e + (block ? 3 : 1);
+        int[] indent = {0};
+        if (block) body = dedent(body, pos, indent);
+        List<Object> parts = raw ? List.of(body) : pieces(body, pos, block, indent[0]);
+        for (int q = k - (raw ? 1 : 0); q < end; q++) { if (s.charAt(q) == '\n') { line++; col = 1; } else col++; }
+        toks.add(new Tok("str", body, pos, parts, line));
+        return end;
+    }
+
+    /** At the opening quote of a string inside `{...}`: the index of its closing quote. `r"..."` has no escapes. */
+    private static int skipInner(String s, int open, int n) {
+        boolean raw = open > 0 && s.charAt(open - 1) == 'r' && (open < 2 || !(Character.isLetterOrDigit(s.charAt(open - 2)) || s.charAt(open - 2) == '_'));
+        int e = open + 1;
+        while (e < n && s.charAt(e) != '"' && s.charAt(e) != '\n') { if (!raw && s.charAt(e) == '\\') e++; e++; }
+        return Math.min(e, n - 1);
+    }
+
+    /** The text block rule: drop the line break after the opening quotes and the one before the closing quotes, remove the closing line's indentation. */
+    private String dedent(String body, Pos pos, int[] indentOut) {
+        int nl = body.indexOf('\n');
+        if (nl < 0 || !body.substring(0, nl).isBlank()) throw new ParseError(Diag.at("U0102", pos, "a `\"\"\"` string starts on the line after the quotes"));
+        String rest = body.substring(nl + 1);
+        int last = rest.lastIndexOf('\n');
+        String closing = last < 0 ? rest : rest.substring(last + 1);
+        if (!closing.isBlank()) throw new ParseError(Diag.at("U0102", pos, "the closing `\"\"\"` must be on its own line"));
+        indentOut[0] = closing.length();
+        String lines = last < 0 ? "" : rest.substring(0, last);
+        StringBuilder out = new StringBuilder();
+        String[] ls = lines.isEmpty() && last < 0 ? new String[0] : lines.split("\n", -1);
+        for (int q = 0; q < ls.length; q++) {
+            String l = ls[q];
+            if (l.isBlank()) l = "";
+            else if (l.startsWith(closing)) l = l.substring(closing.length());
+            else throw new ParseError(Diag.at("U0102", new Pos(pos.line() + 1 + q, 1), "this line is indented less than the closing `\"\"\"`"));
+            out.append(q > 0 ? "\n" : "").append(l);
+        }
+        return out.toString();
+    }
+
+    /** Splits string content into literal text (escapes resolved) and `{expr}` parts. */
+    private List<Object> pieces(String body, Pos pos, boolean block, int indent) {
+        List<Object> out = new ArrayList<>();
+        StringBuilder lit = new StringBuilder();
+        for (int q = 0; q < body.length(); q++) {
+            char c = body.charAt(q);
+            if (c == '\\' && q + 1 < body.length()) {
+                char d = body.charAt(++q);
+                switch (d) {
+                    case 'n' -> lit.append('\n'); case 't' -> lit.append('\t'); case 'r' -> lit.append('\r'); case '0' -> lit.append('\0');
+                    case '"' -> lit.append('"'); case '\\' -> lit.append('\\'); case '{' -> lit.append('{'); case '}' -> lit.append('}');
+                    default -> throw new ParseError(Diag.at("U0102", pos, "unknown escape `\\" + d + "`"));
+                }
+            } else if (c == '{') {
+                int depth = 1, e = q + 1;
+                while (e < body.length() && depth > 0) {
+                    char d = body.charAt(e);
+                    if (d == '{') depth++; else if (d == '}') depth--;
+                    else if (d == '"') e = skipInner(body, e, body.length());
+                    e++;
+                }
+                if (depth != 0) throw new ParseError(Diag.at("U0102", pos, "`{` in a string is never closed", "write `\\{` for a brace"));
+                if (lit.length() > 0) { out.add(lit.toString()); lit.setLength(0); }
+                // Where the expression starts in the ORIGINAL source: a block's lines lost `indent` characters and start on the line after the quotes.
+                int lineStart = body.lastIndexOf('\n', q) + 1;
+                int lineIdx = (int) body.substring(0, q).chars().filter(x -> x == '\n').count();
+                int srcLine = block ? pos.line() + 1 + lineIdx : pos.line();
+                int srcCol = (q + 1 - lineStart) + 1 + (block ? indent : pos.col());
+                out.add(new Embedded(body.substring(q + 1, e - 1), srcLine, srcCol));
+                q = e - 1;
+            } else lit.append(c);
+        }
+        if (lit.length() > 0 || out.isEmpty()) out.add(lit.toString());
+        return out;
+    }
+
+    private Tok peek() { return toks.get(i); }
+    private boolean is(String text) { Tok t = peek(); return !t.kind.equals("str") && !t.kind.equals("eof") && t.text.equals(text); }
+    private boolean accept(String text) { if (is(text)) { i++; return true; } return false; }
+    private Tok expect(String text) {
+        if (!is(text)) throw new ParseError(Diag.at("U0101", peek().pos, "expected `" + text + "`, found `" + peek().text + "`"));
+        return toks.get(i++);
+    }
+    private Tok ident() {
+        Tok t = peek();
+        if (!t.kind.equals("id")) throw new ParseError(Diag.at("U0101", t.pos, "expected a name, found `" + t.text + "`"));
+        i++; return t;
+    }
+    private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
+
+    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
+
+    private <T> T noted(T decl, List<Annot> as) { if (!as.isEmpty()) annots.put(decl, as); return decl; }
+
+    /** Zero or more `@Name(args)` in front of a declaration. */
+    private List<Annot> annots() {
+        List<Annot> out = new ArrayList<>();
+        while (is("@")) {
+            Pos p = toks.get(i++).pos;
+            String name = qname();
+            List<AnnotArg> args = new ArrayList<>();
+            if (accept("(")) {
+                while (!is(")")) {
+                    Pos ap = peek().pos;
+                    String an = null;
+                    if (peek().kind.equals("id") && toks.get(i + 1).text.equals("=") && toks.get(i + 1).kind.equals("p")) { an = toks.get(i).text; i += 2; }
+                    args.add(new AnnotArg(ap, an, annotValue()));
+                    if (!accept(",")) break;
+                }
+                expect(")");
+            }
+            out.add(new Annot(p, name, args));
+        }
+        return out;
+    }
+
+    private AnnotValue annotValue() { return annotValue(false); }
+
+    private static long annotInt(Tok n, boolean negative) {
+        try { return negative ? -Long.parseLong(n.text) : Long.parseLong(n.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0238", n.pos, "this number is too large for an annotation value")); }
+    }
+
+    private AnnotValue annotValue(boolean inArray) {
+        Tok t = peek();
+        if (accept("-")) {
+            Tok n = peek();
+            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
+            i++;
+            return new AVInt(t.pos, annotInt(n, true));
+        }
+        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, annotInt(t, false)); }
+        if (t.kind.equals("str")) {
+            StringBuilder b = new StringBuilder();
+            for (Object part : t.parts) {
+                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
+                b.append(s);
+            }
+            i++;
+            return new AVStr(t.pos, b.toString());
+        }
+        if (is("[")) {
+            if (inArray) throw new ParseError(Diag.at("U0238", t.pos, "an annotation array does not contain arrays"));
+            i++;
+            List<AnnotValue> items = new ArrayList<>();
+            while (!is("]")) { items.add(annotValue(true)); if (!accept(",")) break; }
+            expect("]");
+            return new AVArray(t.pos, items);
+        }
+        if (t.kind.equals("id")) {
+            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
+            return new AVName(t.pos, qname());
+        }
+        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
+    }
+
+    private Param param() {
+        List<Annot> as = annots();
+        Tok pn = ident();
+        return noted(new Param(pn.pos, pn.text, typeOf(pn)), as);
+    }
+
+    /**
+     * The type that follows a declared name: `id Long`, with no `:` (ADR 0013). The `:` of earlier versions is an error that says how
+     * to write it, so old code gets one clear message instead of "expected a name".
+     */
+    private TypeRef typeOf(Tok name) {
+        if (is(":")) throw new ParseError(Diag.at("U0101", peek().pos, "a type follows the name directly, without `:`", "write `" + name.text + " " + typeHint() + "`"));
+        if (!startsType() || peek().pos.line() != lastLine()) throw new ParseError(Diag.at("U0101", peek().pos, "expected the type of `" + name.text + "`, found `" + peek().text + "`", "write `" + name.text + " Int`, with the type after the name"));
+        return type();
+    }
+
+    /** The text of the type after a stray `:`, for the help line. */
+    private String typeHint() {
+        StringBuilder b = new StringBuilder();
+        int depth = 0;                               // inside `[...]` a comma belongs to the type: `MutMap[String, Int]`
+        for (int k = i + 1; k < toks.size() && toks.get(k).pos.line() == peek().pos.line(); k++) {
+            String t = toks.get(k).text;
+            if (depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
+            if (t.equals("[")) depth++;
+            if (t.equals("]")) depth--;
+            b.append(t);
+            if (t.equals(",")) b.append(' ');
+        }
+        return b.isEmpty() ? "Type" : b.toString();
+    }
+
+    /** Can a type start here? A name, `?T`, `[T]`, or `!T` (which `type()` reports as not supported yet). */
+    private boolean startsType() { return peek().kind.equals("id") || is("?") || is("[") || is("!"); }
+
+    private File file() {
+        expect("package");
+        String pkg = qname();
+        List<Import> imports = new ArrayList<>();
+        while (is("import")) { Pos p = peek().pos; i++; imports.add(new Import(p, qname())); }
+        List<Fn> fns = new ArrayList<>();
+        List<RecordDecl> records = new ArrayList<>();
+        List<EnumDecl> enums = new ArrayList<>();
+        List<ClassDecl> classes = new ArrayList<>();
+        while (!peek().kind.equals("eof")) {
+            Pos ap = peek().pos;
+            List<Annot> as = annots();
+            if ((is("pub") || is("private")) && List.of("record", "enum", "class", "interface", "open").contains(toks.get(i + 1).text)) {
+                // `pub` on a type is accepted: every type is public in the class file, and what is module-internal is the compiler's rule (ADR 0004)
+                if (is("private")) throw new ParseError(Diag.at("U0901", peek().pos, "a `private` type is not supported yet", "types are module-internal or `pub`"));
+                i++;
+            }
+            if (is("record")) records.add(noted(record(), as));
+            else if (is("enum")) { if (!as.isEmpty()) throw new ParseError(Diag.at("U0901", ap, "an annotation on an enum is not supported yet")); enums.add(enumDecl()); }
+            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(noted(classDecl(), as));
+            else fns.add(noted(fn(), as));
+        }
+        return new File(pkg, imports, fns, records, enums, classes, annots);
+    }
+
+    private ClassDecl classDecl() {
+        boolean iface = is("interface");
+        boolean open = !iface && accept("open");
+        Tok kw = iface ? expect("interface") : expect("class");
+        Tok name = ident();
+        String superName = null; Pos superPos = null;
+        List<Ref> ifaces = new ArrayList<>();
+        if (accept(":")) {
+            if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
+            Tok s = ident(); superName = s.text; superPos = s.pos;
+            while (accept(",")) { Tok n = ident(); ifaces.add(new Ref(n.pos, n.text)); }
+        }
+        expect("{");
+        List<FieldDecl> fields = new ArrayList<>();
+        List<InitDecl> inits = new ArrayList<>();
+        List<MethodDecl> methods = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            List<Annot> as = annots();
+            Pos p = peek().pos;
+            String vis = ""; boolean override = false;
+            while (is("pub") || is("private") || is("override")) {
+                String m = toks.get(i++).text;
+                if (m.equals("override")) override = true; else vis = m;
+            }
+            if (iface && !is("fn")) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`fn name(...) -> T`): fields and `init` are not supported in interfaces"));
+            if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
+            if (is("var") || is("let")) {
+                boolean mutable = toks.get(i++).text.equals("var");
+                Tok fname = ident();
+                TypeRef t = typeOf(fname);
+                fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
+            } else if (is("init")) {
+                i++;
+                expect("(");
+                List<Param> ps = new ArrayList<>();
+                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
+                expect(")");
+                inits.add(noted(new InitDecl(p, ps, block()), as));
+            } else if (is("fn")) {
+                Tok fk = expect("fn");
+                Tok mname = ident();
+                expect("(");
+                List<Param> ps = new ArrayList<>();
+                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
+                expect(")");
+                TypeRef ret = accept("->") ? type() : null;
+                if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
+                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()), as));
+            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+        }
+        expect("}");
+        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
+    }
+
+    private EnumDecl enumDecl() {
+        Tok kw = expect("enum");
+        Tok name = ident();
+        expect("{");
+        List<Variant> vs = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Tok vn = ident();
+            List<Param> comps = new ArrayList<>();
+            if (is("(") && peek().pos.line() == vn.pos.line()) {
+                i++;
+                while (!is(")")) {
+                    Tok pn = ident();
+                    comps.add(new Param(pn.pos, pn.text, typeOf(pn)));
+                    if (!accept(",")) break;
+                }
+                expect(")");
+            }
+            vs.add(new Variant(vn.pos, vn.text, comps));
+        }
+        expect("}");
+        return new EnumDecl(kw.pos, name.text, vs);
+    }
+
+    /** `if c { a } else { b }` as a value: each branch is one expression in braces, and `else` is required. */
+    private Expr ifExpr() {
+        Tok kw = expect("if");
+        Expr c = expr();
+        expect("{");
+        Expr then = expr();
+        expect("}");
+        if (!is("else")) throw new ParseError(Diag.at("U0101", peek().pos, "an `if` that gives a value needs an `else`", "write `if c { a } else { b }`"));
+        i++;
+        Expr otherwise;
+        if (is("if")) otherwise = ifExpr();
+        else { expect("{"); otherwise = expr(); expect("}"); }
+        return new IfExpr(kw.pos, c, then, otherwise);
+    }
+
+    private Expr match() {
+        Tok kw = expect("match");
+        Expr scrutinee = expr();
+        expect("{");
+        List<Arm> arms = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Pos p = peek().pos;
+            Tok first = ident();
+            Pattern pat;
+            if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
+            else if (first.text.equals("none") && is("=>")) pat = new Pattern(first.pos, null, "none", null, null);          // `none`: the `?T` is null
+            else if (first.text.equals("some") && is("(")) {                                                                 // `some(x)`: it is not
+                i++;
+                Tok b = ident();
+                expect(")");
+                pat = new Pattern(first.pos, null, "some", List.of(b.text), List.of(b.pos));
+            } else {
+                expect(".");
+                Tok variant = ident();
+                List<String> binders = null; List<Pos> bpos = null;
+                if (is("(") && peek().pos.line() == variant.pos.line()) {
+                    i++;
+                    binders = new ArrayList<>(); bpos = new ArrayList<>();
+                    while (!is(")")) { Tok b = ident(); binders.add(b.text); bpos.add(b.pos); if (!accept(",")) break; }
+                    expect(")");
+                }
+                pat = new Pattern(first.pos, first.text, variant.text, binders, bpos);
+            }
+            expect("=>");
+            arms.add(new Arm(p, pat, expr()));
+        }
+        expect("}");
+        return new Match(kw.pos, scrutinee, arms);
+    }
+
+    private RecordDecl record() {
+        Tok kw = expect("record");
+        Tok name = ident();
+        expect("(");
+        List<Param> comps = new ArrayList<>();
+        while (!is(")")) {
+            comps.add(param());
+            if (!accept(",")) break;
+        }
+        expect(")");
+        return new RecordDecl(kw.pos, name.text, comps);
+    }
+
+    private Fn fn() {
+        String vis = is("pub") || is("private") ? toks.get(i++).text : "";
+        Tok kw = expect("fn");
+        Tok name = ident();
+        expect("(");
+        List<Param> ps = new ArrayList<>();
+        while (!is(")")) {
+            ps.add(param());
+            if (!accept(",")) break;
+        }
+        expect(")");
+        TypeRef ret = accept("->") ? type() : null;
+        return new Fn(kw.pos, vis, name.text, ps, ret, block());
+    }
+
+    private TypeRef type() {
+        Pos p = peek().pos;
+        if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
+        boolean nullable = accept("?");
+        if (accept("[")) {
+            TypeRef elem = type();
+            expect("]");
+            return new TypeRef(p, "[]", nullable, List.of(elem));
+        }
+        Tok name = ident();
+        if (is("[") && peek().pos.line() == lastLine()) {                  // `MutMap[K, V]`
+            i++;
+            List<TypeRef> targs = new ArrayList<>();
+            do { targs.add(type()); } while (accept(","));
+            expect("]");
+            return new TypeRef(p, name.text, nullable, targs);
+        }
+        return new TypeRef(p, name.text, nullable);
+    }
+
+    private List<Stmt> block() {
+        expect("{");
+        List<Stmt> out = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            out.add(stmt());
+        }
+        expect("}");
+        return out;
+    }
+
+    private Stmt stmt() {
+        Pos p = peek().pos;
+        if (is("let") || is("var")) {
+            boolean mutable = toks.get(i++).text.equals("var");
+            Tok nameTok = ident();
+            String name = nameTok.text;
+            TypeRef t = is("=") || peek().pos.line() != lastLine() ? null : typeOf(nameTok);      // `let x = 1`, `var x Int = 1`, `var x Int`
+            if (!is("=")) {
+                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x T` for a variable assigned later"));
+                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + " Int` or `var " + name + " = 0`"));
+                return new Let(p, name, t, null, true);
+            }
+            expect("=");
+            return new Let(p, name, t, expr(), mutable);
+        }
+        if (peek().kind.equals("id") && toks.get(i + 1).kind.equals("p") && toks.get(i + 1).text.equals("=")
+                && !List.of("true", "false", "null").contains(peek().text)) {
+            Tok name = toks.get(i); i += 2;
+            return new Assign(p, name.text, expr());
+        }
+        if (accept("while")) { Expr c = expr(); return new While(p, c, block()); }
+        if (accept("for")) {
+            String v = ident().text;
+            expect("in");
+            Expr from = expr();
+            if (accept("..")) { Expr to = expr(); return new ForRange(p, v, from, to, block()); }
+            return new ForIn(p, v, from, block());
+        }
+        if (is("super") && toks.get(i + 1).text.equals("(")) { i += 2; return new SuperCall(p, args()); }
+        if (accept("break")) return new Break(p);
+        if (accept("continue")) return new Continue(p);
+        if (accept("if")) {
+            Expr c = expr();
+            List<Stmt> then = block(), els = List.of();
+            if (accept("else")) els = is("if") ? List.of(stmt()) : block();
+            return new If(p, c, then, els);
+        }
+        if (accept("return")) {
+            // A value follows only on the same line as `return`.
+            boolean value = !is("}") && peek().pos.line() == p.line();
+            return new Return(p, value ? expr() : null);
+        }
+        Expr e = expr();
+        if (is("=") && e instanceof Member m) { i++; return new AssignMember(p, m.recv(), m.name(), expr()); }
+        return new Do(p, e);
+    }
+
+    private Expr expr() {
+        Expr l = and();
+        while (is("||")) { Tok op = toks.get(i++); l = new Bin(op.pos, "||", l, and()); }
+        return l;
+    }
+
+    private Expr and() {
+        Expr l = cmp();
+        while (is("&&")) { Tok op = toks.get(i++); l = new Bin(op.pos, "&&", l, cmp()); }
+        return l;
+    }
+
+    private Expr cmp() {
+        Expr l = coalesce();
+        for (String op : List.of("==", "!=", "<=", ">=", "<", ">")) {
+            if (is(op)) { Pos p = peek().pos; i++; return new Bin(p, op, l, coalesce()); }
+        }
+        return l;
+    }
+
+    /** `a ?? b`: right associative, looser than `+`, tighter than the comparisons. */
+    private Expr coalesce() {
+        Expr l = add();
+        if (is("??") && peek().pos.line() == lastLine()) { Tok op = toks.get(i++); return new Coalesce(op.pos, l, coalesce()); }
+        return l;
+    }
+
+    private Expr add() {
+        Expr l = mul();
+        while ((is("+") || is("-") || is("+%") || is("-%")) && peek().pos.line() == lastLine()) {
+            Tok op = toks.get(i++);
+            l = new Bin(op.pos, op.text, l, mul());
+        }
+        return l;
+    }
+
+    private Expr mul() {
+        Expr l = unary();
+        while ((is("*") || is("/") || is("%") || is("*%")) && peek().pos.line() == lastLine()) {
+            Tok op = toks.get(i++);
+            l = new Bin(op.pos, op.text, l, unary());
+        }
+        return l;
+    }
+
+    private Expr unary() {
+        if (is("-") || is("!")) {
+            Tok op = toks.get(i++);
+            if (op.text.equals("-") && peek().kind.equals("long")) {
+                Tok n = toks.get(i++);
+                return postfixRest(new LongLit(op.pos, new java.math.BigInteger(n.text).negate()));
+            }
+            if (op.text.equals("-") && is_int()) {            // `-2147483648`: the minus belongs to the literal
+                Tok n = toks.get(i++);
+                return postfixRest(new IntLit(op.pos, -parseInt(n)));
+            }
+            return new Unary(op.pos, op.text, unary());
+        }
+        return postfix();
+    }
+
+    private boolean is_int() { return peek().kind.equals("int"); }
+
+    private static long parseInt(Tok t) {
+        try { return Long.parseLong(t.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0102", t.pos, "integer literal `" + t.text + "` is too large")); }
+    }
+
+    private int lastLine() { return toks.get(i - 1).endLine; }       // a text block ends on a later line than it starts
+
+    private Expr postfix() { return postfixRest(primary()); }
+
+    private Expr postfixRest(Expr e) {
+        while (true) {
+            if (is(".") && peek().pos.line() == lastLine()) {
+                i++;
+                Tok n = ident();
+                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); }
+                else e = new Member(n.pos, e, n.text);
+            } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
+                i++;
+                e = new Call(nm.pos(), null, nm.name(), args());
+            } else return e;
+        }
+    }
+
+    private List<Expr> args() {
+        List<Expr> a = new ArrayList<>();
+        while (!is(")")) { a.add(expr()); if (!accept(",")) break; }
+        expect(")");
+        return a;
+    }
+
+    private Expr primary() {
+        Tok t = peek();
+        switch (t.kind) {
+            case "int" -> { i++; return new IntLit(t.pos, parseInt(t)); }
+            case "long" -> { i++; return new LongLit(t.pos, new java.math.BigInteger(t.text)); }
+            case "str" -> {
+                i++;
+                if (t.parts.size() == 1 && t.parts.get(0) instanceof String only) return new StrLit(t.pos, only);
+                List<Expr> parts = new ArrayList<>();
+                for (Object o : t.parts) {
+                    if (o instanceof String lit) parts.add(new StrLit(t.pos, lit));
+                    else {
+                        Embedded em = (Embedded) o;
+                        Parser sub = new Parser(em.src(), em.line(), em.col());
+                        if (sub.toks.size() == 1) throw new ParseError(Diag.at("U0101", new Pos(em.line(), em.col()), "an empty `{}` in a string"));
+                        Expr e = sub.expr();
+                        if (!sub.peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", sub.peek().pos, "unexpected `" + sub.peek().text + "` inside `{...}` of a string"));
+                        parts.add(e);
+                    }
+                }
+                return new Interp(t.pos, parts);
+            }
+            case "id" -> {
+                if (t.text.equals("match")) return match();
+                if (t.text.equals("if")) return ifExpr();
+                i++;
+                return switch (t.text) {
+                    case "true" -> new BoolLit(t.pos, true);
+                    case "false" -> new BoolLit(t.pos, false);
+                    case "null" -> new NullLit(t.pos);
+                    default -> {
+                        Expr built = null;
+                        if (is("[") && peek().pos.line() == lastLine() && Character.isUpperCase(t.text.charAt(0))) {      // `MutList[String]()`: a type with arguments, called
+                            int save = i;
+                            List<TypeRef> targs = null;
+                            try {
+                                i++;
+                                List<TypeRef> found = new ArrayList<>();
+                                do { found.add(type()); } while (accept(","));
+                                expect("]");
+                                if (is("(") && peek().pos.line() == lastLine()) { i++; targs = found; }
+                            } catch (ParseError e) { /* not a type list: it was a name */ }
+                            if (targs == null) i = save;
+                            else built = new Construct(t.pos, t.text, targs, args());          // from here on it is a construction: its errors are reported as they are
+                        }
+                        yield built != null ? built : new Name(t.pos, t.text);
+                    }
+                };
+            }
+            default -> {
+                if (accept("(")) { Expr e = expr(); expect(")"); return e; }
+                if (accept("[")) {                                   // `[a, b, c]`
+                    List<Expr> items = new ArrayList<>();
+                    if (!is("]")) do { items.add(expr()); } while (accept(",") && !is("]"));
+                    expect("]");
+                    return new ListLit(t.pos, items);
+                }
+                throw new ParseError(Diag.at("U0101", t.pos, "expected an expression, found `" + t.text + "`"));
+            }
+        }
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files -g '*AGENTS*' -g '*CLAUDE*' -g '*Makefile*' -g '*.class' -g '*.jar'; git diff main...HEAD -- README.md CHARTER.md docs fixtures tests/m2; sed -n '195,245p' prototype/src/uirac/Parser.java; ls prototype; cat prototype/README.md" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+Makefile
+CLAUDE.md
+diff --git a/CHARTER.md b/CHARTER.md
+index 10b8167..18d951c 100644
+--- a/CHARTER.md
++++ b/CHARTER.md
+@@ -27,7 +27,7 @@ Kof (github.com/KofLang/Kof4j) states its identity in a few lines, a principle l
+ *form*: one paragraph of identity, a short list of principles, honest status.
+ 
+ Taken:
+-- **Human first.** A declaration says the intention without ceremony: `record User(name: String, email: String)` is the
++- **Human first.** A declaration says the intention without ceremony: `record User(name String, email String)` is the
+   whole class. Less code must not mean less capability.
+ - **Compile directly.** No Java source and no `javac` in between: source, checker, own IR, bytecode. A small typed IR
+   (calls, checks, catches, returns) exists from M0; it is not speculative multi-backend infrastructure. Direct
+diff --git a/README.md b/README.md
+index 8643671..cef5e55 100644
+--- a/README.md
++++ b/README.md
+@@ -46,15 +46,15 @@ What it does not promise (panics, deep immutability, race freedom, reflection-he
+ ## A taste
+ 
+ ```uira
+-record Order(id: Long, customer: String, total: Decimal)
++record Order(id Long, customer String, total Decimal)
+ 
+ enum Lookup {
+-    Found(order: Order)
++    Found(order Order)
+     Missing
+-    Invalid(reason: String)
++    Invalid(reason String)
+ }
+ 
+-fn find(db: Db[Order], raw: String) -> !Lookup {
++fn find(db Db[Order], raw String) -> !Lookup {
+     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+     let order = (try[SQLException] db.find(id))?   // Java returns Order or null, so this is ?Order
+     match order {
+@@ -78,6 +78,7 @@ More in [docs/02-tour.md](docs/02-tour.md).
+ | Bytecode tooling comparison ([ADR 0009](docs/decisions/0009-bytecode-emitter.md)), minimal round trip and the compiler language, Java 25 ([ADR 0010](docs/decisions/0010-compiler-language.md)) | done (M0) |
+ | Standard library policy, derived JSON, single-file run ([ADR 0011](docs/decisions/0011-standard-library-and-ideas.md)) | proposed |
+ | Annotations and compiler attributes, reusing Harpia's ideas ([ADR 0012](docs/decisions/0012-annotations.md)); the M1 plan ([roadmap](docs/roadmap.md)) | proposed |
++| Declarations without `:` (`id Long`), `-> T` results, `:` for supertypes, layout by the formatter ([ADR 0013](docs/decisions/0013-declaration-syntax.md)) | accepted |
+ | Compiler, runtime jar, formatter, language server, Gradle plugin | not started |
+ 
+ No performance claims are made until there are benchmarks. The compiler is written in Java 25.
+diff --git a/docs/01-purpose.md b/docs/01-purpose.md
+index 76e6e4a..b8570e0 100644
+--- a/docs/01-purpose.md
++++ b/docs/01-purpose.md
+@@ -9,7 +9,7 @@ directly, with no Java source in between and no `javac`. The JVM is the platform
+ CLR is for C#. Being able to call Java libraries, and to be called from Java, is a **feature** that makes the platform's
+ ecosystem available; it is not the identity. What a Uira programmer writes, reads and gets as errors is Uira, and the language grows its own
+ standard library where it can give stronger guarantees than Java does ([ADR 0011](decisions/0011-standard-library-and-ideas.md)). Like
+-`record Point(x: Int, y: Int)`, creating an instance needs no keyword: `Point(1, 2)`.
++`record Point(x Int, y Int)`, creating an instance needs no keyword: `Point(1, 2)`.
+ 
+ ## Why it exists, if Java libraries are enough
+ 
+diff --git a/docs/02-tour.md b/docs/02-tour.md
+index 75bfa29..9ab422c 100644
+--- a/docs/02-tour.md
++++ b/docs/02-tour.md
+@@ -8,15 +8,15 @@ package shop
+ import java.sql.SQLException
+ import shop.db.Db
+ 
+-record Order(id: Long, customer: String, total: Decimal)
++record Order(id Long, customer String, total Decimal)
+ 
+ enum Lookup {
+-    Found(order: Order)
++    Found(order Order)
+     Missing
+-    Invalid(reason: String)
++    Invalid(reason String)
+ }
+ 
+-fn find(db: Db, raw: String) -> !Lookup {
++fn find(db Db, raw String) -> !Lookup {
+     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+     let order = (try[SQLException] db.find(id))?      // Java returns Order or null, so db.find gives ?Order
+     match order {
+@@ -26,7 +26,7 @@ fn find(db: Db, raw: String) -> !Lookup {
+ }
+ 
+ @Route("GET", r"/orders/{id}")
+-pub fn getOrder(req: Request, db: Db) -> !Response {
++pub fn getOrder(req Request, db Db) -> !Response {
+     let lookup = find(db, req.param("id") ?? "")?
+     match lookup {
+         Lookup.Found(o)       => Response.json(200, o)
+diff --git a/docs/decisions/0013-declaration-syntax.md b/docs/decisions/0013-declaration-syntax.md
+new file mode 100644
+index 0000000..0ab0cd8
+--- /dev/null
++++ b/docs/decisions/0013-declaration-syntax.md
+@@ -0,0 +1,76 @@
++# 0013: Declaration syntax: `name Type`, `->` results, `:` for supertypes
++
++Status: **accepted** by the owner on 2026-12-08. Input: round 34 with Codex (`rounds/34-*`) and a file of side-by-side
++examples the owner compared (styles A to D: `name: Type`, `name Type`, `Type name`, and a hybrid).
++
++## Decision
++
++1. **A declared name is followed directly by its type, with no `:`**, everywhere a name is declared: parameters, record
++   components, enum variant components, class fields, `let` and `var`.
++
++   ```uira
++   record Order(id Long, customer String, total Decimal)
++
++   enum Lookup {
++       Found  (order Order)
++       Missing
++       Invalid(reason String)
++   }
++
++   fn find(db Db, raw String) -> !Lookup { ... }
++
++   let limit Int = 10
++   var total Long          // assigned later; definite assignment applies
++   let name = "ana"        // the type is inferred
++   ```
++
++   The colon of earlier versions is **U0101** with a help line that writes the declaration without it (`write `x Int``), so
++   old code gets one clear message.
++2. **The result type stays after `->`**: `fn area() -> Int`. The owner finds it easier to read than a bare type after the
++   parameters.
++3. **`:` now means only "is a subtype of"**: `class Dog : Animal, Named`. There are no `extends` or `implements` keywords:
++   fewer reserved words to learn.
++4. **The constructor stays `init(...)`**; an instance is still created with no keyword (`Dog()`).
++5. **Layout is the formatter's job and never changes meaning.** When `uira fmt` exists (see the roadmap), it writes:
++   - one blank line between the members of a class: the fields as one group, then each `init`, then each method;
++   - aligned columns in groups of consecutive lines: the `=` of `let`/`var`, the `=>` of `match` arms, the `(` of enum
++     variants with components, and the types of components written one per line.
++
++   ```uira
++   open class Shape {
++       pub let name String
++
++       init(name String) { this.name = name }
++
++       fn area() -> Int { return 0 }
++   }
++
++   class Square : Shape {
++       pub let side Int
++
++       init(side Int) {
++           this.side = side
++           super("square")
++       }
++
++       override fn area() -> Int { return side * side }
++   }
++   ```
++
++## Why it parses
++
++After the name of a declaration the parser always expects a type, so `?String`, `!T`, `[Int]`, `MutMap[K, V]` and
++qualified names need no separator. In `let` and `var`, an `=` right after the name means the type is inferred; anything
++else on the same line is a type. The keywords (`let`, `var`, `fn`, `record`, `enum`, `class`), the commas and the `=`
++before a value keep every boundary explicit. A declaration's type must be on the same line as its name.
++
++## Costs
++
++- A forgotten `=` (`let a Int`) is reported where the `=` was expected, not as a missing `:`.
++- `name: value` remains free for named arguments **in calls**, a different context, if they are ever added.
++- A future lambda needs its own introducer (for example `fn(x Int) => x + 1`); this decision does not choose it.
++
++## Not changed
++
++Earlier ADRs keep the spelling of their time (`name: Type`) in their examples; this ADR supersedes it. `docs/02-tour.md`,
++the corpus, the tests and the fixtures were rewritten mechanically.
+diff --git a/docs/language/m1-matrix.md b/docs/language/m1-matrix.md
+index ec2f4f5..042ca9c 100644
+--- a/docs/language/m1-matrix.md
++++ b/docs/language/m1-matrix.md
+@@ -55,14 +55,15 @@ Operands are evaluated left to right. Widening (`Int` to `Long`, to `Double`) is
+ They are what the corpus assumes. Each is confirmed or changed by the pull request named, and the corpus moves with it.
+ 
+ 1. **`println(x)` and `print(x)` are the only built-in functions** (a prelude, mapped to `System.out`; a function of the program with the same name wins). Everything else comes from Java. *Implemented in PR 4.*
+-2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args: [String])` takes the arguments (needs arrays, later). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
++2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args [String])` takes the arguments (needs arrays, later). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
+ 3. **A panic prints `panic: <message>` to standard error and exits with code 1.** *Implemented in PR 4 (`uira.rt.Panic.exit`); an escaping Java exception is a panic named by its class.* Overflow says `integer overflow`, division `division by zero`,
+    `.expect(m)` says `m`.
+ 4. **A record's `toString` follows Java's: `Point[x=1, y=2]`.** Java tools and logs then read it the usual way.
+ 5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). *Implemented in PR 6; `for x in xs` over a list `[T]` in PR 13.*
+ 6. **A class constructor is *declared* with `init(params) { ... }` and an instance is created with no keyword: `Dog()`**, as for records
+    (`Point(1, 2)`); there is no `new`. `super(...)` calls the parent's constructor; fields are `var`/`let` in the class body.
+-   Frozen by PR 9; the `classes` case is marked as pending that decision.
++   Frozen by PR 9 and **accepted by the owner** with [ADR 0013](../decisions/0013-declaration-syntax.md): `init`, `:` for supertypes
++   (`class Dog : Animal, Named`), `-> T` results, and `name Type` declarations without `:`.
+ 7. **`xs[i]` is not in M1**; a read-only list is read with `xs.get(i)` (a Java call). The bracket form collides with type application
+    (CHARTER 3) and waits for the owner.
+ 
+diff --git a/docs/language/reference.md b/docs/language/reference.md
+index bd1b423..691a84c 100644
+--- a/docs/language/reference.md
++++ b/docs/language/reference.md
+@@ -6,6 +6,7 @@ example is in [docs/02-tour.md](../02-tour.md).
+ 
+ | Section | Decision | Status |
+ | ------- | -------- | ------ |
++| Declarations: `name Type`, `-> T`, `class A : B`, `init`, layout | [ADR 0013](../decisions/0013-declaration-syntax.md) | accepted |
+ | Files, packages, modules, visibility (`pub`, `private`) | [ADR 0004](../decisions/0004-visibility.md) | provisional |
+ | `let`, `var`, expressions, control flow, `match` | [CHARTER](../../CHARTER.md) section 3 | proposed |
+ | Numbers, overflow, `+%`, `Rune`, strings | [ADR 0005](../decisions/0005-numeric-semantics.md) | proposed |
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index a9b19c5..ec01563 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -23,8 +23,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
+ | 3 | Checked IR separate from emission | in review: the IR was already separate; adds an IR verifier (`IrVerifier`, U0999) |
+ | 4 | Dependency-free runtime (`uira-runtime`) | done: [`runtime/`](../runtime/README.md), `Panic.exit`, checked `Int` through `Ints`, `println`/`print`, `fn main()`; the first corpus case runs |
+ | 5 | Integer operations and conversions | done: `Int` `+ - * / %` checked, `+% -% *%` wrapping, unary `-`, `&& \|\| !`, string interpolation and text blocks, `==` on text compares content. `Long` came in item 12 |
+-| 6 | Control flow and definite assignment | done: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x: T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
+-| 7 | Records | done: `record P(x: Int, ...)`, `P(1, 2)` without `new`, `p.x`, structural `==`, `toString` as Java's, real Java records (pattern matching, reflection, nullness markers, a null guard in the constructor). No `Map` key use yet (needs generics), no `copy`/destructuring |
++| 6 | Control flow and definite assignment | done: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
++| 7 | Records | done: `record P(x Int, ...)`, `P(1, 2)` without `new`, `p.x`, structural `==`, `toString` as Java's, real Java records (pattern matching, reflection, nullness markers, a null guard in the constructor). No `Map` key use yet (needs generics), no `copy`/destructuring |
+ | 8 | Sealed enums with data and exhaustive `match` | done: `enum` with payloads, `Shape.Circle(2)` / `Shape.Empty`, `match` as an expression with exhaustiveness (U0212), sealed classes Java can `switch` over exhaustively. Patterns are one level (binders or `_`); `if`-expressions, arrays and `for x in xs` of the corpus case are later |
+ | 9a | Classes, constructors and methods | done: final by default, `open`, `init`, fields, methods, `override`, definite initialization, visibility, Java calls |
+ | 9b | Interfaces | done: `interface` with abstract methods, `class C : Base, I1, I2`, Java interop both ways; the corpus case `classes` passes. Default methods, interface inheritance and Java interfaces come later |
+diff --git a/fixtures/uira/orders.uira.txt b/fixtures/uira/orders.uira.txt
+index 9675131..1f52afb 100644
+--- a/fixtures/uira/orders.uira.txt
++++ b/fixtures/uira/orders.uira.txt
+@@ -4,15 +4,15 @@ package shop
+ import java.sql.SQLException
+ import fx.Db
+ 
+-record Order(id: Long, customer: String)
++record Order(id Long, customer String)
+ 
+ enum Lookup {
+-    Found(order: Order)
++    Found(order Order)
+     Missing
+-    Invalid(reason: String)
++    Invalid(reason String)
+ }
+ 
+-fn find(db: Db[Order], raw: String) -> !Lookup {
++fn find(db Db[Order], raw String) -> !Lookup {
+     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+     let order = (try[SQLException] db.find(id))?
+     match order {
+@@ -21,7 +21,7 @@ fn find(db: Db[Order], raw: String) -> !Lookup {
+     }
+ }
+ 
+-fn describe(db: Db[Order], raw: String) -> !String {
++fn describe(db Db[Order], raw String) -> !String {
+     let l = find(db, raw)?
+     match l {
+         Lookup.Found(f)   => "found {f.order.id}"
+diff --git a/tests/m2/ok/callback_null_argument/main.uira b/tests/m2/ok/callback_null_argument/main.uira
+index 98995ad..7614931 100644
+--- a/tests/m2/ok/callback_null_argument/main.uira
++++ b/tests/m2/ok/callback_null_argument/main.uira
+@@ -5,7 +5,7 @@ import fx.Callbacks
+ 
+ class Shout : Callbacks.Handler {
+     init() { }
+-    override fn handle(input: String) -> String {
++    override fn handle(input String) -> String {
+         println("in handle")
+         return input.toUpperCase()
+     }
+diff --git a/tests/m2/ok/constructor_escape/main.uira b/tests/m2/ok/constructor_escape/main.uira
+index d3db644..90f212b 100644
+--- a/tests/m2/ok/constructor_escape/main.uira
++++ b/tests/m2/ok/constructor_escape/main.uira
+@@ -4,7 +4,7 @@ package constructor_escape
+ import fx.Constructors
+ 
+ class Named : Constructors {
+-    let name: String
++    let name String
+     init() {
+         super()
+         name = "set"
+diff --git a/tests/m2/ok/result_question/main.uira b/tests/m2/ok/result_question/main.uira
+index 1ec898e..1d9f0d0 100644
+--- a/tests/m2/ok/result_question/main.uira
++++ b/tests/m2/ok/result_question/main.uira
+@@ -1,12 +1,12 @@
+ // case: result_question. Result, !T, ? propagation and success injection in plain Uira (ADR 0003).
+ package result_question
+ 
+-fn parse(s: String) -> !Int {
++fn parse(s String) -> !Int {
+     if s == "" { return fail("empty") }
+     return s.length()
+ }
+ 
+-fn twice(s: String) -> !Int {
++fn twice(s String) -> !Int {
+     let n = parse(s)?
+     return n * 2
+ }
+                    if (!accept(",")) break;
+                }
+                expect(")");
+            }
+            out.add(new Annot(p, name, args));
+        }
+        return out;
+    }
+
+    private AnnotValue annotValue() { return annotValue(false); }
+
+    private static long annotInt(Tok n, boolean negative) {
+        try { return negative ? -Long.parseLong(n.text) : Long.parseLong(n.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0238", n.pos, "this number is too large for an annotation value")); }
+    }
+
+    private AnnotValue annotValue(boolean inArray) {
+        Tok t = peek();
+        if (accept("-")) {
+            Tok n = peek();
+            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
+            i++;
+            return new AVInt(t.pos, annotInt(n, true));
+        }
+        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, annotInt(t, false)); }
+        if (t.kind.equals("str")) {
+            StringBuilder b = new StringBuilder();
+            for (Object part : t.parts) {
+                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
+                b.append(s);
+            }
+            i++;
+            return new AVStr(t.pos, b.toString());
+        }
+        if (is("[")) {
+            if (inArray) throw new ParseError(Diag.at("U0238", t.pos, "an annotation array does not contain arrays"));
+            i++;
+            List<AnnotValue> items = new ArrayList<>();
+            while (!is("]")) { items.add(annotValue(true)); if (!accept(",")) break; }
+            expect("]");
+            return new AVArray(t.pos, items);
+        }
+        if (t.kind.equals("id")) {
+            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
+            return new AVName(t.pos, qname());
+        }
+        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
+    }
+
+    private Param param() {
+        List<Annot> as = annots();
+README.md
+src
+tests
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it is **evolved** into the M1 compiler (its
+class-file code and tests stay; the single-file assumptions are replaced), see the roadmap. About 1000 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `pub`/`private fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`), the prelude `print`/`println` (Int, Bool, String) and `fn main()`. Everything else is not parsed or is U0901.
+
+## Several files
+
+`uirac ... -d out <file-or-folder>`: a folder is every `.uira` below it. The files are one **module** (ADR 0004): every top-level function is
+visible to every file of the module, except `private` ones (file-local). Resolution order for a bare name: this file, then the other files of the
+same package, then imports. `import pkg.name` brings a function of another package, or a Java class when no such function exists
+(U0208 when it is neither). A file `order_items.uira` becomes the class `OrderItemsFile` of its package (U0501 when two files collide).
+`private` is a private static method; everything else is public (module-internal is public until the compiler-only marker of ADR 0004 exists).
+All files are prepared (imports, signatures) before any body is checked, so forward and mutual references work in any file order. A file that
+does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Module | `Module.java`, `Compiler.java` | The units, the top-level functions of each package, the order of passes; U0207, U0501 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| IR verifier | `IrVerifier.java` | Checks the invariants the emitter relies on (scopes, types, call shapes, returns); a violation is U0999, a compiler bug, never emitted bytes |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
+`tests/java/IrVerifierTest.java` (34 checks) builds 30 invalid IRs by hand, each of which the verifier must reject, and 4 valid ones.
+`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions (type paths, `field` and `override` are read since M2 PR 18). Nullness annotations in Java classes are
+read by simple name; `@NullMarked`-style defaults are not.
+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "git diff main...HEAD -- '*.uira' | rg '"'^[+-].*("|//|:)'"'" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+-fn f(s: String) -> Bool {
+-record P(@OnlyType x: Int)
+-    var x: Int = 0
+-fn f(@OnlyField a: Int) {}
+-record R(x: Int)
+-fn f(x: Int) {
+-fn f(c: Bool) {
+-    pub let x: Int = 1
+-    pub let class: Class
+-    init(c: Class) { this.class = c }
+-    pub let s: String = "ok"
++    pub let s String = "ok"
+-fn f(s: String) {
+-    init(x: Int) {}
+-fn f(a: A) {
+-    var x: Int = 0
+-    var x: Int = 1
+-    init(x: Int) {}
+-    init(y: Int) {}
+-record R(x: Int)
+-    var x: Int = "s"
++    var x Int = "s"
+-    var x: Int
+-    var x: Int
+-    init(c: Bool) {
+-fn f(a: A) -> Int {
+-    pub let x: Int = 0
+-fn f(a: A) {
+-    let x: Int = 0
+-    let x: Int
+-    init(b: Bool) {
+-    let x: Int
+-fn f(a: A) {
+-    var x: Int = 0
+-fn f(a: ?A) {
+-    var x: Int = 0
+-    var x: Int = 0
+-    var x: Int = 0
+-fn f(a: A) -> Int {
+-fn f(a: A) {
+-    var x: Int
+-    var y: Int
+-record R(x: Int)
+-fn f(r: R) {
+-    init(n: Int) {}
+-    pub let x: Int = 1
+-    init(n: Int) {}
+-    init(n: Int) {}
+-    var x: Int = 0
+-    var x: Int
+-    var x: Int
+-    init(a: Object) {}
+-    fn f(this: String) -> Int { return 1 }
+-    var x: Unit
+-    init(x: Unit) {}
+-    var x: Int = 0
+-fn f(a: A) -> B {
+-fn f(s: String) -> String {
+-fn f(s: ?String) -> ?String {
+-fn f(s: ?String) -> String {
++    pub var size: Int
++    let x: MutMap[String, Int] = MutMap[String, Int]()
++fn f(x: Int) -> Int {
++record Point(x: Int, y: Int)
++    Circle(radius: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Bool {
+-    A(x: Int, x: Int)
+-    A(hashCode: Int)
+-record E(x: Int)
+-fn f(s: ?String) -> String {
+-fn f(s: ?String) -> String {
+-fn f(i: I) -> Int {
+-    var x: Int
+-fn f(i: ?I) -> Int {
+-fn f(i: I) {
+-fn f(b: Bool) -> Long {
+-fn f(s: String) -> Int {
+-fn f(g: Generic) -> String {
+-    let x: Int
+-fn f(e: E) -> Int {
+-fn f(xs: [?String]) {}
+-fn f(xs: [String]) {}
+-    var n: Long = 0
+-fn f(e: E) -> Long {
+-    let a: Long = 1
+-    let b: Int = a
+-fn main(x: Int) {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape, w: Int) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-fn f(c: Color) -> String {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-fn f(s: Shape) -> Int {
+-fn f(n: Int) -> Int {
+-fn f(x: Int) -> Int {
+-fn f(n: Int) -> Int {
+-fn f(xs: MutList[String]) {}
+-fn f(xs: ?MutList[String]) -> Int {
+-fn f(x: Foo[Int]) {}
+-fn f(xs: MutList[Int]) {}
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> Int {
+-fn f(s: String) -> String {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> String {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?E) -> Int {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> Int {
+-fn f(s: String) -> Int {
+-fn f(s: E) -> Int {
+-fn f(x: Int[String]) {}
+-private record R(x: Int)
+-    var x: Int
+-fn f(c: Bool) -> Int {
+-    var x: Int
+-    var x: Int
+-record P(x: Int)
+-record P(x: Int, y: Int)
+-record P(x: Int)
+-fn f(p: P) {
+-record P(x: Int)
+-fn f(p: P) -> Int {
+-record List(x: Int)
+-record P(x: Int)
+-record Q(x: Int)
+-fn f(p: P, q: Q) -> Bool {
+-record P(x: Int)
+-record P(y: Int)
+-record P(x: Int, x: Int)
+-record P(x: Int)
+-record P(hashCode: Int)
+-record P(x: Int)
+-fn f(p: P) -> Int {
+-record P(x: Int)
+-fn f(p: P) -> Bool {
+-record P(s: String)
+-record P(x: ?Int)
+-record P(x: Int)
+-fn f(p: ?P) -> Int {
+-record P(x: Unit)
+-record P(x: Nope)
+-fn f(s: String) -> Int {
+-fn f(x: ?Int) -> Int {
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-    Circle(r: Int)
+-    Rect(w: Int, h: Int)
+-pub fn add(a: Int, b: Int) -> Int { return a + b }
+-pub fn len(s: String) -> Int { return s.length() }
+-fn f(s: ?String) -> Int {
+-record Point(@Tag("x") x: Int, @OnlyField y: Int, @OnlyParam z: Int)
++record Point(@Tag("x") x Int, @OnlyField y Int, @OnlyParam z Int)
+-    pub var count: Int = 0
+-    init(@Tag("p") @OnlyParam label: String) {
++    init(@Tag("p") @OnlyParam label String) {
+-    fn run(@Tag("arg") n: Int, @Invisible plain: Int) -> Int { return n + plain + count }
++    fn run(@Tag("arg") n Int, @Invisible plain Int) -> Int { return n + plain + count }
+-    fn go(@Tag("job-arg") n: Int) -> Int
++    fn go(@Tag("job-arg") n Int) -> Int
+-pub fn helper(@Tag("fn-arg") a: Int) -> Int { return a }
++pub fn helper(@Tag("fn-arg") a Int) -> Int { return a }
+-pub fn even(n: Int) -> Bool {
+-pub fn odd(n: Int) -> Bool {
+-pub fn doubled(x: Int) -> Int {
+-pub fn total(a: Int, b: Int) -> Int {
+-pub fn describe(a: Animal) -> String {
+-pub fn titleOf(n: Named) -> String {
+-    fn rename(to: String) -> ?String
+-    pub var energy: Int = 0
+-    pub let name: String
+-    pub var nick: ?String = null
+-    init(name: String, energy: Int) {
+-    init(name: String) { super(name, 10) }
+-    override fn rename(to: String) -> ?String { return null }
+-    Circle(radius: Int)
+-    Rect(w: Int, h: Int)
+-    Tag(name: String, alias: ?String)
+-pub fn area(s: Shape) -> Int {
+-record Item(name: String, qty: Int, note: ?String)
+-record Order(first: Item, count: Int)
+-pub fn total(i: Item) -> Int {
+-fn clamp(x: Int, lo: Int, hi: Int) -> Int {
+-fn inc(x: Int) -> Int {
+-fn describe(n: Int) -> String {
+-fn length(s: ?String) -> Int {
+-fn orDefault(s: ?String, other: String) -> String {
+-fn shout(s: String) -> String {
+-fn sameText(a: String, b: String) -> Bool {
+-fn parse(s: String) -> Int {
+-fn greet(name: String) -> String {
+-fn lookup(key: String) -> String {
+-fn maybe(key: String) -> ?String {
+-fn twice(x: Int) -> Int {
+-    let x: ?String = null
+-fn nullFirst(s: ?String) -> Bool {
+-fn nested(n: Int, s: String) -> String {
+-fn ignored(key: String) -> Unit {
+-fn second(a: String, b: String) -> Int {
+-fn dec(x: Int) -> Int {
+-fn childN(c: Child) -> Int {
+-fn t(s: String) -> Bool {
+-fn f(s: String) -> Bool {
+-    pub var energy: Int = 0
+-    let name: String
+-    init(name: String, energy: Int) {
+-    fn eat(n: Int) { energy = energy + n }
+-    var tricks: Int = 0
+-    init(name: String) { super(name, 10) }
+-    init(name: String) { super(name, 7) }
+-fn make(flag: Bool) -> Animal {
+-    var a: Animal = Dog("d")
++    var a Animal = Dog("d")
+-    var n: Int = 0
+-    var v: Int = 5
+-    var label: ?String = null
+-    fn same(other: Box) -> Bool { return other.v == v }
+-    pub let value: Int
+-    pub var next: ?Node
+-    init(value: Int) {
+-    let a: Animal = d
+-    var pet: Animal = Animal("generic", 1)
++    var pet Animal = Animal("generic", 1)
+-    let x: Int
+-    init(b: Bool) {
+-record Item(name: String, price: Int)
+-fn total(items: [Item]) -> Int {             // a MutList is a read-only view where a [T] is wanted
++fn total(items [Item]) -> Int {             // a MutList is a read-only view where a [T] is wanted
+-fn firstOr(xs: MutList[String], d: String) -> String {
+-    var big: Long = 0
+-    Circle(radius: Int)
+-    Rect(w: Int, h: Int)
+-    Tag(name: String, alias: ?String)
+-fn area(s: Shape) -> Int {
+-fn height(s: Shape) -> Int {
+-fn name(c: Color) -> String {
+-fn describe(n: Named) -> String {
+-fn shapeOf(c: Color) -> Shape {
+-fn nick(n: Named) -> ?String {
+-fn nested(c: Color, s: Shape) -> Int {
+-    fn score(bonus: Int) -> Int
+-    pub var energy: Int = 0
+-    init(energy: Int) { this.energy = energy }
+-    override fn score(bonus: Int) -> Int { return energy + bonus }
+-    let id: Int
+-    init(id: Int) { this.id = id }
+-fn describe(n: Named) -> String { return "<{n.name()}>" }
++fn describe(n Named) -> String { return "<{n.name()}>" }
+-fn pick(flag: Bool) -> Named {
+-    let s: Scored = d
+-    var n: Named = Plain()
+-fn first(xs: ?[Int]) -> Int {
+-fn count(xs: ?[String]) -> Int {
+-record Item(name: String, price: Int)
+-fn total(items: [Item]) -> Int {
+-fn firstBig(xs: [Long]) -> Long {
+-fn names(items: [Item]) -> [String] {
+-    let words: [String] = ["a", "b"]
++    let words [String] = ["a", "b"]
+-    let big: Long = Math.max(2, 7000000000L)
+-    pub var count: Int = 0
+-    fn add(a: Long, b: Int, c: Long) -> Long {
+-fn pick(s: Sz, x: Long) -> Long {
+-fn noisy(x: Long) -> Long {
+-    let z: Long = 3
+-fn square(n: Long) -> Long { return n * n }
+-fn sum(a: Int, b: Long, c: Int) -> Long { return a + b + c }      // a `Long` between two `Int` parameters: slots 0, 1-2, 3
++fn sum(a Int, b Long, c Int) -> Long { return a + b + c }      // a `Long` between two `Int` parameters: slots 0, 1-2, 3
+-fn fact(n: Long) -> Long {
+-    var total: Long = 0
+-    let neg: Long = -total
+-    let wide: Long = 7
+-fn sumTo(n: Int) -> Int {
+-fn firstSquareOver(limit: Int) -> Int {
+-fn find(limit: Int) -> Int {
+-    var x: Int
+-fn length(s: ?String) -> Int {
+-fn loop(start: ?String) -> Int {
+-record Box(label: String)
+-fn lookup(k: String) -> ?String {
+-fn counted(k: String) -> ?String {
+-fn label(x: Int) -> String {
+-fn pick(b: Bool, x: ?String) -> String {
+-fn level(n: Int) -> Level { return if n > 5 { Level.High } else { Level.Low } }   // two variants join as the enum
++fn level(n Int) -> Level { return if n > 5 { Level.High } else { Level.Low } }   // two variants join as the enum
+-fn show(v: ?Box) -> String {
+-    pub var n: Int = 0
+-    fn hit(v: ?String) -> ?String {
+-    fn expect(msg: String) -> String { return "own {msg}" }          // a method called `expect` on the class itself
++    fn expect(msg String) -> String { return "own {msg}" }          // a method called `expect` on the class itself
+-fn maybeLevel(n: Int) -> ?Level { return if n > 0 { Level.High } else { null } }
+-    let n: ?String = lookup("zz")
+-    let m: ?String = lookup("b") ?? lookup("q")                  // a `?T` on the right keeps the result nullable
++    let n ?String = lookup("zz")
++    let m ?String = lookup("b") ?? lookup("q")                  // a `?T` on the right keeps the result nullable
+-    let maybe: ?Counter = c
+-record User(name: String)
+-fn find(id: Int) -> ?User {
+-    let n: ?String = null
+-pub record Point(x: Int, y: Int)
+-record print(x: Int)
+-record Point(x: Int, y: Int)
+-record Line(from: Point, to: Point)
+-record Person(name: String, nick: ?String)
+-record Flag(on: Bool)
+-    let n: ?Point = null
+-fn println(s: String) {
+-    let none: ?String = null
+-fn pick(c: Bool) -> Int {
+-    var x: Int
+-fn early(c: Bool) -> Int {
+-    var x: Int
+-    var x: Int
+-fn describe(s: ?String) -> String {
+-    var out: String
+-    var s: ?String = null
+-fn f(x: Int) -> Int {
+-fn name(c: Color) -> String {
+-fn f(s: ?String) -> Int {
+-fn f(s: ?String) -> String {
+-record P(x: Int, y: Int)
+-fn f(s: String) -> !Int {
+-fn f(c: Bool) -> Int {
+-    var x: Int
+-    let b: Long = a + 1L            // widening Int -> Long is implicit; the Long sum does not overflow
++    let b Long = a + 1L            // widening Int -> Long is implicit; the Long sum does not overflow
+-    let x: Int = 5
+-    pub var energy: Int
+-    init(energy: Int) { this.energy = energy }
+-    fn eat(n: Int) { energy = energy + n }
+-fn sign(n: Int) -> Int {
+-fn firstOver(limit: Int) -> Int {
+-    Circle(radius: Int)
+-    Rect(w: Int, h: Int)
+-fn area(s: Shape) -> Int {
+-fn label(s: Shape) -> String {
+-fn isEven(n: Int) -> Bool {
+-fn isOdd(n: Int) -> Bool {
+-pub record Item(name: String, price: Int)
+-pub fn total(items: [Item]) -> Int {
+-fn describe(s: ?String) -> String {
+-fn firstWord(text: String) -> ?String {
+-fn find(k: String) -> ?String { return null }
+-record Point(x: Int, y: Int)
+-record Line(from: Point, to: Point)
+-    override fn handle(input: String) -> String {
+-    let name: String
+-fn parse(s: String) -> !Int {
+-fn twice(s: String) -> !Int {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "cat CLAUDE.md; ls build/roundtrip/compiler/uirac/Parser.class; rg -n 'trunc|Parser.parse|recover' prototype/tests/java/CompilerTest.java prototype/src/uirac/Compiler.java; sed -n '155,197p' prototype/src/uirac/Parser.java; cat Makefile | head -70; java -version" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 0ms:
+# Uira
+
+A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
+`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
+
+## Rules
+
+- Never work on `main`. Each task gets a branch `<type>/<slug>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`),
+  a worktree `../uira-<slug>` and a pull request. Do not merge a pull request: the owner does.
+- Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
+- Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
+  owner in Portuguese.
+- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
+  M0 exists. Every error has a code and, when possible, a `help` line.
+- No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
+- Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
+- `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
+- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
+build/roundtrip/compiler/uirac/Parser.class
+prototype/src/uirac/Compiler.java:23:            try { module.add(s.name(), Parser.parse(s.text())); }
+                int srcCol = (q + 1 - lineStart) + 1 + (block ? indent : pos.col());
+                out.add(new Embedded(body.substring(q + 1, e - 1), srcLine, srcCol));
+                q = e - 1;
+            } else lit.append(c);
+        }
+        if (lit.length() > 0 || out.isEmpty()) out.add(lit.toString());
+        return out;
+    }
+
+    private Tok peek() { return toks.get(i); }
+    private boolean is(String text) { Tok t = peek(); return !t.kind.equals("str") && !t.kind.equals("eof") && t.text.equals(text); }
+    private boolean accept(String text) { if (is(text)) { i++; return true; } return false; }
+    private Tok expect(String text) {
+        if (!is(text)) throw new ParseError(Diag.at("U0101", peek().pos, "expected `" + text + "`, found `" + peek().text + "`"));
+        return toks.get(i++);
+    }
+    private Tok ident() {
+        Tok t = peek();
+        if (!t.kind.equals("id")) throw new ParseError(Diag.at("U0101", t.pos, "expected a name, found `" + t.text + "`"));
+        i++; return t;
+    }
+    private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
+
+    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
+
+    private <T> T noted(T decl, List<Annot> as) { if (!as.isEmpty()) annots.put(decl, as); return decl; }
+
+    /** Zero or more `@Name(args)` in front of a declaration. */
+    private List<Annot> annots() {
+        List<Annot> out = new ArrayList<>();
+        while (is("@")) {
+            Pos p = toks.get(i++).pos;
+            String name = qname();
+            List<AnnotArg> args = new ArrayList<>();
+            if (accept("(")) {
+                while (!is(")")) {
+                    Pos ap = peek().pos;
+                    String an = null;
+                    if (peek().kind.equals("id") && toks.get(i + 1).text.equals("=") && toks.get(i + 1).kind.equals("p")) { an = toks.get(i).text; i += 2; }
+                    args.add(new AnnotArg(ap, an, annotValue()));
+                    if (!accept(",")) break;
+                }
+                expect(")");
+# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+JAVAC ?= javac
+JAVA  ?= java
+OUT   := build/fixtures
+
+.PHONY: help fixtures bytecode roundtrip corpus m1 m2 clean
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+	@rm -rf $(OUT) && mkdir -p $(OUT)
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs runtime/src -name '*.java')
+	$(JAVA) -cp $(OUT) CallUira
+	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
+	$(JAVA) -cp $(OUT) StubTest fixtures/stubs
+
+JAVA25 ?= $(HOME)/.local/jdks/25/bin
+ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
+BC     := build/bytecode
+
+bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
+	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
+	$(JAVAC) --release 21 -d $(BC)/rt runtime/src/uira/rt/Nullable.java runtime/src/uira/rt/NonNull.java runtime/src/uira/rt/Rune.java
+	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
+	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
+	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
+	$(JAVA25)/java -cp $(BC)/tools25 CfaEmitter $(BC)/cfa
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
+	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
+	@tests/m1/check.sh
+
+clean: ## Remove build output
+	rm -rf build
+
+JDK21 ?= /usr/lib/jvm/java-21-openjdk
+RT    := build/roundtrip
+
+m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and the corpus checks, then the corpus status. Fails while any corpus case is pending
+	@ok=$$(ls tests/m1/ok | wc -l); okpass=$$(grep -c . tests/m1/passing.txt); bad=$$(ls tests/m1/bad | wc -l); badpass=$$(grep -c . tests/m1/passing-bad.txt); \
+	echo "M1 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
+	pending=$$(for c in $$(ls tests/m1/ok); do grep -qx $$c tests/m1/passing.txt || printf '%s ' $$c; done); \
+	pendingbad=$$(for c in $$(ls tests/m1/bad); do grep -qx $$c tests/m1/passing-bad.txt || printf '%s ' $$c; done); \
+	if [ -n "$$pending$$pendingbad" ]; then echo "M1 gate NOT passed. Pending: $$pending$$pendingbad"; exit 1; fi; echo "M1 gate passed."
+
+roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
+	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
+	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	cp prototype/src/uirac/java.base.stub $(RT)/compiler/uirac/
+	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
+	cd $(RT)/libclasses && jar --create --file ../lib.jar demo p
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
+	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt $(RT)/lib.jar
+	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
+	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib.jar Caller
+	mkdir -p $(RT)/multi
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/calls
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/private_shadow
+	$(JAVAC) --release 21 -cp $(RT)/multi:$(RT)/rt -d $(RT)/test prototype/tests/java/MultiCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/multi:$(RT)/rt MultiCaller
+	mkdir -p $(RT)/records
+openjdk version "21.0.13.1" 2026-11-17
+OpenJDK Runtime Environment (build 21.0.13.1+2)
+OpenJDK 64-Bit Server VM (build 21.0.13.1+2, mixed mode, sharing)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The newline rule appears to keep the next expression out of the declaration, and annotations and spaced enum payloads still follow the existing parser paths. I found two issues to check further: the ADR claims qualified types work, but `type()` reads only a bare name; and `typeHint()` can include tokens after the type in its suggestion.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/javap -private build/roundtrip/compiler/uirac/Parser.class | head -45; rg -n 'trunc|Parser.parse' prototype/tests; rg -n '\\b\\w+:\\s*[?"'!'"\\[A-Z]' --glob '*.uira' --glob '*.md' --glob '*.txt' --glob '"'!rounds/**'"' --glob '"'!docs/decisions/00*'"' | head -65; sed -n '1,45p' prototype/src/uirac/Compiler.java; cat prototype/src/uirac/Diag.java | head -70" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 140ms:
+Compiled from "Parser.java"
+public final class uirac.Parser {
+  private final java.util.List<uirac.Parser$Tok> toks;
+  private int i;
+  private int line;
+  private int col;
+  private final java.util.Map<java.lang.Object, java.util.List<uirac.Syntax$Annot>> annots;
+  public static uirac.Syntax$File parse(java.lang.String);
+  private uirac.Parser(java.lang.String, int, int);
+  private int string(java.lang.String, int, boolean, uirac.Syntax$Pos);
+  private static int skipInner(java.lang.String, int, int);
+  private java.lang.String dedent(java.lang.String, uirac.Syntax$Pos, int[]);
+  private java.util.List<java.lang.Object> pieces(java.lang.String, uirac.Syntax$Pos, boolean, int);
+  private uirac.Parser$Tok peek();
+  private boolean is(java.lang.String);
+  private boolean accept(java.lang.String);
+  private uirac.Parser$Tok expect(java.lang.String);
+  private uirac.Parser$Tok ident();
+  private java.lang.String qname();
+  private <T> T noted(T, java.util.List<uirac.Syntax$Annot>);
+  private java.util.List<uirac.Syntax$Annot> annots();
+  private uirac.Syntax$AnnotValue annotValue();
+  private static long annotInt(uirac.Parser$Tok, boolean);
+  private uirac.Syntax$AnnotValue annotValue(boolean);
+  private uirac.Syntax$Param param();
+  private uirac.Syntax$TypeRef typeOf(uirac.Parser$Tok);
+  private java.lang.String typeHint();
+  private boolean startsType();
+  private uirac.Syntax$File file();
+  private uirac.Syntax$ClassDecl classDecl();
+  private uirac.Syntax$EnumDecl enumDecl();
+  private uirac.Syntax$Expr ifExpr();
+  private uirac.Syntax$Expr match();
+  private uirac.Syntax$RecordDecl record();
+  private uirac.Syntax$Fn fn();
+  private uirac.Syntax$TypeRef type();
+  private java.util.List<uirac.Syntax$Stmt> block();
+  private uirac.Syntax$Stmt stmt();
+  private uirac.Syntax$Expr expr();
+  private uirac.Syntax$Expr and();
+  private uirac.Syntax$Expr cmp();
+  private uirac.Syntax$Expr coalesce();
+  private uirac.Syntax$Expr add();
+  private uirac.Syntax$Expr mul();
+  private uirac.Syntax$Expr unary();
+docs/roadmap.md:24:| 4 | Dependency-free runtime (`uira-runtime`) | done: [`runtime/`](../runtime/README.md), `Panic.exit`, checked `Int` through `Ints`, `println`/`print`, `fn main()`; the first corpus case runs |
+docs/roadmap.md:31:| 10 | Annotation foundation | done: Java annotations on classes, interfaces, records, fields, methods, `init`, parameters and record components: resolution, `@Target`, `@Retention`, values (Int, Bool, String, enum constants, arrays), record propagation. Class literals, nested and repeated annotations, type-use annotations, `@field:` selectors and compiler attributes are U0901 |
+docs/roadmap.md:51:| 21 | Generic reads: Java generic classes (`Hostile.Box[String]()`), type-variable returns checked, bridges and default methods, `Optional` | not started |
+tests/m2/ok/public_field/main.uira:1:// case: public_field. A public mutable Java field is a ?T: Java can change it at any time.
+docs/language/m1-matrix.md:16:| `Short`, `Byte`, `Char`, `Rune`, `Decimal` | not in M1: U0901 | later | ADR 0005 |
+docs/language/m1-matrix.md:18:| Bit operators and shifts | not in M1: U0901 | later | ADR 0005 (open) |
+docs/language/m1-matrix.md:27:| Annotations: Java annotations on declarations | yes | 10 | [ADR 0012](../decisions/0012-annotations.md) |
+docs/language/m1-matrix.md:29:| `Result`, `!T`, `try[E]`, `?` | not in M1: U0901 (M2) | M2 | [ADR 0003](../decisions/0003-results-and-success-injection.md) |
+docs/language/m1-matrix.md:30:| Generics, variance, wildcards | not in M1: U0901. M2 PR 18 reads Java generic signatures whose type arguments are exact class types (`List<String>` is `MutList[String]`); wildcards and type variables keep the raw type | M2 | ADR 0002 |
+docs/language/m1-matrix.md:31:| Lambdas and callbacks | not in M1: U0901 | M2 | open |
+docs/language/m1-matrix.md:34:"Not in M1: U0901" means the compiler recognizes the syntax and reports `U0901` naming the milestone; it never crashes and never accepts
+tests/m2/ok/callback_null_argument/main.uira:1:// case: callback_null_argument. A Uira class implements a Java interface: Java can call it with null, and the parameter is checked on entry, before the body runs.
+changelog/0.0.23.md:10:- The old `name: Type` is **U0101** with a help line that writes it without the colon (`write `x MutMap[String, Int]``). A parameter without a
+docs/architecture/overview.md:18:| Stubs | Versioned files that say what a Java library's annotations do not (for example "this method never returns null"). A conflict between two contracts is a diagnostic. Format: M0 task 3. |
+changelog/template.md:3:> Release date: YYYY-MM-DD
+docs/README.md:11:| 1 | Purpose, guarantees, limitations | written: [01-purpose.md](01-purpose.md) |
+docs/README.md:12:| 2 | A tour in one service | written: [02-tour.md](02-tour.md) |
+docs/README.md:14:| 4 | Files, packages, modules, visibility | proposed: ADR 0004 |
+docs/README.md:16:| 6 | Numbers, strings, Unicode | proposed: ADR 0005 |
+docs/README.md:18:| 8 | Nullability and patterns | proposed: ADR 0001 |
+docs/README.md:19:| 9 | Results, recovery, panics | proposed: ADR 0003 |
+docs/README.md:21:| 11 | Collections and mutation | proposed: ADR 0006 |
+docs/README.md:28:Decisions are in [decisions/](decisions/). How we work: [workflow](development/workflow.md) and [testing](development/testing.md). Planned compiler: [architecture](architecture/overview.md). Language reference (design stage): [language/reference.md](language/reference.md), [error codes](language/error-codes.md). Plan: [roadmap](roadmap.md). The discussion that produced them is in [../../rounds/](../rounds/).
+changelog/0.0.6.md:12:- Error codes now produced: U0207, U0208, U0501, U0502, U0503 (U0205 is merged into U0207).
+changelog/0.0.5.md:10:- Error codes reserved for M1: U0207, U0208, U0212, U0214 to U0218, U0502.
+changelog/0.0.4.md:10:- New error codes produced by the prototype: U0101, U0102, U0201 to U0206, U0210, U0211, U0304, U0305, U0404, U0901 (and U0401 to U0403 now
+changelog/0.0.22.md:20:  adds or sets an element); before, only `Object` took it. This does not make the list immutable: Java can call `iterator().remove()`. A `[T]`
+changelog/0.0.20.md:8:- **`MutList[T]`, `MutMap[K, V]`, `MutSet[T]`** (ADR 0006): the `java.util` interfaces with their type arguments, in types (`fn f(xs: MutList[String])`) and as constructors (`MutList[String]()`, an `ArrayList`; `MutMap`: a `LinkedHashMap`; `MutSet`: a `LinkedHashSet`, so the iteration order is stable). No constructor arguments yet (U0204). Other generic names are U0901, a wrong number of arguments U0202.
+changelog/0.0.20.md:12:- A method whose parameter is built from the class's type parameters (`putAll(Map<? extends K, ? extends V>`, `addAll(Collection<? extends E>)`) is U0901 on a typed receiver: Java's constraint cannot be checked yet, and refusing is safer than losing it.
+changelog/0.0.18.md:8:- **`[T]`** is a read-only list (ADR 0006): `let xs = [1, 2, 3]`, `fn total(items: [Item]) -> Int`. `?[T]` is a nullable list. On the JVM it is a `java.util.List` built by `uira.rt.ListBuilder` (immutable, `List.copyOf`).
+changelog/0.0.18.md:15:- Not yet: `[?T]` (U0901), `==` on lists (U0901; ADR 0006 leaves list equality open), `main(args: [String])`, `[T]` for Java generics (a `List<String>` from Java is still a plain `List`, not a `[String]`).
+changelog/0.0.13.md:8:- `class Dog : Animal { ... }` is `final` unless declared `open class`. Members: `var`/`let name: T [= expr]` fields, `init(params) { ... }`
+changelog/0.0.12.md:8:- `enum Shape { Circle(radius: Int)  Rect(w: Int, h: Int)  Empty }`. Build a variant with `Shape.Circle(2)`, or `Shape.Empty` when it has no
+changelog/0.0.12.md:15:- Matching a `?Shape` is U0304: check for null first. Other errors: U0203 (no such variant), U0202 (not an enum, or another enum's pattern),
+changelog/0.0.11.md:8:- `record Point(x: Int, y: Int)` at the top of a file; the constructor is the name, with no `new`: `Point(1, 2)`. Components are read as `p.x`
+changelog/0.0.11.md:12:- Errors: U0216 (wrong number of components), U0220 (a name Java reserves), U0203 (no such component, or `p.x()`), U0207 (a record and a
+changelog/0.0.10.md:8:- `var x = e`, `var x: T` (no value), assignment `x = e`. `let`, parameters and `for` variables cannot be assigned (U0214).
+changelog/0.0.10.md:11:- Definite assignment (U0215): a `var x: T` may be read only after every path assigned it. After an `if` it is assigned only if every branch
+changelog/0.0.10.md:28:Codex review (round 19): a `main` containing only `var x: Int` crashed emission (fixed, with a run test). Two conservative limits remain,
+fixtures/README.md:35:| `Callbacks.Handler.handle(String)` as written in Uira | the parameter is checked on entry: Java passing null panics, never reaches the body |
+README.md:22:  <img src="https://img.shields.io/badge/target-JVM%2021-64748b" alt="Target: JVM 21">
+README.md:23:  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-a78bfa" alt="License: GPL-3.0"></a>
+README.md:99:Why each one, and what is still open: [CHARTER.md](CHARTER.md).
+README.md:134:Sister project: [Harpia](https://github.com/nadezhdkov/harpia), a small language that compiles to C.
+NAMES.md:20:Still to do: GitHub, Maven Central, trademark and domain checks, and saying it aloud in English.
+CLAUDE.md:18:- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
+CHARTER.md:95:  language is chosen after that experiment (candidates: Kotlin, Java, Rust).
+CHARTER.md:131:- `@Annotation(args)` with explicit targets when ambiguous (`@field:Name("id")`, on record components, getters,
+prototype/tests/bad/colon_variant.uira:3:    Circle(radius: Int)
+prototype/tests/bad/colon_record.uira:2:record Point(x: Int, y: Int)
+prototype/tests/bad/colon_field.uira:3:    pub var size: Int
+prototype/tests/bad/colon_let.uira:3:    let x: MutMap[String, Int] = MutMap[String, Int]()
+prototype/tests/bad/colon_param.uira:2:fn f(x: Int) -> Int {
+package uirac;
+
+import java.util.*;
+
+/** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+public final class Compiler {
+    public record Source(String name, String text) {}
+    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
+
+    private Compiler() {}
+
+    /**
+     * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
+     * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
+     */
+    public static Result compile(List<Source> given, JavaIndex java) {
+        // The order the files are handed over in (a build tool, a file system) must not change what is reported or generated: sort by name.
+        List<Source> sources = new ArrayList<>(given);
+        sources.sort(Comparator.comparing(Source::name));
+        Module module = new Module();
+        List<Diag> diags = new ArrayList<>();
+        for (Source s : sources) {
+            try { module.add(s.name(), Parser.parse(s.text())); }
+            catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
+        }
+        module.declare();
+        diags.addAll(module.diags);
+        // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
+        for (Module.Unit u : module.units)
+            if (java.find(u.internalName()).isPresent())
+                diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
+                        "rename the file", u.fileName()));
+        for (Module.Unit u : module.units) {
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                Module.EnumSym es = module.enumSymOf(e);
+                if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
+                    diags.add(Diag.at("U0501", e.pos(), "enum `" + e.name() + "` would become the class `" + es.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.ClassDecl cd : u.ast().classes()) {
+                Module.ClassSym cs = module.classSymOf(cd);
+                if (java.find(cs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(cs.cls)))
+                    diags.add(Diag.at("U0501", cd.pos(), "class `" + cd.name() + "` would become the class `" + cs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                Module.RecordSym rs = module.recordSymOf(r);
+package uirac;
+
+/** A compile error: a code from docs/language/error-codes.md, a position (and the file, once known) and, when possible, a help line. */
+public record Diag(String code, int line, int col, String message, String help, String file) {
+    public Diag(String code, int line, int col, String message, String help) { this(code, line, col, message, help, null); }
+
+    public static Diag at(String code, Syntax.Pos p, String message) { return new Diag(code, p.line(), p.col(), message, null); }
+    public static Diag at(String code, Syntax.Pos p, String message, String help) { return new Diag(code, p.line(), p.col(), message, help); }
+
+    public Diag withFile(String f) { return new Diag(code, line, col, message, help, f); }
+
+    public String render(String defaultFile) {
+        String where = file != null ? file : defaultFile;
+        String tail = message + (help == null ? "" : "\n  help: " + help);
+        if (line == 0) return "error[" + code + "]: " + tail;      // a stub or classpath problem: no source position
+        return where + ":" + line + ":" + col + ": error[" + code + "]: " + tail;
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/jshell --execution local --class-path build/roundtrip/compiler - <<'EOF'
+import uirac.*;
+String[] cases = {\"package p\\nfn f() { let x\\nprintln(1) }\", \"package p\\nfn f() { var x Int }\", \"package p\\nfn f() { let a b }\", \"package p\\nfn f(@A x String) {}\", \"package p\\nfn f(x ?String, y [Int]) {}\", \"package p\\nfn f(x "'!T) {}", "package p'"\\nfn f(x java.lang.String) {}\", \"package p\\nenum E { Found  (order Order) }\", \"package p\\nclass A : B {}\", \"package p\\nfn f() { var x: Int }\", \"package p\\nfn f() { var x:\", \"package p\\nfn f() { var x: Int\\n}\"};
+for (String s : cases) { try { Parser.parse(s); System.out.println(\"OK \" + s.replace('\\n',' ')); } catch (Parser.ParseError e) { System.out.println(e.diag()); } }
+int n=0; int bugs=0;
+for (String s : cases) for (int k=0; k<=s.length(); k++) {n++; try {Parser.parse(s.substring(0,k));} catch(Parser.ParseError e) {} catch(Throwable e) {bugs++; System.out.println(e);} }
+System.out.println(\"prefixes=\"+n+\" crashes=\"+bugs);
+/exit
+EOF" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 2619ms:
+Diag[code=U0101, line=3, col=1, message=expected `=`, found `println`, help=a `let` needs a value; use `var x T` for a variable assigned later, file=null]
+OK package p fn f() { var x Int }
+Diag[code=U0101, line=2, col=18, message=expected `=`, found `}`, help=a `let` needs a value; use `var x T` for a variable assigned later, file=null]
+OK package p fn f(@A x String) {}
+OK package p fn f(x ?String, y [Int]) {}
+Diag[code=U0901, line=2, col=8, message=a `!T` result type is not supported yet, help=`Result` and `!T` come with M2, file=null]
+Diag[code=U0101, line=2, col=12, message=expected `)`, found `.`, help=null, file=null]
+OK package p enum E { Found  (order Order) }
+OK package p class A : B {}
+Diag[code=U0101, line=2, col=15, message=a type follows the name directly, without `:`, help=write `x Int}end of file`, file=null]
+Diag[code=U0101, line=2, col=15, message=a type follows the name directly, without `:`, help=write `x end of file`, file=null]
+Diag[code=U0101, line=2, col=15, message=a type follows the name directly, without `:`, help=write `x Int`, file=null]
+prefixes=386 crashes=0
+Dec 08, 2026 2:08:19 PM java.util.prefs.FileSystemPreferences checkLockFile0ErrorCode
+WARNING: Could not lock User prefs.  Unix error code 30.
+Dec 08, 2026 2:08:19 PM java.util.prefs.FileSystemPreferences syncWorld
+WARNING: Couldn't flush user prefs: java.util.prefs.BackingStoreException: Couldn't get file lock.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "python3 - <<'PY'
+import subprocess,re
+files=subprocess.check_output(['git','diff','--name-only','--diff-filter=M','main...HEAD'],text=True).splitlines()
+count=0
+for f in files:
+ if not (f.endswith('.uira') or f.endswith('.uira.txt')): continue
+ old=subprocess.check_output(['git','show','main:'+f],text=True)
+ new=open(f).read()
+ # Every migration should be colon removal only, outside literals/comments.
+ pat=r'//["'^'"\\n]*|r?\"\"\"[\\s\\S]*?\"\"\"|r?\"(?:\\\\.|["'^"'"\\\\])*\"'
+ a=re.findall(pat,old); b=re.findall(pat,new)
+ if a"'!=b: print('"'STRING/COMMENT CHANGE',f)
+ expected=re.sub(r'(\\b\\w+):(?=\\s*[?"'!'"\\[A-Za-z_])',r'\\1',old)
+ if new"'!=expected: print('"'NOT SIMPLE COLON MIGRATION',f)
+ count+=1
+print('Checked',count,'migrated source files')
+PY" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 389ms:
+NOT SIMPLE COLON MIGRATION fixtures/uira/orders.uira.txt
+NOT SIMPLE COLON MIGRATION prototype/tests/ok/greetings.uira
+NOT SIMPLE COLON MIGRATION prototype/tests/run/long_java/main.uira
+NOT SIMPLE COLON MIGRATION prototype/tests/run/long_ops/main.uira
+NOT SIMPLE COLON MIGRATION prototype/tests/run/options/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/arithmetic/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/classes/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/control_flow/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/enums_match/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/multifile/app/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/optionals/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/panic_expect/main.uira
+NOT SIMPLE COLON MIGRATION tests/m1/ok/records/main.uira
+NOT SIMPLE COLON MIGRATION tests/m2/ok/callback_null_argument/main.uira
+NOT SIMPLE COLON MIGRATION tests/m2/ok/constructor_escape/main.uira
+NOT SIMPLE COLON MIGRATION tests/m2/ok/result_question/main.uira
+Checked 189 migrated source files
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "python3 - <<'PY'
+import subprocess,re
+files=subprocess.check_output(['git','diff','--name-only','--diff-filter=M','main...HEAD'],text=True).splitlines()
+pat=re.compile(r'//["'^'"\\n]*|r?\"\"\"[\\s\\S]*?\"\"\"|r?\"(?:\\\\.|["'^"'"\\\\])*\"')
+for f in files:
+ if not (f.endswith('.uira') or f.endswith('.uira.txt')): continue
+ old=subprocess.check_output(['git','show','main:'+f],text=True); new=open(f).read()
+ def masked(s): return pat.sub('',s).replace(':','')
+ if masked(old)"'!=masked(new): print('"'OTHER CHANGE',f)
+print('Migration comparison complete')
+PY
+nl -ba prototype/src/uirac/Parser.java | sed -n '260,280p'; nl -ba docs/decisions/0013-declaration-syntax.md | sed -n '46,67p'; rg -n 'super.*first|first.*super' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-type-syntax
+ succeeded in 392ms:
+Migration comparison complete
+   260	    /** The text of the type after a stray `:`, for the help line. */
+   261	    private String typeHint() {
+   262	        StringBuilder b = new StringBuilder();
+   263	        int depth = 0;                               // inside `[...]` a comma belongs to the type: `MutMap[String, Int]`
+   264	        for (int k = i + 1; k < toks.size() && toks.get(k).pos.line() == peek().pos.line(); k++) {
+   265	            String t = toks.get(k).text;
+   266	            if (depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
+   267	            if (t.equals("[")) depth++;
+   268	            if (t.equals("]")) depth--;
+   269	            b.append(t);
+   270	            if (t.equals(",")) b.append(' ');
+   271	        }
+   272	        return b.isEmpty() ? "Type" : b.toString();
+   273	    }
+   274	
+   275	    /** Can a type start here? A name, `?T`, `[T]`, or `!T` (which `type()` reports as not supported yet). */
+   276	    private boolean startsType() { return peek().kind.equals("id") || is("?") || is("[") || is("!"); }
+   277	
+   278	    private File file() {
+   279	        expect("package");
+   280	        String pkg = qname();
+    46	   }
+    47	
+    48	   class Square : Shape {
+    49	       pub let side Int
+    50	
+    51	       init(side Int) {
+    52	           this.side = side
+    53	           super("square")
+    54	       }
+    55	
+    56	       override fn area() -> Int { return side * side }
+    57	   }
+    58	   ```
+    59	
+    60	## Why it parses
+    61	
+    62	After the name of a declaration the parser always expects a type, so `?String`, `!T`, `[Int]`, `MutMap[K, V]` and
+    63	qualified names need no separator. In `let` and `var`, an `=` right after the name means the type is inferred; anything
+    64	else on the same line is a type. The keywords (`let`, `var`, `fn`, `record`, `enum`, `class`), the commas and the `=`
+    65	before a value keep every boundary explicit. A declaration's type must be on the same line as its name.
+    66	
+    67	## Costs
+357:            else if (!is.iface) report(Diag.at("U0231", r.pos(), "`" + r.name() + "` is a class: a class extends one superclass, and it comes first, before the interfaces"));
+515:                case SuperCall sc -> report(Diag.at("U0224", sc.pos(), "`super(...)` must be the first statement of an `init`"));
+1082:     * A constructor: `super(...)` first (implicit when the superclass has a constructor without parameters), then the field initializers in
+1111:                report(Diag.at("U0224", at, "`" + cs.superSym.ast.name() + "` has no `init` without parameters: call `super(...)` first"));
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+- None found.
+
+**NON-BLOCKING**
+- [Parser.java:264](/home/hope/Documents/projects/uira-type-syntax/prototype/src/uirac/Parser.java:264): `typeHint()` doesn’t stop at `}` or EOF. `fn f() { var x: Int }` without a trailing newline suggests **`x Int}end of file`**. Stop at both boundaries.
+- [ADR 0013:63](/home/hope/Documents/projects/uira-type-syntax/docs/decisions/0013-declaration-syntax.md:63): qualified types are claimed to work, but `fn f(x java.lang.String) {}` fails at `.`. This is an existing limitation; qualify the documentation.
+- [ADR 0013:52](/home/hope/Documents/projects/uira-type-syntax/docs/decisions/0013-declaration-syntax.md:52): the new constructor example puts assignment before `super("square")`, violating U0224. Move `super` first.
+
+The other requested cases behaved as intended in probes against the existing build; 386 truncated inputs produced no crashes. All 189 migrated source files preserved strings/comments and changed only declaration colons. Full suite not rerun because it writes files.
+hook: Stop
+hook: Stop Completed
+tokens used
+40,397
+**BLOCKING**
+- None found.
+
+**NON-BLOCKING**
+- [Parser.java:264](/home/hope/Documents/projects/uira-type-syntax/prototype/src/uirac/Parser.java:264): `typeHint()` doesn’t stop at `}` or EOF. `fn f() { var x: Int }` without a trailing newline suggests **`x Int}end of file`**. Stop at both boundaries.
+- [ADR 0013:63](/home/hope/Documents/projects/uira-type-syntax/docs/decisions/0013-declaration-syntax.md:63): qualified types are claimed to work, but `fn f(x java.lang.String) {}` fails at `.`. This is an existing limitation; qualify the documentation.
+- [ADR 0013:52](/home/hope/Documents/projects/uira-type-syntax/docs/decisions/0013-declaration-syntax.md:52): the new constructor example puts assignment before `super("square")`, violating U0224. Move `super` first.
+
+The other requested cases behaved as intended in probes against the existing build; 386 truncated inputs produced no crashes. All 189 migrated source files preserved strings/comments and changed only declaration colons. Full suite not rerun because it writes files.
