@@ -1551,7 +1551,11 @@ public final class Checker {
         return var >= 0 && var < recv.args().size() ? recv.args().get(var) : m.params().get(k);
     }
 
-    /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */
+    /**
+     * The supertypes a read-only `[T]` may be passed as: they have no method that adds or sets an element. They do not make it immutable:
+     * Java can still call `iterator().remove()`, or cast. A `[T]` literal is an unmodifiable `List.copyOf` (that throws); a `MutList`
+     * seen as `[T]` is not. ADR 0006 treats the view as nominal.
+     */
     private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */

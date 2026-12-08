@@ -240,7 +240,9 @@ public final class IrVerifier {
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
     boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly()));
+        // A read-only `[T]` goes only where a view may go: a `[T]`, or an `Iterable[T]` (as the checker's `listMayFlowTo` allows), never a `MutList[T]`.
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable())
+                && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly() || t.cls().equals("java/lang/Iterable")));
         return to == from && to != Ty.Prim.ERROR;
     }
 

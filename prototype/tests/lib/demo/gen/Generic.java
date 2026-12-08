@@ -52,6 +52,9 @@ public final class Generic {
     /** A typed `Iterable` parameter: a read-only `[String]` may be passed. */
     public static String joinAll(Iterable<String> xs) { return String.join("+", xs); }
 
+    /** A typed `Iterable` result: a `[String]` may be assigned to a variable of this type. */
+    public static Iterable<String> items() { return List.of("i"); }
+
     public static Generic make() { return new Generic(); }
 
     public static void setLabel(String s) { label = s; }
