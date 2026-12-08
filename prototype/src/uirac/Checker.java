@@ -34,6 +34,8 @@ public final class Checker {
 
     private Module.ClassSym curClass;          // the class whose members are being checked, or null
     private boolean inInit;                    // checking the body of an `init`
+    private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
+    private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
     private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
     private int hidden;                                           // numbers the hidden variables of `for`
 
@@ -170,7 +172,12 @@ public final class Checker {
                 if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
                         module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending a Java class (`" + cd.superName() + "`) is not supported yet"));
                 else if (!sup.open) report(Diag.at("U0218", cd.superPos(), "class `" + cd.superName() + "` is final", "declare it `open class " + cd.superName() + "` to extend it"));
-                else cs.superSym = sup;
+                else {
+                    boolean cycle = false;
+                    for (Module.ClassSym k = sup; k != null; k = k.superSym) if (k == cs) { cycle = true; break; }
+                    if (cycle) report(Diag.at("U0230", cd.superPos(), "class `" + cd.name() + "` would extend itself, directly or through others"));
+                    else cs.superSym = sup;
+                }
             }
         }
         Set<String> names = new HashSet<>();
@@ -197,7 +204,9 @@ public final class Checker {
         Set<String> seen = new HashSet<>();
         for (Param p : ps) {
             if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a parameter"));
-            out.add(new Ir.Param(p.name(), type(p.type())));
+            Ty t = type(p.type());
+            if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a parameter cannot be `Unit`")); t = Ty.Prim.ERROR; }
+            out.add(new Ir.Param(p.name(), t));
         }
         return out;
     }
@@ -380,8 +389,12 @@ public final class Checker {
         Env thenEnv = env.copy(), elseEnv = env.copy();
         if (narrowed != null) (nonNullWhenTrue ? thenEnv : elseEnv).types.put(narrowed, env.types.get(narrowed).withNullable(false));
         List<Ir.Stmt> thenOut = new ArrayList<>(), elseOut = new ArrayList<>();
+        Set<String> maybeBefore = new HashSet<>(maybeSet);
         boolean thenEnds = block(i.then(), thenEnv, ret, thenOut);
+        Set<String> maybeThen = maybeSet;
+        maybeSet = new HashSet<>(maybeBefore);
         boolean elseEnds = block(i.otherwise(), elseEnv, ret, elseOut);
+        maybeSet.addAll(maybeThen);
         out.add(new Ir.If(cond, thenOut, elseOut));
         // A `var x: T` is assigned after the `if` only if every branch that continues assigned it.
         if (!(thenEnds && elseEnds)) {
@@ -453,8 +466,8 @@ public final class Checker {
             case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
             case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
             case Name n -> {
-                if (n.name().equals("this") && env.types.containsKey("this") && inInit && env.uninit.stream().anyMatch(u -> u.startsWith("this."))) {
-                    report(Diag.at("U0223", n.pos(), "`this` cannot be used before every field is assigned", "assign the remaining fields first"));
+                if (n.name().equals("this") && env.types.containsKey("this") && thisUnsafe(env)) {
+                    report(Diag.at("U0223", n.pos(), "`this` cannot be used here", THIS_HELP));
                     return new Ir.Lit(0, Ty.Prim.ERROR);
                 }
                 if (!env.types.containsKey(n.name()) && curClass != null && curClass.field(n.name()) != null && env.types.containsKey("this"))
@@ -498,6 +511,18 @@ public final class Checker {
         }
     }
 
+    private static final Set<String> OBJECT_METHODS = Set.of("getClass", "notify", "notifyAll", "wait", "clone", "finalize", "toString", "hashCode", "equals");
+
+    private static String accessorName(Module.FieldSym f) { return accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name); }
+    private static String accessorName(String prefix, Module.FieldSym f) { return accessor(prefix, f.name); }
+
+    /** Can `this` of the class being constructed be used now? Not before `super(...)` returns, not while a field is unassigned, and not at all in an `open` class (a subclass has fields the superclass cannot see yet). */
+    private boolean thisUnsafe(Env env) {
+        return inInit && (beforeSuper || curClass.open || env.uninit.stream().anyMatch(u -> u.startsWith("this.")));
+    }
+
+    private static final String THIS_HELP = "in an `init`, `this` is usable once `super(...)` is done and every field is assigned, and never in an `open` class";
+
     private Ir.Expr thisLocal(Env env) { return new Ir.Local("this", 0, env.types.get("this")); }
 
     private static String accessor(String prefix, String field) { return prefix + Character.toUpperCase(field.charAt(0)) + field.substring(1); }
@@ -507,6 +532,10 @@ public final class Checker {
         if (f.ty == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         boolean own = curClass == f.owner;
         if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`", "declare it `pub " + (f.mutable ? "var" : "let") + " " + f.name + "` to expose it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (own && viaThis && inInit && beforeSuper) {
+            report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
         if (own && viaThis && inInit && env.uninit.contains("this." + f.name)) {
             report(Diag.at("U0215", at, "field `" + f.name + "` can be read before it is assigned", "assign it first"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -520,7 +549,8 @@ public final class Checker {
     private void assignField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Expr valueAst, boolean viaThis, Env env, List<Ir.Stmt> out) {
         Ir.Expr v = expr(valueAst, env);
         boolean own = curClass == f.owner;
-        boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name);
+        boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name) && !maybeSet.contains(f.name) && loops.isEmpty();
+        if (own && viaThis && inInit && !f.mutable) maybeSet.add(f.name);
         if (own && viaThis) env.uninit.remove("this." + f.name);       // even when this statement has an error: one mistake, one report
         if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`")); return; }
         if (!f.mutable) {
@@ -541,8 +571,8 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (m.isPrivate() && curClass != m.owner) { report(Diag.at("U0228", c.pos(), "method `" + m.name + "` is private to `" + m.owner.ast.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-        if (viaThis && inInit && env.uninit.stream().anyMatch(u -> u.startsWith("this."))) {
-            report(Diag.at("U0223", c.pos(), "a method cannot be called before every field is assigned", "assign the remaining fields first"));
+        if (viaThis && thisUnsafe(env)) {
+            report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         StringBuilder d = new StringBuilder("(");
@@ -554,9 +584,27 @@ public final class Checker {
     /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
     private Ir.ClassDef checkClass(Module.ClassSym cs) {
         curClass = cs;
-        // a cycle of superclasses is cut where it is found
-        Set<Module.ClassSym> seen = new HashSet<>();
-        for (Module.ClassSym k = cs; k != null; k = k.superSym) if (!seen.add(k)) { report(Diag.at("U0230", cs.ast.pos(), "class `" + cs.ast.name() + "` extends itself, directly or not")); cs.superSym = null; break; }
+        Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+        for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+            for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+        }
+        Set<String> own = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!f.pub) continue;
+            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+                own.add(a);
+            }
+        }
+        for (Module.MethodSym m : cs.methods) {
+            String key = m.name + "/" + m.params.size();
+            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+        }
         for (Module.MethodSym m : cs.methods) {
             Module.MethodSym over = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
             if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
@@ -613,11 +661,14 @@ public final class Checker {
         for (Module.FieldSym f : cs.fields) { env.uninit.add("this." + f.name); env.declared.put("this." + f.name, f.ty); }
         List<Ir.Stmt> out = new ArrayList<>();
         List<Stmt> stmts = k == null ? List.of() : k.ast.body();
+        maybeSet = new HashSet<>();
         boolean saved = inInit;
         inInit = true;
         if (!stmts.isEmpty() && stmts.get(0) instanceof SuperCall sc) {
             List<Ir.Expr> args = new ArrayList<>();
+            beforeSuper = true;
             for (Expr a : sc.args()) args.add(expr(a, env));
+            beforeSuper = false;
             stmts = stmts.subList(1, stmts.size());
             Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
             if (cs.superSym == null) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call"));
@@ -660,9 +711,11 @@ public final class Checker {
         List<Ir.MatchArm> arms = new ArrayList<>();
         List<Syntax.Pos> bodyPos = new ArrayList<>();
         int maxNext = env.next;
+        Set<String> maybeBeforeArms = new HashSet<>(maybeSet), maybeAll = new HashSet<>(maybeSet);
         for (Arm arm : m.arms()) {
             Pattern p = arm.pattern();
             Env armEnv = env.copy();
+            maybeSet = new HashSet<>(maybeBeforeArms);
             List<Ir.Binding> bindings = new ArrayList<>();
             String variantCls = null;
             if (wildcard) { report(Diag.at("U0211", arm.pos(), "unreachable arm: an earlier `_` covers everything")); continue; }
@@ -691,10 +744,12 @@ public final class Checker {
             }
             Ir.Expr body = expr(arm.body(), armEnv);
             maxNext = Math.max(maxNext, armEnv.next);
+            maybeAll.addAll(maybeSet);
             arms.add(new Ir.MatchArm(variantCls, bindings, body));
             bodyPos.add(arm.body().pos());
         }
         env.next = maxNext;
+        maybeSet = maybeAll;
         if (!wildcard) {
             List<String> missing = es.variants.stream().map(v -> v.name).filter(n -> !covered.contains(n)).toList();
             if (!missing.isEmpty()) report(Diag.at("U0212", m.pos(), "`match` does not cover " + String.join(", ", missing.stream().map(n -> es.ast.name() + "." + n).toList()), "add the missing arms, or a `_ => ...` arm"));
