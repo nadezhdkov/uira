@@ -1,0 +1,7 @@
+package bad
+
+import demo.gen.Widget
+
+class A : Widget.Sized {
+    init() { super("x") }
+}

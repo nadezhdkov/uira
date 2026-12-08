@@ -1,0 +1,14 @@
+-d
+/tmp/claude-1000/cc3
+prototype/src/uirac/Checker.java
+prototype/src/uirac/Compiler.java
+prototype/src/uirac/Diag.java
+prototype/src/uirac/Emitter.java
+prototype/src/uirac/Ir.java
+prototype/src/uirac/IrVerifier.java
+prototype/src/uirac/JavaIndex.java
+prototype/src/uirac/Main.java
+prototype/src/uirac/Module.java
+prototype/src/uirac/Parser.java
+prototype/src/uirac/Syntax.java
+prototype/src/uirac/Ty.java

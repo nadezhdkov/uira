@@ -81,7 +81,8 @@ public final class Module {
             for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
             for (Syntax.MethodDecl m : ast.methods()) methods.add(new MethodSym(m, this));
         }
-        String superCls() { return superSym == null ? "java/lang/Object" : superSym.cls; }
+        String javaSuper;                                      // the Java class it extends (internal name), or null
+        String superCls() { return superSym != null ? superSym.cls : javaSuper != null ? javaSuper : "java/lang/Object"; }
         FieldSym ownField(String name) { for (FieldSym f : fields) if (f.name.equals(name)) return f; return null; }
         /** The field `name` of this class or of the nearest superclass declaring it. */
         FieldSym field(String name) { for (ClassSym c = this; c != null; c = c.superSym) { FieldSym f = c.ownField(name); if (f != null) return f; } return null; }

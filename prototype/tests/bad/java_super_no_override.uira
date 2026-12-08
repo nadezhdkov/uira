@@ -1,0 +1,8 @@
+package bad
+
+import demo.gen.Widget
+
+class A : Widget {
+    init() {}
+    fn render() -> String { return "x" }
+}

@@ -83,6 +83,10 @@ roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/results prototype/tests/multi/ok/results
 	$(JAVAC) --release 21 -cp $(RT)/results:$(RT)/rt -d $(RT)/test prototype/tests/java/ResultCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/results:$(RT)/rt ResultCaller
+	mkdir -p $(RT)/subclass
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar -d $(RT)/subclass prototype/tests/multi/ok/subclass
+	$(JAVAC) --release 21 -cp $(RT)/subclass:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/SubclassCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/subclass:$(RT)/rt:$(RT)/lib.jar SubclassCaller
 	@echo '--- the command line'
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/hello | diff - tests/m1/ok/hello/expected.out
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello

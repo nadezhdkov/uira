@@ -1,0 +1,19 @@
+package java_super_hook
+
+import demo.gen.Widget
+
+// `Widget`'s constructor calls `hook()` before this class has set `title`: the override must never see a null `String`.
+class Late : Widget {
+    var title String = "unset"
+    init() {
+        super("late")
+        title = "set"
+    }
+    override fn render() -> String { return title }
+}
+
+fn main() {
+    let w = Late()
+    println(w.render())
+    println(w.tag())
+}

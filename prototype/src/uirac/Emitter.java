@@ -142,6 +142,10 @@ public final class Emitter {
                     if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodReturn())));
                     mb.withCode(c -> {
                         c.aload(0).getfield(self, fd.name(), desc(fd.ty()));
+                        if (fd.lateRead()) {          // a Java constructor, or deserialization, may call this before the field was set
+                            c.dup().loadConstant(self.displayName().substring(self.displayName().lastIndexOf('.') + 1).replace('$', '.') + "." + fd.name() + ": read before the constructor set it");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
                         if (fd.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
                     });
                 });
@@ -463,6 +467,11 @@ public final class Emitter {
 
     private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s, Deque<Label[]> loops) {
         switch (s) {
+            case Ir.SetJavaField sf -> {
+                ClassDesc owner = ClassDesc.ofInternalName(sf.owner()), type = ClassDesc.ofDescriptor(sf.desc());
+                if (sf.recv() == null) { expr(c, self, sf.value()); c.putstatic(owner, sf.name(), type); }
+                else { expr(c, self, sf.recv()); expr(c, self, sf.value()); c.putfield(owner, sf.name(), type); }
+            }
             case Ir.SetField sf -> { expr(c, self, sf.recv()); expr(c, self, sf.value()); c.putfield(ClassDesc.ofInternalName(sf.owner()), sf.name(), desc(sf.ty())); }
             case Ir.SuperInit si -> {
                 c.aload(0);
@@ -616,7 +625,14 @@ public final class Emitter {
                 c.invokespecial(cd, "<init>", MethodTypeDesc.ofDescriptor(n.desc()));
                 widen(c, n.cls(), n.ty());
             }
-            case Ir.GetField g -> { expr(c, self, g.recv()); c.getfield(ClassDesc.ofInternalName(g.owner()), g.name(), desc(g.ty())); }
+            case Ir.GetField g -> {
+                expr(c, self, g.recv());
+                c.getfield(ClassDesc.ofInternalName(g.owner()), g.name(), desc(g.ty()));
+                if (g.checked()) {          // a superclass constructor may have run an override before this field was set
+                    c.dup().loadConstant(g.owner().substring(g.owner().lastIndexOf('/') + 1).replace('$', '.') + "." + g.name() + ": read before the constructor set it");
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
             case Ir.ArrayLen a -> { expr(c, self, a.arr()); c.arraylength(); }
             case Ir.ArraySet as -> {
                 expr(c, self, as.arr()); expr(c, self, as.index()); expr(c, self, as.value());

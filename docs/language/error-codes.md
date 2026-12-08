@@ -35,7 +35,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0210 | A function can end without returning its value |
 | U0211 | Unreachable code |
 | U0212 | A `match` does not cover every variant of its enum and has no `_` arm |
-| U0214 | Assignment to something that is not a `var` (a `let`, a parameter or a `for` variable) |
+| U0214 | Assignment to something that is not a `var` (a `let`, a parameter or a `for` variable, or a final Java field) |
 | U0215 | A variable can be read before it is assigned on some path |
 | U0216 | A record construction has the wrong number of components |
 | U0217 | `break` or `continue` outside a loop |
@@ -57,14 +57,14 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0232 | A class does not implement a method of an interface it names (a Uira one or a Java one) |
 | U0231 | A class names a class after the first position of its supertypes (only interfaces may follow) |
 | U0230 | A class extends itself, directly or through others |
-| U0229 | An `override` has another signature than the method it overrides (for a Java interface: another descriptor, or non-null where Java may pass null) |
+| U0229 | An `override` has another signature than the method it overrides (for a Java interface or class: another descriptor, or non-null where Java may pass null), or overrides a final Java method |
 | U0228 | A private field or method used outside its class |
 | U0226 | `override` with nothing to override |
 | U0225 | A method overrides a superclass method without `override` |
-| U0224 | `super(...)` misplaced, with nothing to call, or with arguments no superclass `init` takes |
+| U0224 | `super(...)` misplaced, with nothing to call, or with arguments no superclass `init` takes; a Java superclass with no constructor without parameters that a subclass can call |
 | U0223 | `this` used, or a method called, in an `init` before every field is assigned |
 | U0222 | A field is not assigned by a constructor and has no initial value |
-| U0218 | A class extends a final class, a record or an enum |
+| U0218 | A class extends a final class (a Java one too), a record, an enum, an annotation or an interface used as a class |
 | U0221 | An enum has no variants |
 | U0220 | A record component has a name Java reserves (`toString`, `hashCode`, ...) |
 | U0219 | `main` has parameters or a return type (the prototype takes none), or is called |

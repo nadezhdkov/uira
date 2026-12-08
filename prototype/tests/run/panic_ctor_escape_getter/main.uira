@@ -1,0 +1,19 @@
+package panic_ctor_escape_getter
+
+import demo.gen.Widget
+
+// `Widget`'s constructor calls `hook()`, which reads a `pub` field of the superclass through its getter before `Base` has set it.
+open class Base : Widget {
+    pub let title String = "ok"
+    init() { super("base") }
+}
+
+class Bad : Base {
+    init() { super() }
+    override fn hook() { println(title) }
+}
+
+fn main() {
+    Bad()
+    println("never")
+}

@@ -1,0 +1,11 @@
+package bad
+
+import java.lang.Thread
+
+class A : Thread {
+    let n Int
+    init() {
+        super({ -> println(this.n) })
+        n = 1
+    }
+}

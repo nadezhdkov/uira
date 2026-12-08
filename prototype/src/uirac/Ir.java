@@ -26,8 +26,13 @@ public final class Ir {
      */
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
-    /** Reads a field of `recv` (an instance of `owner` or a subclass). */
-    public record GetField(Expr recv, String owner, String name, Ty ty) implements Expr {}
+    /**
+     * Reads a field of `recv` (an instance of `owner` or a subclass). `checked` for a non-null reference field of a class that extends a Java class: that
+     * class's constructor can call an override before this class's constructor has set the field, and the read must never give the null (ADR 0020).
+     */
+    public record GetField(Expr recv, String owner, String name, Ty ty, boolean checked) implements Expr {
+        public GetField(Expr recv, String owner, String name, Ty ty) { this(recv, owner, name, ty, false); }
+    }
     /**
      * Reads a public field of a Java class: `recv` is null for a static field. `owner` is the class the program names, `desc` the field's
      * descriptor. `checked` means a contract promised non-null: the emitted code checks it (Boundary.nonNull), as for a `checked` call.
@@ -72,6 +77,8 @@ public final class Ir {
     /** `step` runs after the body and on `continue` (the increment of a `for`). */
     public record While(Expr cond, List<Stmt> body, List<Stmt> step) implements Stmt {}
     public record SetField(Expr recv, String owner, String name, Ty ty, Expr value) implements Stmt {}
+    /** Writes a public, non-final field of a Java class: `recv` is null for a static field; `desc` is the field's descriptor, `ty` how Uira types it. */
+    public record SetJavaField(Expr recv, String owner, String name, String desc, Ty ty, Expr value) implements Stmt {}
 
     /** `super(...)`: the superclass constructor, the first statement of every `<init>`. */
     public record SuperInit(String cls, String desc, List<Expr> args) implements Stmt {}
@@ -93,7 +100,10 @@ public final class Ir {
         public ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) { this(cls, superCls, open, fields, ctors, methods, List.of(), false); }
     }
     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
-    public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
+    /** `lateRead`: the generated getter of a non-null reference field checks the value (the class extends a Java class or is `Serializable`: ADR 0020). */
+    public record FieldDef(String name, Ty ty, boolean pub, boolean mutable, boolean lateRead) {
+        public FieldDef(String name, Ty ty, boolean pub, boolean mutable) { this(name, ty, pub, mutable, false); }
+    }
     /** A constant in an annotation: `kind` is `I` (Int), `Z` (Bool), `s` (String), `e` (enum constant: `v` is its name, `enumDesc` the enum's descriptor) or `[` (`items`). */
     public record AnnotValue(char kind, Object v, String enumDesc, List<AnnotValue> items) {}
     public record AnnotElem(String name, AnnotValue value) {}
@@ -146,6 +156,7 @@ public final class Ir {
             switch (s) {
                 case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(l.init == null ? "" : " = " + show(l.init)).append("\n");
                 case Assign a -> b.append(pad).append(a.name).append("#").append(a.slot).append(" = ").append(show(a.value)).append("\n");
+                case SetJavaField f -> b.append(pad).append(f.recv == null ? f.owner : show(f.recv)).append(".").append(f.name).append(" = ").append(show(f.value)).append("  [java field]\n");
                 case SetField f -> b.append(pad).append(show(f.recv)).append(".").append(f.name).append(" = ").append(show(f.value)).append("\n");
                 case SuperInit si -> b.append(pad).append("super ").append(si.cls).append(si.desc).append(si.args.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining())).append("\n");
                 case Break x -> b.append(pad).append("break\n");
