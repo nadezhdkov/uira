@@ -15,7 +15,7 @@ import java.util.*;
 public final class JavaIndex implements AutoCloseable {
     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
     public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
-                         List<Integer> paramVars, int retVar, String conflict) {
+                         List<Integer> paramVars, int retVar, String conflict, boolean varargs) {
         /** Does any parameter or the result mention the declaring class's type parameters (`E` of `List<E>`)? A parameter that does so inside another type (`Map<? extends K, ? extends V>`) is -2 in `paramVars`. */
         public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
         public boolean hasNestedParam() { return paramVars.contains(-2); }
@@ -250,12 +250,38 @@ public final class JavaIndex implements AutoCloseable {
     static Ty typeAt(Signature sig, String desc, String target, boolean nullableByDefault, Said said) {
         Contract top = said.at(target);
         boolean nullable = top == null ? nullableByDefault : !top.nullness.equals("nonnull");
+        if (desc.charAt(0) == '[') return arrayType(desc, target, nullable, said);
         Ty raw = ofDescriptor(desc, nullable);
         if (raw instanceof Ty.Ref r && sig instanceof Signature.ClassTypeSig ct && ct.outerType().isEmpty() && !ct.typeArgs().isEmpty()) {
             List<Ty> args = typeArgs(ct, target, said);
             if (args != null) return new Ty.Ref(r.cls(), nullable, args, false);
         }
         return raw;
+    }
+
+    /**
+     * A Java array as `Array[T]`: `int[]`, `long[]` and `boolean[]` hold `Int`, `Long` and `Bool`; `Integer[]`, `Long[]` and `Boolean[]` hold them boxed
+     * (a null element panics before unboxing); a class array holds `T`, or `?T` when a contract on the path `[]` says nullable. Elements are checked
+     * as they are read. `byte`, `char`, `short`, `float` and `double` elements are not expressible yet: null, and the member does not exist for the prototype.
+     */
+    private static Ty arrayType(String desc, String target, boolean nullable, Said said) {
+        String comp = desc.substring(1);
+        String elemTarget = target + "[]";
+        Contract c = said.at(elemTarget);
+        boolean elemNullable = c != null && !c.nullness.equals("nonnull");
+        Ty elem = switch (comp.charAt(0)) {
+            case 'I' -> Ty.Prim.INT;
+            case 'J' -> Ty.Prim.LONG;
+            case 'Z' -> Ty.Prim.BOOL;
+            case 'L' -> {
+                String cls = comp.substring(1, comp.length() - 1);
+                Ty prim = switch (cls) { case "java/lang/Integer" -> Ty.Prim.INT; case "java/lang/Long" -> Ty.Prim.LONG; case "java/lang/Boolean" -> Ty.Prim.BOOL; default -> null; };
+                yield prim != null ? (elemNullable ? null : prim) : new Ty.Ref(cls, elemNullable);       // `?Int` elements are not expressible
+            }
+            case '[' -> arrayType(comp, elemTarget, elemNullable, said);
+            default -> null;
+        };
+        return elem == null ? null : new Ty.Ref(desc, nullable, List.of(elem), false);
     }
 
     private static List<Ty> typeArgs(Signature.ClassTypeSig ct, String target, Said said) {
@@ -315,7 +341,7 @@ public final class JavaIndex implements AutoCloseable {
             if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
         }
         return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
-                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict);
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict, mm.flags().has(AccessFlag.VARARGS));
     }
 
     /** Annotation names that mean a nullness, by simple name: JSpecify, JetBrains, javax, jakarta, Checker Framework, Android and the fixtures'. */

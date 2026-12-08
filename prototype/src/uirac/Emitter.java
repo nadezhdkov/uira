@@ -403,14 +403,22 @@ public final class Emitter {
 
     /** A variant is typed as its enum: the cast keeps the stack-map frames from needing the class hierarchy of the program. */
     private static void widen(CodeBuilder c, String actual, Ty t) {
-        if (t instanceof Ty.Ref r && !r.cls().equals(actual)) c.checkcast(ClassDesc.ofInternalName(r.cls()));
+        if (t instanceof Ty.Ref r && !r.cls().equals(actual)) c.checkcast(classDesc(r.cls()));
     }
 
     private static ClassDesc desc(Ty t) {
         return switch (t) {
             case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case LONG -> ConstantDescs.CD_long; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
-            case Ty.Ref r -> ClassDesc.ofInternalName(r.cls());
+            case Ty.Ref r -> classDesc(r.cls());
         };
+    }
+
+    /** A class by its internal name, or an array by its descriptor (`[I`, `[Ljava/lang/String;`), which is what a class constant holds for one. */
+    private static ClassDesc classDesc(String cls) { return cls.startsWith("[") ? ClassDesc.ofDescriptor(cls) : ClassDesc.ofInternalName(cls); }
+
+    /** The kind of an array's component, which picks the load and store instructions. */
+    private static TypeKind kindOfComponent(String comp) {
+        return switch (comp.charAt(0)) { case 'I' -> TypeKind.INT; case 'J' -> TypeKind.LONG; case 'Z' -> TypeKind.BOOLEAN; default -> TypeKind.REFERENCE; };
     }
 
     private static TypeAnnotation mark(Ty t, TargetInfo target) {
@@ -511,7 +519,7 @@ public final class Emitter {
 
     /** The two branches of an `if` meet with one type on the stack: a branch of a subclass is cast to it, so the frames need no class hierarchy. */
     private static void branchTo(CodeBuilder c, Ir.Expr branch, Ty joined) {
-        if (joined instanceof Ty.Ref j && branch.ty() instanceof Ty.Ref b && !b.cls().equals(j.cls())) c.checkcast(ClassDesc.ofInternalName(j.cls()));
+        if (joined instanceof Ty.Ref j && branch.ty() instanceof Ty.Ref b && !b.cls().equals(j.cls())) c.checkcast(classDesc(j.cls()));
     }
 
     private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else if (t == Ty.Prim.LONG) c.lstore(slot); else c.istore(slot); }
@@ -542,7 +550,7 @@ public final class Emitter {
                 c.labelBinding(end);
             }
             case Ir.LetIn l -> { expr(c, self, l.init()); store(c, l.slotTy(), l.slot()); expr(c, self, l.body()); }
-            case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(ClassDesc.ofInternalName(((Ty.Ref) k.to()).cls())); }
+            case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(classDesc(((Ty.Ref) k.to()).cls())); }
             case Ir.Bin b -> {
                 switch (b.op()) {
                     case "+", "-", "*", "/", "%" -> {         // checked arithmetic (ADR 0005): overflow and division by zero panic
@@ -585,6 +593,30 @@ public final class Emitter {
                 widen(c, n.cls(), n.ty());
             }
             case Ir.GetField g -> { expr(c, self, g.recv()); c.getfield(ClassDesc.ofInternalName(g.owner()), g.name(), desc(g.ty())); }
+            case Ir.ArrayLen a -> { expr(c, self, a.arr()); c.arraylength(); }
+            case Ir.ArraySet as -> {
+                expr(c, self, as.arr()); expr(c, self, as.index()); expr(c, self, as.value());
+                c.arrayStore(kindOfComponent(((Ty.Ref) as.arr().ty()).componentDesc()));
+            }
+            case Ir.ArrayGet a -> {
+                expr(c, self, a.arr()); expr(c, self, a.index());
+                c.arrayLoad(kindOfComponent(((Ty.Ref) a.arr().ty()).componentDesc()));
+                if (a.checked()) {          // Java can store null in any array
+                    c.dup().loadConstant("an array element");
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
+            case Ir.NewArray n -> {
+                String comp = ((Ty.Ref) n.ty()).componentDesc();
+                TypeKind kind = kindOfComponent(comp);
+                c.loadConstant(n.items().size());
+                if (kind == TypeKind.REFERENCE) c.anewarray(ClassDesc.ofDescriptor(comp)); else c.newarray(kind);
+                for (int k = 0; k < n.items().size(); k++) {
+                    c.dup().loadConstant(k);
+                    expr(c, self, n.items().get(k));
+                    c.arrayStore(kind);
+                }
+            }
             case Ir.JavaField f -> {
                 ClassDesc owner = ClassDesc.ofInternalName(f.owner()), type = ClassDesc.ofDescriptor(f.desc());
                 if (f.recv() == null) c.getstatic(owner, f.name(), type);

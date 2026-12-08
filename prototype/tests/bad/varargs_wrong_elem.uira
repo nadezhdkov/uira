@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Arr
+fn f() -> Int {
+    return Arr.count(1, 2)
+}

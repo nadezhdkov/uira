@@ -1,0 +1,10 @@
+// case: varargs. Arguments for a Java `String...` are packed into a new, non-null array; there is no way to pass the null array that Java would read as -1.
+package varargs
+
+import fx.Hostile
+
+fn main() {
+    println(Hostile.varargsLength())
+    println(Hostile.varargsLength("a"))
+    println(Hostile.varargsLength("a", "b", "c"))
+}

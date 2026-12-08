@@ -27,6 +27,12 @@ public final class NullReturns {
      */
     public static @NonNull List<String> poisonedList() { return Arrays.asList("a", null, "c"); }
 
+    /**
+     * A non-null `String[]` that holds a null: with no stub on its elements Uira reads it as `Array[String]` and checks each element as it is read.
+     * (`arrayWithNull` has a stub that says its elements are nullable.)
+     */
+    public static @NonNull String[] poisonedArray() { return new String[] {"a", null}; }
+
     /** An array with a null element. */
     public static String[] arrayWithNull() { return new String[] {"a", null}; }
 

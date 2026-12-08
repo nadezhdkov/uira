@@ -1,0 +1,4 @@
+package bad
+fn f(xs Array[String]) {
+    xs.set(0, 5)
+}

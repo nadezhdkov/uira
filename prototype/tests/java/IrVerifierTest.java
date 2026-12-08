@@ -38,6 +38,26 @@ public final class IrVerifierTest {
                 new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Do(i(1))), List.of()),
                 new Ir.Return(new Ir.Local("s", 0, STR))));
         Ty obj = new Ty.Ref("java/lang/Object", false);
+        // Java arrays (M2 PR 19): a non-null element is always read with a check, because Java can store null in any array.
+        Ty.Ref sarr = Ty.array(STR, false), iarr = Ty.array(INT, false);
+        Ir.Expr xs = new Ir.Local("xs", 0, sarr), ys = new Ir.Local("ys", 0, iarr);
+        that(IrVerifier.verify(file(STR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), STR, true)))).isEmpty(), "a checked String element is valid");
+        that(IrVerifier.verify(file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, false)))).isEmpty(), "an int element is valid");
+        that(IrVerifier.verify(file(UNIT, List.of(p("xs", sarr)), new Ir.Do(new Ir.ArraySet(xs, i(0), new Ir.Lit("s", STR))))).isEmpty(), "storing a String is valid");
+        that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(sarr, List.of(new Ir.Lit("a", STR), new Ir.Lit("b", STR)))))).isEmpty(), "a new String[] of two Strings is valid");
+        rejects("an int[] typed as holding Longs", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.ArrayGet(new Ir.Local("zs", 0, new Ty.Ref("[I", false, List.of(Ty.Prim.LONG), false)), i(0), Ty.Prim.LONG, false))));
+        rejects("a String[] typed as holding Ints", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(new Ty.Ref("[Ljava/lang/String;", false, List.of(INT), false), List.of(i(1))))));
+        rejects("a non-null array element read without a check", "without a check", file(STR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), STR, false))));
+        rejects("a nullable array element marked checked", "is `checked`", file(NSTR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), NSTR, true))));
+        rejects("a primitive array element marked checked", "is `checked`", file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, true))));
+        rejects("an array index that is a String", "index that is not an Int", file(STR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, new Ir.Lit("0", STR), STR, true))));
+        rejects("an element read as another type", "read as", file(INT, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), INT, false))));
+        rejects("array-length of a nullable array", "array-length of", file(INT, List.of(p("xs", Ty.array(STR, true))), new Ir.Return(new Ir.ArrayLen(new Ir.Local("xs", 0, Ty.array(STR, true))))));
+        rejects("array-get of a String", "array-get of", file(STR, List.of(p("s", STR)), new Ir.Return(new Ir.ArrayGet(new Ir.Local("s", 0, STR), i(0), STR, true))));
+        rejects("a String stored in an int[]", "stored in", file(UNIT, List.of(p("ys", iarr)), new Ir.Do(new Ir.ArraySet(ys, i(0), new Ir.Lit("s", STR)))));
+        rejects("an Int in a new String[]", "stored in", file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(sarr, List.of(i(1))))));
+        rejects("a null stored in a String[]", "stored in", file(UNIT, List.of(p("xs", sarr)), new Ir.Do(new Ir.ArraySet(xs, i(0), new Ir.Lit(null, Ty.Prim.NULL)))));
+
         // Java fields (M2 PR 18).
         that(IrVerifier.verify(file(STR, List.of(), new Ir.Return(new Ir.JavaField(null, "fx/F", "name", "Ljava/lang/String;", STR, true)))).isEmpty(), "a checked static Java field read as String is valid");
         rejects("a checked Java field typed nullable", "is `checked`", file(NSTR, List.of(), new Ir.Return(new Ir.JavaField(null, "fx/F", "name", "Ljava/lang/String;", NSTR, true))));

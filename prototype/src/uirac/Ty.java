@@ -11,6 +11,12 @@ public sealed interface Ty {
         public Ref(String cls, boolean nullable, List<Ty> args) { this(cls, nullable, args, false); }
         /** `[T]`: a read-only view, a `java.util.List` with one type argument (ADR 0006). `MutList[T]` is the same class, writable. */
         public boolean isList() { return readOnly && cls.equals(LIST) && args.size() == 1; }
+        /** A Java array: `cls` is the JVM array descriptor (`[I`, `[Ljava/lang/String;`, `[[I`) and `args` holds the element type as Uira sees it. */
+        public boolean isArray() { return cls.startsWith("[") && args.size() == 1; }
+        /** The JVM descriptor of the component (`I`, `Ljava/lang/String;`, `[I`) of an array. */
+        public String componentDesc() { return cls.substring(1); }
+        /** Is an `Int`, `Long` or `Bool` element stored as a boxed `Integer`, `Long` or `Boolean` (`Integer[]`)? */
+        public boolean boxedElems() { return isArray() && cls.startsWith("[L") && (args.get(0) == Prim.INT || args.get(0) == Prim.LONG || args.get(0) == Prim.BOOL); }
     }
 
     /** The mutable collection types of ADR 0006: the name in the program, the Java interface, the class a constructor builds, and the number of type arguments. */
@@ -20,6 +26,17 @@ public sealed interface Ty {
     static MutKind mutNamed(String name) { return MUT.stream().filter(k -> k.name().equals(name)).findFirst().orElse(null); }
 
     String LIST = "java/util/List";
+
+    /** The JVM descriptor of an element type as an array stores it: `Int` is `I` (an `int[]`), a class `Ljava/lang/String;`, an array its own descriptor. */
+    private static String elemDesc(Ty elem) {
+        return switch (elem) {
+            case Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; default -> throw new IllegalArgumentException("no array of " + p); };
+            case Ref r -> r.isArray() ? r.cls : "L" + r.cls + ";";
+        };
+    }
+
+    /** `Array[T]` as a program writes it: an `int[]` for `Int`, a `String[]` for `String`. (Boxed `Integer[]` arrives from Java only.) */
+    static Ref array(Ty elem, boolean nullable) { return new Ref("[" + elemDesc(elem), nullable, List.of(elem), false); }
     static Ref list(Ty elem) { return new Ref(LIST, false, List.of(elem), true); }
 
     Ty STRING = new Ref("java/lang/String", false);
@@ -28,6 +45,7 @@ public sealed interface Ty {
         return switch (this) {
             case Prim p -> switch (p) { case INT -> "Int"; case LONG -> "Long"; case BOOL -> "Bool"; case UNIT -> "Unit"; case NULL -> "null"; case ERROR -> "<error>"; };
             case Ref r when r.isList() -> (r.nullable ? "?" : "") + "[" + r.args.get(0).show() + "]";
+            case Ref r when r.isArray() -> (r.nullable ? "?" : "") + "Array[" + (r.boxedElems() ? r.cls.substring(r.cls.lastIndexOf('/') + 1, r.cls.length() - 1) : r.args.get(0).show()) + "]";
             case Ref r -> {
                 String simple = r.cls.substring(r.cls.lastIndexOf('/') + 1);
                 if (!r.readOnly) for (MutKind k : MUT) if (k.iface.equals(r.cls) && k.arity == r.args.size()) simple = k.name;

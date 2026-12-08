@@ -51,10 +51,10 @@ public final class IrVerifier {
         if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
     }
 
-    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
     /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
     private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
 
+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
     private boolean sub(String a, String b) {
         if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
@@ -174,6 +174,7 @@ public final class IrVerifier {
                             case 'J' -> a == Ty.Prim.LONG;
                             case 'Z' -> a == Ty.Prim.BOOL;
                             case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                        case '[' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && ar.cls().equals(p);
                             default -> false;
                         };
                         if (!ok) bad("argument " + k + " of `super` is " + a.show() + " for " + p);
@@ -237,6 +238,32 @@ public final class IrVerifier {
         return ends;
     }
 
+    /** Do the descriptor of an array and its element type agree (`[I` holds `Int`; `[Ljava/lang/Integer;` holds `Int` boxed)? The emitter trusts it. */
+    private boolean arrayConsistent(Ty.Ref ar) {
+        String comp = ar.componentDesc();
+        Ty elem = ar.args().get(0);
+        return switch (comp.charAt(0)) {
+            case 'I' -> elem == Ty.Prim.INT;
+            case 'J' -> elem == Ty.Prim.LONG;
+            case 'Z' -> elem == Ty.Prim.BOOL;
+            case 'L' -> {
+                String cc = comp.substring(1, comp.length() - 1);
+                yield elem instanceof Ty.Ref e ? e.cls().equals(cc) : elem == Ty.Prim.INT && cc.equals("java/lang/Integer") || elem == Ty.Prim.LONG && cc.equals("java/lang/Long") || elem == Ty.Prim.BOOL && cc.equals("java/lang/Boolean");
+            }
+            case '[' -> elem instanceof Ty.Ref e && e.cls().equals(comp);
+            default -> false;
+        };
+    }
+
+    /** A value stored into an array: the element type of a primitive or class array, or the box of a boxed one. */
+    private void elementAccepts(Ty.Ref arr, Ty value, String what) {
+        Ty elem = arr.args().get(0);
+        if (arr.boxedElems()) {
+            String box = arr.componentDesc().substring(1, arr.componentDesc().length() - 1);
+            if (!(value instanceof Ty.Ref v) || v.nullable() || !v.cls().equals(box)) bad(what + ": a " + value.show() + " stored in " + arr.show());
+        } else if (!accepts(elem, value)) bad(what + ": a " + value.show() + " stored in " + arr.show());
+    }
+
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
     boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
@@ -276,6 +303,7 @@ public final class IrVerifier {
                             case 'J' -> a == Ty.Prim.LONG;
                         case 'Z' -> a == Ty.Prim.BOOL;
                         case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                        case '[' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && ar.cls().equals(p);
                         default -> false;
                     };
                     if (!ok) bad("argument " + k + " of `new " + n.cls() + "` is " + a.show() + " for " + p);
@@ -289,12 +317,51 @@ public final class IrVerifier {
                 if (g.ty() == Ty.Prim.UNIT || g.ty() == Ty.Prim.NULL || g.ty() == Ty.Prim.ERROR) bad("field `" + g.name() + "` has type " + g.ty().show());
                 return g.ty();
             }
+            case Ir.ArraySet as -> {
+                Ty at = expr(as.arr(), slots);
+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-set on " + at.show());
+                else if (!arrayConsistent(ar)) bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls());
+                else {
+                    if (expr(as.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
+                    elementAccepts(ar, expr(as.value(), slots), "array-set");
+                }
+                return Ty.Prim.UNIT;
+            }
+            case Ir.ArrayLen a -> {
+                Ty at = expr(a.arr(), slots);
+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-length of " + at.show());
+                return Ty.Prim.INT;
+            }
+            case Ir.ArrayGet a -> {
+                Ty at = expr(a.arr(), slots);
+                if (expr(a.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("array-get of " + at.show()); return a.ty(); }
+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return a.ty(); }
+                char comp = ar.componentDesc().charAt(0);
+                if (comp == 'I' || comp == 'J' || comp == 'Z') {
+                    if (a.ty() != ar.args().get(0)) bad("an element of " + ar.show() + " read as " + a.ty().show());
+                    if (a.checked()) bad("a primitive array element is `checked`");
+                } else {
+                    String cc = comp == 'L' ? ar.componentDesc().substring(1, ar.componentDesc().length() - 1) : ar.componentDesc();
+                    if (!(a.ty() instanceof Ty.Ref er) || !er.cls().equals(cc)) bad("an element of " + ar.show() + " read as " + a.ty().show());
+                    else if (!er.nullable() && !a.checked()) bad("a non-null element of " + ar.show() + " is read without a check: Java can store null in any array");
+                    else if (a.checked() && er.nullable()) bad("a nullable array element is `checked`");
+                    else if (!er.nullable() && ar.args().get(0) instanceof Ty.Ref ae && ae.nullable() && !ar.boxedElems()) bad("an element of " + ar.show() + " is read as non-null");
+                }
+                return a.ty();
+            }
+            case Ir.NewArray n -> {
+                if (!(n.ty() instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("new-array of type " + n.ty().show()); return n.ty(); }
+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return n.ty(); }
+                for (Ir.Expr item : n.items()) elementAccepts(ar, expr(item, slots), "new-array");
+                return n.ty();
+            }
             case Ir.JavaField f -> {
                 if (f.recv() != null) {
                     Ty rt = expr(f.recv(), slots);
                     if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), f.owner())) bad("Java field `" + f.name() + "` of " + f.owner() + " read from " + rt.show());
                 }
-                boolean ok = switch (f.desc().charAt(0)) { case 'I' -> f.ty() == Ty.Prim.INT; case 'J' -> f.ty() == Ty.Prim.LONG; case 'Z' -> f.ty() == Ty.Prim.BOOL; case 'L' -> f.ty() instanceof Ty.Ref r && f.desc().equals("L" + r.cls() + ";"); default -> false; };
+                boolean ok = switch (f.desc().charAt(0)) { case 'I' -> f.ty() == Ty.Prim.INT; case 'J' -> f.ty() == Ty.Prim.LONG; case 'Z' -> f.ty() == Ty.Prim.BOOL; case 'L' -> f.ty() instanceof Ty.Ref r && f.desc().equals("L" + r.cls() + ";"); case '[' -> f.ty() instanceof Ty.Ref r && f.desc().equals(r.cls()); default -> false; };
                 if (!ok) bad("Java field `" + f.name() + "` is " + f.desc() + " but the read has type " + f.ty().show());
                 if (f.checked() && !(f.ty() instanceof Ty.Ref r && !r.nullable())) bad("Java field `" + f.name() + "` is `checked` but its type is not a non-null reference");
                 return f.ty();
@@ -414,12 +481,13 @@ public final class IrVerifier {
                             case 'J' -> a == Ty.Prim.LONG;
                         case 'Z' -> a == Ty.Prim.BOOL;
                         case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                        case '[' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && ar.cls().equals(p);
                         default -> false;
                     };
                     if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
                 }
                 String r = c.desc().substring(c.desc().indexOf(')') + 1);
-                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'J' -> c.ty() == Ty.Prim.LONG; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'J' -> c.ty() == Ty.Prim.LONG; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); case '[' -> c.ty() instanceof Ty.Ref rt3 && r.equals(rt3.cls()); default -> false; };
                 if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
                 if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
                 return c.ty();

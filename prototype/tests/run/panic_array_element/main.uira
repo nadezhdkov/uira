@@ -1,0 +1,10 @@
+package panic_array_element
+
+import demo.gen.Arr
+
+// A non-null array that holds a null: each element is checked as the loop reads it.
+fn main() {
+    let xs = Arr.poisoned()
+    if xs == null { return }
+    for s in xs { println(s) }
+}

@@ -15,7 +15,9 @@ A case with a `no-stub` file is compiled without the stub (none needs it since i
 | `lying_return` | a `@NonNull` return that is null panics where it enters (`broken contract at fx.NullReturns.lying`) | 17 |
 | `null_list_element` | a Java `List<String>` (`poisonedList`, no contract on its elements) is a `MutList[String]` read element by element: a null element panics at the read | 18 |
 | `public_field` | a public mutable Java field is a `?T` | 18 |
-| `null_array_element` | a Java `String[]`: a null element panics at the read | 19 |
+| `null_array_element` | a Java `String[]` (`poisonedArray`, no contract on its elements) is an `Array[String]`: a null element panics at the read | 19 |
+| `boxed_array` | a Java `Integer[]` is read as Ints: a null element panics before it is unboxed | 19 |
+| `varargs` | the arguments for `String...` are packed into a non-null array; none, one or many | 19 |
 | `callback_null_argument` | a Uira class implementing a Java interface: a null argument from Java is stopped on entry | 20 |
 | `generic_read` | `Hostile.Box[String]()`, `get()` returns null although promised: panic | 21 |
 | `optional_null` | a `@NonNull Optional` that is null is a broken contract | 21 |

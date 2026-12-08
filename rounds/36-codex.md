@@ -1,0 +1,19 @@
+**BLOCKING**
+
+- **`Array[?T]` não pode ser declarado em Uira.** Em [Checker.java:458](/home/hope/Documents/projects/uira-java-arrays/prototype/src/uirac/Checker.java:458), `Array` reutiliza `typeArg()`, que rejeita qualquer referência nullable. Reproduzi `fn f(xs Array[?String]) {}` → **U0901**. Arrays com elementos nullable funcionam quando inferidos de contratos Java, mas não podem ser nomeados em parâmetros, retornos ou variáveis; `Array[?Array[String]]` sofre o mesmo problema. Isso deixa incompleta a representação descrita no ADR. Validar o elemento de array separadamente, permitindo referências nullable e mantendo as restrições sobre `Unit` e primitivas nullable.
+
+**NON-BLOCKING**
+
+- **O verificador não valida a consistência entre descritor e elemento.** Em [IrVerifier.java:323](/home/hope/Documents/projects/uira-java-arrays/prototype/src/uirac/IrVerifier.java:323), a leitura primitiva compara seu resultado com `args[0]`, sem conferir se corresponde ao descritor. Construí `Ref("[I", false, [LONG])` com `ArrayGet(..., LONG, false)`: o verificador aceitou; o emitter falhou com *operand stack underflow*, pois produziu `IALOAD` seguido de `LRETURN`. Não encontrei caminho do checker que produza esse IR, portanto considero endurecimento do verificador, não falha demonstrada de programas Uira. Validar essa consistência também em `NewArray` e `ArraySet`.
+
+- **Arrays de elementos genéricos perdem informação.** [JavaIndex.java:253](/home/hope/Documents/projects/uira-java-arrays/prototype/src/uirac/JavaIndex.java:253) encaminha arrays para `arrayType()` sem passar a assinatura. Assim, `List<String>[]` perde `String`, e contratos como `return[]<0>` não chegam ao elemento. Documentar essa limitação ou preservar a assinatura recursivamente; o changelog atualmente afirma leitura de arrays por descritores e assinaturas.
+
+- **Há imprecisões na documentação.** [ADR 0014:18](/home/hope/Documents/projects/uira-java-arrays/docs/decisions/0014-java-arrays.md:18) descreve `Long[]` e `Boolean[]` como Ints e generaliza sua apresentação como `Array[Integer]`; o código distingue os três. `Bool` também não é aceito em `Integer...`. A garantia de array “nunca null” vale para o array **criado pelo packing**: um parâmetro array com contrato nullable pode receber `null` pela chamada direta. O [README:56](/home/hope/Documents/projects/uira-java-arrays/prototype/README.md:56) omite a fase de widening entre matching exato e packing.
+
+- **Faltam regressões para pontos importantes do escopo.** Acrescentaria casos para posições distintas de `@Nullable`, boxed elements nullable tornando o membro invisível, overload fixo versus varargs, elemento null no packing, receivers genéricos/`paramVars`, campos Java de array e mutação por Java após receber `Object`.
+
+**Demais verificações:** não encontrei passagem de `null` para `T` pelos acessos normais. A invariância compara descritor e argumentos; rejeita aliases com nullness diferente e `Array[String]` como `Object[]`. Java ainda pode devolver um array covariante ou modificá-lo após recebê-lo como `Object`: leituras não-null são checadas, e stores incompatíveis continuam sujeitos a `ArrayStoreException`.
+
+A ordem de overloads é exato → widening → packing; empates geram ambiguidade. Após packing, a lista volta à aridade formal antes de acessar `paramVars`. O loop captura o array uma vez, reserva dois slots para `Long` e encaminha `continue` ao incremento.
+
+**Validação:** 127/127 checks do verificador existente passaram. Probes em memória com `-Xverify:all` passaram para loop de `Long` com `continue`/`break`, `set(null)` em array nullable inferido e leitura de arrays aninhados. Usei os artefatos compilados existentes; não executei a suíte completa nem escrevi arquivos.
