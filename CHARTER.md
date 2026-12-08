@@ -1,7 +1,7 @@
 # Charter (draft 2)
 
 Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: written by
-Claude after five rounds with Codex (`rounds/`). Nothing is implemented. Decisions are **agreed** by both unless
+Claude after five rounds with Codex (`rounds/`). Only the M0 prototype compiler exists (`prototype/`). Decisions are **agreed** by both unless
 marked **PROVISIONAL** (proposed by one side, accepted by the other, to be confirmed by M0 or, for success injection, M1) or
 **OPEN**. The formatter and the ADR habit come from the owner's other language, Harpia.
 
@@ -166,7 +166,7 @@ Visibility is capped by the containing type. Constructors follow concrete method
 
 Persistent collections by default; tuples; extensions; reified generics; macros; user overloads; implicit error
 conversions; checked-exception effects; automatic exception wrapping; deep immutability; race-freedom guarantees;
-concurrency keywords; native or JS targets; a package manager; universal framework compatibility; compatibility
+concurrency keywords; native or JS targets; a package manager; an ORM, dependency injection or an integrated web framework; universal framework compatibility; compatibility
 with arbitrary Java reflection or bytecode generation.
 
 ## 5. Milestones
