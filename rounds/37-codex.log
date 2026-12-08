@@ -1,0 +1,302 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-java-arrays
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a256b6-04b3-7e72-8f71-98965e7e6e78
+--------
+user
+Follow-up on the arrays PR (worktree /home/hope/Documents/projects/uira-java-arrays, last commit after round 36): `Array[?T]` is now writable (Checker.type "Array" uses `type()` on the element; Unit rejected; `?Int` is U0901), IrVerifier.arrayConsistent is applied in ArrayGet/ArraySet/NewArray, docs corrected, and new tests (fixed vs varargs overload, null varargs element U0301, nullable boxed array U0203, array field, `@Nullable String[]` vs `String @Nullable []`). Confirm the BLOCKING item is resolved and say whether anything is still BLOCKING. Short BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou conferir o último commit e os testes acrescentados, com foco no bloqueio de `Array[?T]` e em possíveis regressões.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git log -3 --oneline; git show --stat HEAD; git diff HEAD~1 HEAD -- prototype/src/uirac/Checker.java prototype/src/uirac/IrVerifier.java docs/decisions/0014-java-arrays.md' in /home/hope/Documents/projects/uira-java-arrays
+ succeeded in 0ms:
+1aa1e80 fix: Array[?T] can be written, the verifier checks descriptor against element type, docs (review round 36)
+c1619ea feat: Java arrays as Array[T] and varargs (M2 PR 19)
+16e672a Merge pull request #32 from nadezhdkov/feat/type-syntax
+commit 1aa1e80062198c3eaf7c819788a0b7da3073b7ec
+Author: nadezhdkov <rickmviana.dev@outlook.com>
+Date:   Tue Dec 8 14:36:57 2026 -0300
+
+    fix: Array[?T] can be written, the verifier checks descriptor against element type, docs (review round 36)
+    
+    - `Array[?String]` is accepted in a program (a `?T` element is read unchecked); `Array[Unit]` and `Array[?Int]` are errors.
+    - The IR verifier requires an array's descriptor and element type to agree in ArrayGet, ArraySet and NewArray
+      (a mismatch would have been emitted as the wrong load instruction).
+    - ADR 0014 and the changelog say that Long[] and Boolean[] print as their own types, that a generic array keeps its raw element type,
+      which values box for Integer... and Object..., and that only the packed array is never null.
+    - Tests: a fixed overload against a varargs one, a null varargs element, a nullable boxed array, a public array field,
+      `@Nullable String[]` against `String @Nullable []`.
+    
+    Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+ changelog/0.0.24.md                           |    8 +-
+ docs/decisions/0014-java-arrays.md            |   10 +-
+ prototype/README.md                           |    2 +-
+ prototype/src/uirac/Checker.java              |    3 +-
+ prototype/src/uirac/IrVerifier.java           |   20 +
+ prototype/tests/bad/array_boxed_nullable.uira |    5 +
+ prototype/tests/bad/array_nullable_int.uira   |    3 +
+ prototype/tests/bad/array_unit.uira           |    3 +
+ prototype/tests/bad/varargs_null_element.uira |    5 +
+ prototype/tests/java/CompilerTest.java        |    4 +
+ prototype/tests/java/IrVerifierTest.java      |    2 +
+ prototype/tests/lib/demo/gen/Arr.java         |   14 +
+ prototype/tests/run/java_arrays/expected.out  |    8 +
+ prototype/tests/run/java_arrays/main.uira     |   17 +
+ prototype/tests/stubs/boxed_maybe.stub        |    5 +
+ rounds/36-codex.log                           | 2283 +++++++++++++++++++++++++
+ rounds/36-codex.md                            |   19 +
+ rounds/36-prompt.md                           |    1 +
+ 18 files changed, 2402 insertions(+), 10 deletions(-)
+diff --git a/docs/decisions/0014-java-arrays.md b/docs/decisions/0014-java-arrays.md
+index 39b9bfa..4ec6628 100644
+--- a/docs/decisions/0014-java-arrays.md
++++ b/docs/decisions/0014-java-arrays.md
+@@ -12,16 +12,18 @@ The corpus cases `null_array_element` already wrote `xs.size()` and `xs.get(i)`;
+ 3. **Every read of a non-null element is checked.** Java can store null in any array at any time, so `get` and `for` read the element and
+    check it (`Boundary.nonNull`, "broken contract at an array element") before it becomes a `T`. The IR verifier enforces it: an
+    `ArrayGet` whose result is a non-null reference must be `checked`, and a primitive element never is.
+-4. **Element nullness.** By default the elements of an array are `T` (ADR 0008 defaults). A contract on the path `[]` (`return[] nullable`
++4. **Element nullness.** `Array[?T]` can be written as well as inferred. By default the elements of an array are `T` (ADR 0008 defaults). A contract on the path `[]` (`return[] nullable`
+    in a stub, or `@Nullable String[]` as a type annotation in the class file) makes them `?T`: `Array[?String]`, read without a check.
+    A nested array is an element like any other: a null inner array is stopped when it is read.
+ 5. **Primitive and boxed arrays.** `int[]`, `long[]` and `boolean[]` are `Array[Int]`, `Array[Long]` and `Array[Bool]`. `Integer[]`, `Long[]`
+-   and `Boolean[]` are read as Ints too, and a null element panics before it is unboxed; they print as `Array[Integer]` and so are a different
+-   type from `Array[Int]` (a program can name only the primitive form). `byte[]`, `char[]`, `short[]`, `float[]` and `double[]` are not
++   and `Boolean[]` are read as Ints, Longs and Bools too, and a null element panics before it is unboxed; they print as `Array[Integer]`,
++   `Array[Long]` and `Array[Boolean]`, different types from `Array[Int]` and the others (a program can name only the primitive form).
++   The elements of a Java generic array (`List<String>[]`) keep the raw element type: the signature is not followed inside an array. `byte[]`, `char[]`, `short[]`, `float[]` and `double[]` are not
+    expressible yet: a Java member that mentions one does not exist for the prototype (U0203).
+ 6. **Varargs.** A Java `T...` method also takes its arguments one by one: they are packed into a new array, and the array is never null
+    (Java's `f((String[]) null)` cannot be written). Packing is tried only when no overload takes the arguments as written. The elements follow
+-   the same rules as any argument: `Int` widens to `long...`, an `Int` or `Bool` is boxed for `Object...` or `Integer...`.
++   the same rules as any argument: `Int` widens to `long...`, an `Int` is boxed for `Integer...`, an `Int`, `Long` or `Bool` for `Object...`.
++   The array a call packs is never null; a parameter that a contract makes nullable can still receive `null` by passing an array argument directly.
+ 7. **Arrays are invariant.** `Array[String]` is not an `Array[Object]`, and `Array[?String]` is not an `Array[String]`. An array may be
+    passed where Java takes `Object`.
+ 
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index cb2beba..db4749c 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -455,8 +455,9 @@ public final class Checker {
+             }
+             case "Array" -> {                                       // `Array[T]`: a Java array (ADR 0014)
+                 if (t.args().size() != 1) { report(Diag.at("U0202", t.pos(), "`Array` takes 1 type argument, not " + t.args().size(), "write `Array[String]`")); yield Ty.Prim.ERROR; }
+-                Ty elem = typeArg(t.args().get(0));
++                Ty elem = type(t.args().get(0));                      // `Array[?String]` is allowed: Java arrays can hold null, and a `?T` element is read unchecked
+                 if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
++                if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", t.args().get(0).pos(), "`Unit` cannot be the element of an array")); yield Ty.Prim.ERROR; }
+                 yield Ty.array(elem, t.nullable());
+             }
+             case "Unit" -> Ty.Prim.UNIT;
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index b332e5a..55e4009 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -238,6 +238,23 @@ public final class IrVerifier {
+         return ends;
+     }
+ 
++    /** Do the descriptor of an array and its element type agree (`[I` holds `Int`; `[Ljava/lang/Integer;` holds `Int` boxed)? The emitter trusts it. */
++    private boolean arrayConsistent(Ty.Ref ar) {
++        String comp = ar.componentDesc();
++        Ty elem = ar.args().get(0);
++        return switch (comp.charAt(0)) {
++            case 'I' -> elem == Ty.Prim.INT;
++            case 'J' -> elem == Ty.Prim.LONG;
++            case 'Z' -> elem == Ty.Prim.BOOL;
++            case 'L' -> {
++                String cc = comp.substring(1, comp.length() - 1);
++                yield elem instanceof Ty.Ref e ? e.cls().equals(cc) : elem == Ty.Prim.INT && cc.equals("java/lang/Integer") || elem == Ty.Prim.LONG && cc.equals("java/lang/Long") || elem == Ty.Prim.BOOL && cc.equals("java/lang/Boolean");
++            }
++            case '[' -> elem instanceof Ty.Ref e && e.cls().equals(comp);
++            default -> false;
++        };
++    }
++
+     /** A value stored into an array: the element type of a primitive or class array, or the box of a boxed one. */
+     private void elementAccepts(Ty.Ref arr, Ty value, String what) {
+         Ty elem = arr.args().get(0);
+@@ -303,6 +320,7 @@ public final class IrVerifier {
+             case Ir.ArraySet as -> {
+                 Ty at = expr(as.arr(), slots);
+                 if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-set on " + at.show());
++                else if (!arrayConsistent(ar)) bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls());
+                 else {
+                     if (expr(as.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
+                     elementAccepts(ar, expr(as.value(), slots), "array-set");
+@@ -318,6 +336,7 @@ public final class IrVerifier {
+                 Ty at = expr(a.arr(), slots);
+                 if (expr(a.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
+                 if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("array-get of " + at.show()); return a.ty(); }
++                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return a.ty(); }
+                 char comp = ar.componentDesc().charAt(0);
+                 if (comp == 'I' || comp == 'J' || comp == 'Z') {
+                     if (a.ty() != ar.args().get(0)) bad("an element of " + ar.show() + " read as " + a.ty().show());
+@@ -333,6 +352,7 @@ public final class IrVerifier {
+             }
+             case Ir.NewArray n -> {
+                 if (!(n.ty() instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("new-array of type " + n.ty().show()); return n.ty(); }
++                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return n.ty(); }
+                 for (Ir.Expr item : n.items()) elementAccepts(ar, expr(item, slots), "new-array");
+                 return n.ty();
+             }
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "git diff HEAD~1 HEAD -- prototype/tests/lib/demo/gen/Arr.java prototype/tests/run/java_arrays/main.uira prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java; stat -c '%y %n' build/roundtrip/compiler/uirac/Checker.class; /home/hope/.local/jdks/25/bin/java -cp build/roundtrip/compiler:build/roundtrip/test IrVerifierTest" in /home/hope/Documents/projects/uira-java-arrays
+ succeeded in 1ms:
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 07ab88f..63f959c 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -361,6 +361,10 @@ public final class CompilerTest {
+         rejects("array_type_args", "U0202", 2);
+         rejects("varargs_wrong_elem", "U0203", 4);        // `String...` does not take Ints
+         rejects("array_char", "U0203", 4);                // `char[]` is not expressible yet
++        rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
++        rejects("array_boxed_nullable", "U0203", 4, "stubs/boxed_maybe.stub");     // `Integer[]` with nullable elements would need `?Int`
++        rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
++        rejects("array_unit", "U0202", 2);
+ 
+         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
+         var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
+diff --git a/prototype/tests/java/IrVerifierTest.java b/prototype/tests/java/IrVerifierTest.java
+index b53682a..e12a55e 100644
+--- a/prototype/tests/java/IrVerifierTest.java
++++ b/prototype/tests/java/IrVerifierTest.java
+@@ -45,6 +45,8 @@ public final class IrVerifierTest {
+         that(IrVerifier.verify(file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, false)))).isEmpty(), "an int element is valid");
+         that(IrVerifier.verify(file(UNIT, List.of(p("xs", sarr)), new Ir.Do(new Ir.ArraySet(xs, i(0), new Ir.Lit("s", STR))))).isEmpty(), "storing a String is valid");
+         that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(sarr, List.of(new Ir.Lit("a", STR), new Ir.Lit("b", STR)))))).isEmpty(), "a new String[] of two Strings is valid");
++        rejects("an int[] typed as holding Longs", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.ArrayGet(new Ir.Local("zs", 0, new Ty.Ref("[I", false, List.of(Ty.Prim.LONG), false)), i(0), Ty.Prim.LONG, false))));
++        rejects("a String[] typed as holding Ints", "does not match its descriptor", file(UNIT, List.of(), new Ir.Do(new Ir.NewArray(new Ty.Ref("[Ljava/lang/String;", false, List.of(INT), false), List.of(i(1))))));
+         rejects("a non-null array element read without a check", "without a check", file(STR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), STR, false))));
+         rejects("a nullable array element marked checked", "is `checked`", file(NSTR, List.of(p("xs", sarr)), new Ir.Return(new Ir.ArrayGet(xs, i(0), NSTR, true))));
+         rejects("a primitive array element marked checked", "is `checked`", file(INT, List.of(p("ys", iarr)), new Ir.Return(new Ir.ArrayGet(ys, i(0), INT, true))));
+diff --git a/prototype/tests/lib/demo/gen/Arr.java b/prototype/tests/lib/demo/gen/Arr.java
+index 7a29967..c443dfd 100644
+--- a/prototype/tests/lib/demo/gen/Arr.java
++++ b/prototype/tests/lib/demo/gen/Arr.java
+@@ -26,5 +26,19 @@ public final class Arr {
+     /** An array of nested arrays, one of them null. */
+     public static String[][] holey() { return new String[][] {{"a"}, null}; }
+     public static String[] nothing() { return null; }
++    /** A fixed-arity overload and a varargs one: the fixed one wins for a single String. */
++    public static String pick(String a) { return "fixed"; }
++    public static String pick(String... xs) { return "varargs:" + xs.length; }
++
++    /** A public array field. */
++    public static String[] table = {"t1", "t2"};
++
++    /** `@Nullable String[]`: the annotation is on the element (and on the method). `String @Nullable []` is on the array itself. */
++    public static @Nullable String[] elemNullable() { return new String[] {"x", null}; }
++    public static String @Nullable [] arrayNullable() { return new String[] {"a"}; }
++
++    /** An Integer[] whose elements a stub says may be null: `?Int` elements are not expressible. */
++    public static Integer[] boxedMaybe() { return new Integer[] {1, null}; }
++
+     public static char[] chars() { return new char[] {'a'}; }
+ }
+diff --git a/prototype/tests/run/java_arrays/main.uira b/prototype/tests/run/java_arrays/main.uira
+index 3e2c306..2b39555 100644
+--- a/prototype/tests/run/java_arrays/main.uira
++++ b/prototype/tests/run/java_arrays/main.uira
+@@ -10,6 +10,10 @@ fn total(xs Array[Int]) -> Int {
+ 
+ fn same(xs Array[String]) -> Array[String] { return xs }
+ 
++fn firstOr(xs Array[?String]) -> String { return xs.get(0) ?? "none" }
++
++fn lastOr(xs Array[?String]) -> String { return xs.get(xs.size() - 1) ?? "none" }
++
+ // Java arrays are `Array[T]`: `get`, `set`, `size`, `for`; every element read is checked; arguments for `T...` are packed.
+ fn main() {
+     let names = Arr.names()
+@@ -44,4 +48,17 @@ fn main() {
+     for s in Arr.maybeNulls() { println(s ?? "none") }
+     println(Arr.nothing() == null)
+     println(same(names).get(0))
++    println(Arr.pick("a"))
++    println(Arr.pick("a", "b"))
++    println(Arr.pick())
++    let maybe = Arr.maybeNulls()
++    println("{firstOr(maybe)} {lastOr(maybe)}")
++    maybe.set(0, null)
++    println(firstOr(maybe))
++    let table = Arr.table
++    if table != null { println(table.get(1)) }
++    let annotated = Arr.elemNullable()
++    if annotated != null { println(lastOr(annotated)) }
++    let outer = Arr.arrayNullable()
++    if outer != null { println(outer.get(0)) }
+ }
+2026-12-08 14:36:19.035412817 -0300 build/roundtrip/compiler/uirac/Checker.class
+IrVerifierTest: 129/129 checks passed
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'JAVA'
+import java.util.*; import java.nio.file.*; import uirac.*;
+class Probe { public static void main(String[] a) throws Exception {
+try(var j=new JavaIndex()) {
+j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\")); j.addClasspath(Path.of(\"build/roundtrip/lib.jar\")); j.addStub(Path.of(\"prototype/tests/run/java_arrays/arr.stub\"));
+for(String s:List.of(\"package probe\\nfn f(xs Array[?String]) -> Array[?String] { xs.set(0, null)\\n return xs }\", \"package probe\\nfn f(xs Array[?Array[String]]) -> ?Array[String] { return xs.get(0) }\", Files.readString(Path.of(\"prototype/tests/run/java_arrays/main.uira\")))) {
+var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",s)),j); System.out.println(r.diags()); if(r.diags().isEmpty()) for(var f:r.files()) Emitter.emitAll(f,r.superOf(),r.interfaces());
+}
+}
+}}
+JAVA" in /home/hope/Documents/projects/uira-java-arrays
+ succeeded in 714ms:
+[]
+[]
+[]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+
+- Nenhum identificado. O bloqueio de `Array[?T]` está resolvido em `1aa1e80`: confirmei compilação e emissão em memória de `Array[?String]`, `set(null)` e `Array[?Array[String]]`.
+
+**NON-BLOCKING**
+
+- O ADR ainda mantém “`f((String[]) null)` cannot be written”, contradizendo a nova ressalva sobre parâmetros nullable. Remover ou qualificar essa frase.
+- A perda de informação genérica dentro de arrays continua, agora documentada como limitação.
+
+Validação: **129/129** checks do verificador passaram; o programa `java_arrays` atualizado compilou e emitiu bytecode sem diagnósticos. Não executei a suíte completa. Nenhum arquivo escrito.
+hook: Stop
+hook: Stop Completed
+tokens used
+57,724
+**BLOCKING**
+
+- Nenhum identificado. O bloqueio de `Array[?T]` está resolvido em `1aa1e80`: confirmei compilação e emissão em memória de `Array[?String]`, `set(null)` e `Array[?Array[String]]`.
+
+**NON-BLOCKING**
+
+- O ADR ainda mantém “`f((String[]) null)` cannot be written”, contradizendo a nova ressalva sobre parâmetros nullable. Remover ou qualificar essa frase.
+- A perda de informação genérica dentro de arrays continua, agora documentada como limitação.
+
+Validação: **129/129** checks do verificador passaram; o programa `java_arrays` atualizado compilou e emitiu bytecode sem diagnósticos. Não executei a suíte completa. Nenhum arquivo escrito.

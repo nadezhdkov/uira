@@ -21,7 +21,7 @@ The corpus cases `null_array_element` already wrote `xs.size()` and `xs.get(i)`;
    The elements of a Java generic array (`List<String>[]`) keep the raw element type: the signature is not followed inside an array. `byte[]`, `char[]`, `short[]`, `float[]` and `double[]` are not
    expressible yet: a Java member that mentions one does not exist for the prototype (U0203).
 6. **Varargs.** A Java `T...` method also takes its arguments one by one: they are packed into a new array, and the array is never null
-   (Java's `f((String[]) null)` cannot be written). Packing is tried only when no overload takes the arguments as written. The elements follow
+   (a call that packs cannot pass Java's `f((String[]) null)`). Packing is tried only when no overload takes the arguments as written. The elements follow
    the same rules as any argument: `Int` widens to `long...`, an `Int` is boxed for `Integer...`, an `Int`, `Long` or `Bool` for `Object...`.
    The array a call packs is never null; a parameter that a contract makes nullable can still receive `null` by passing an array argument directly.
 7. **Arrays are invariant.** `Array[String]` is not an `Array[Object]`, and `Array[?String]` is not an `Array[String]`. An array may be
