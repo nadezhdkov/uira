@@ -55,6 +55,7 @@ public final class Emitter {
                         c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
                     }
                 }
+                if (isMain && fn.body().isEmpty()) { c.return_(); return; }       // the library refuses an empty try block
                 if (isMain) {
                     c.trying(t -> { for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s); },
                             h -> h.catchingAll(k -> k.invokestatic(PANIC, "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ClassDesc.of("java.lang.Throwable"))).return_()));

@@ -32,8 +32,11 @@ public final class RunTest {
         entryPkg = Files.readAllLines(mainFile).stream().filter(l -> l.startsWith("package ")).findFirst().orElseThrow().substring(8).trim();
         Process pr = new ProcessBuilder(jdk21.resolve("bin/java").toString(), "-Xverify:all", "-cp", out + File.pathSeparator + rtClasses + File.pathSeparator + lib, entryPkg + ".MainFile")
                 .redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null"))).start();
-        String stdout = new String(pr.getInputStream().readAllBytes()), stderr = new String(pr.getErrorStream().readAllBytes());
-        that(pr.waitFor(30, TimeUnit.SECONDS), label + ": timed out");
+        // Both streams are drained on their own threads, so a program that hangs hits the deadline instead of blocking the read.
+        var outF = java.util.concurrent.CompletableFuture.supplyAsync(() -> { try { return new String(pr.getInputStream().readAllBytes()); } catch (IOException e) { return ""; } });
+        var errF = java.util.concurrent.CompletableFuture.supplyAsync(() -> { try { return new String(pr.getErrorStream().readAllBytes()); } catch (IOException e) { return ""; } });
+        if (!pr.waitFor(30, TimeUnit.SECONDS)) { pr.destroyForcibly(); that(false, label + ": timed out after 30 seconds"); return; }
+        String stdout = outF.get(5, TimeUnit.SECONDS), stderr = errF.get(5, TimeUnit.SECONDS);
         int wantExit = Files.exists(dir.resolve("expected.exit")) ? Integer.parseInt(Files.readString(dir.resolve("expected.exit")).trim()) : 0;
         that(pr.exitValue() == wantExit, label + ": exit code " + pr.exitValue() + ", expected " + wantExit + "\n" + stderr);
         that(stdout.equals(Files.readString(dir.resolve("expected.out"))), label + ": standard output is `" + stdout + "`, expected `" + Files.readString(dir.resolve("expected.out")) + "`");

@@ -44,6 +44,10 @@ public final class IrVerifierTest {
                 new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Local("o", 0, obj)), INT, false))));
         rejects("a List result typed as String", "returns Ljava/util/List;", file(STR, List.of(),
                 new Ir.Return(new Ir.Call("static", "java/util/Collections", "emptyList", "()Ljava/util/List;", null, List.of(), STR, true))));
+        rejects("a local in main using the slot of args", "belongs to a parameter", new Ir.File("t", "TFile", List.of(new Ir.Fn("", "main", List.of(), UNIT,
+                List.of(new Ir.Let("x", 0, INT, i(1)))))));
+        rejects("a local in a branch of main using the slot of args", "belongs to a parameter", new Ir.File("t", "TFile", List.of(new Ir.Fn("", "main", List.of(), UNIT,
+                List.of(new Ir.If(new Ir.Lit(true, BOOL), List.of(new Ir.Let("x", 0, INT, i(1))), List.of()))))));
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
