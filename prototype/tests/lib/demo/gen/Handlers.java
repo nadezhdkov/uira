@@ -88,6 +88,20 @@ public final class Handlers {
     public static String amb(StringBuilder b) { return "b"; }
     public static String two(Handler a, Object b) { return "ho"; }
     public static String two(Object a, Handler b) { return "oh"; }
+    public static String va(String a, String... r) { return "ss" + r.length; }
+    public static String va(Object... r) { return "o" + r.length; }
+    public static String amb2(int a, long b) { return "il"; }
+    public static String amb2(long a, int b) { return "li"; }
+    public static String coll(Object o) { return "object"; }
+    public static String coll(Iterable<String> c) { return "iterable"; }
+
+    /** `set(T)` and `set(long)`: for a `Box<Long>` the `T` one needs boxing. */
+    public static final class Box<T> {
+        public String set(T v) { return "T"; }
+        public String set(long v) { return "long"; }
+    }
+    public static Box<Long> boxLong() { return new Box<>(); }
+
     public static String which(Object o) { return "object"; }
     public static String which(Handler h) { return "handler"; }
 }

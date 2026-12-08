@@ -1721,7 +1721,7 @@ public final class Checker {
             for (JavaIndex.Method m : candidates) {
                 List<Ty> ps = new ArrayList<>();
                 boolean ok = true;
-                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = sameShape(p, args.get(k).ty(), boxing); }
+                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
                 if (ok) { shapes.add(ps); byShape.put(ps, m); }
             }
             if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }
@@ -1735,10 +1735,9 @@ public final class Checker {
                     int n = m.params().size();
                     List<Ty> ps = new ArrayList<>();
                     boolean ok = true;
-                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = sameShape(p, args.get(k).ty(), boxing); }
+                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
-                    ps.add(elem);
-                    for (int k = n - 1; k < args.size() && ok; k++) ok = sameShape(elem, args.get(k).ty(), boxing);
+                    for (int k = n - 1; k < args.size() && ok; k++) { ps.add(elem); ok = sameShape(elem, args.get(k).ty(), boxing); }      // one entry per argument, so overloads of different arity compare
                     if (ok) { shapes.add(ps); byShape.put(ps, m); }
                 }
                 if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
@@ -1836,6 +1835,15 @@ public final class Checker {
         if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList()) return listMayFlowTo(p.cls()) || !p.args().isEmpty() && p.cls().equals(Ty.LIST);
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || isSub(a.cls(), p.cls()));
         return param == arg;
+    }
+
+    /**
+     * Does the argument fit parameter `k` of `m`, whose type after substituting the receiver's type arguments is `p`? A parameter declared as a reference
+     * (`T`) that became a primitive (`Box<Long>`, `Long` is `Long`) is still a boxed value for Java: it needs the boxing phase, so `set(long)` wins over `set(T)`.
+     */
+    private boolean fits(JavaIndex.Method m, int k, Ty p, Ty arg, boolean boxing) {
+        if (p instanceof Ty.Prim && m.params().get(k) instanceof Ty.Ref) return boxing && (p == arg || p == Ty.Prim.LONG && arg == Ty.Prim.INT);      // an `Int` still goes to a `Long` element, as before
+        return sameShape(p, arg, boxing);
     }
 
     /** Is a parameter of type `x` at least as specific as one of type `y` (a subtype, or `Int` for `Long`)? */

@@ -386,6 +386,7 @@ public final class CompilerTest {
         rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
         rejects("overload_ambiguous_null", "U0204", 4);            // `null` fits `String` and `StringBuilder`: neither is more specific
         rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
+        rejects("overload_ambiguous_widening", "U0204", 4);        // (int, long) against (long, int) for (1, 2)
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

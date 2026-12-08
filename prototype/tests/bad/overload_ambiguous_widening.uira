@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Handlers
+fn f() {
+    Handlers.amb2(1, 2)
+}

@@ -24,4 +24,7 @@ for Uira classes too.
 
 - `which(Both())`, with `which(Object)` and `which(Handler)`, runs the `Handler` one, and so does a variable typed `Handler` (it was U0204).
 - `num(1)` with `num(long)`, `num(int)` and `num(Object)` is `num(int)`; `num(1L)` is `num(long)`; `num(true)` is `num(Object)`.
-- No existing corpus or prototype test changed its choice.
+- No other corpus or prototype test changed its choice; the one expectation that did change is PR 20's `which(Both())` (it was `object`).
+- A parameter Java declares as a type variable (`set(T)`) that a receiver's type argument turns into a primitive (`Box<Long>`) still needs the boxing
+  phase, so `set(long)` wins over `set(T)` whatever the order in the class file.
+- Varargs compare one parameter per argument (fixed ones, then the element type repeated), so overloads of different arity compare fine.

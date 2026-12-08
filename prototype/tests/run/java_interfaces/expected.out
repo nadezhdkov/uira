@@ -17,4 +17,11 @@ object
 int
 long
 object
+charseq
+ss1
+ss0
+o0
+o2
+iterable
+long
 n=2
