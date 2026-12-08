@@ -1,0 +1,171 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-overloads
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25759-c8af-78b0-804b-c535d2d76451
+--------
+user
+Last follow-up on the overload PR (worktree /home/hope/Documents/projects/uira-overloads, three commits). Your round 46 BLOCKING (empty varargs tail loses its element type) is fixed: specificity shapes now have a common width (max of the argument count and every varargs candidate's parameter count), fixed parameters then the element type repeated; applicability still checks only the real arguments. Tests: `tail()` with `Object...` and `String...` runs `tailS`; `tail2()` with `String...` and `StringBuilder...` is U0204. Confirm and say plainly whether anything BLOCKING remains. Short. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou conferir a largura comum das listas de especificidade e os dois testes novos, sem alterar arquivos.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git log -3 --oneline; git diff HEAD''^ HEAD -- prototype/src/uirac/Checker.java prototype/tests; sed -n '"'1715,1755p' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-overloads
+ succeeded in 0ms:
+3ec6f24 fix: empty varargs tails keep their element type in the overload comparison (review round 46)
+d9489c4 fix: varargs shapes per argument, boxed generic parameters need the boxing phase (review round 45)
+6aa4de1 feat: Java overload resolution follows the most specific rule (ADR 0017)
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 33737b4..1bab4ad 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1731,13 +1731,15 @@ public final class Checker {
+             for (boolean boxing : new boolean[] {false, true}) {
+                 if (!fit.isEmpty()) break;
+                 shapes.clear(); byShape.clear();
++                int width = args.size();                                  // specificity compares the same number of parameters for every candidate, even with no argument for the tail
++                for (JavaIndex.Method m : varargs) width = Math.max(width, m.params().size());
+                 for (JavaIndex.Method m : varargs) {
+                     int n = m.params().size();
+                     List<Ty> ps = new ArrayList<>();
+                     boolean ok = true;
+                     for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+-                    for (int k = n - 1; k < args.size() && ok; k++) { ps.add(elem); ok = sameShape(elem, args.get(k).ty(), boxing); }      // one entry per argument, so overloads of different arity compare
++                    for (int k = n - 1; k < width && ok; k++) { ps.add(elem); ok = k >= args.size() || sameShape(elem, args.get(k).ty(), boxing); }      // fixed parameters, then the element type up to a common width
+                     if (ok) { shapes.add(ps); byShape.put(ps, m); }
+                 }
+                 if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
+diff --git a/prototype/tests/bad/overload_ambiguous_tail.uira b/prototype/tests/bad/overload_ambiguous_tail.uira
+new file mode 100644
+index 0000000..bebc1f1
+--- /dev/null
++++ b/prototype/tests/bad/overload_ambiguous_tail.uira
+@@ -0,0 +1,5 @@
++package bad
++import demo.gen.Handlers
++fn f() {
++    Handlers.tail2()
++}
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 05ce79e..744bfee 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -387,6 +387,7 @@ public final class CompilerTest {
+         rejects("overload_ambiguous_null", "U0204", 4);            // `null` fits `String` and `StringBuilder`: neither is more specific
+         rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
+         rejects("overload_ambiguous_widening", "U0204", 4);        // (int, long) against (long, int) for (1, 2)
++        rejects("overload_ambiguous_tail", "U0204", 4);            // `String...` against `StringBuilder...` with no argument
+         rejects("array_unit", "U0202", 2);
+ 
+         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
+diff --git a/prototype/tests/lib/demo/gen/Handlers.java b/prototype/tests/lib/demo/gen/Handlers.java
+index 51fefb4..6de4159 100644
+--- a/prototype/tests/lib/demo/gen/Handlers.java
++++ b/prototype/tests/lib/demo/gen/Handlers.java
+@@ -90,6 +90,10 @@ public final class Handlers {
+     public static String two(Object a, Handler b) { return "oh"; }
+     public static String va(String a, String... r) { return "ss" + r.length; }
+     public static String va(Object... r) { return "o" + r.length; }
++    public static String tail(Object... r) { return "tailO"; }
++    public static String tail(String... r) { return "tailS"; }
++    public static String tail2(String... r) { return "tail2S"; }
++    public static String tail2(StringBuilder... r) { return "tail2B"; }
+     public static String amb2(int a, long b) { return "il"; }
+     public static String amb2(long a, int b) { return "li"; }
+     public static String coll(Object o) { return "object"; }
+diff --git a/prototype/tests/run/java_interfaces/expected.out b/prototype/tests/run/java_interfaces/expected.out
+index 670c0f3..ba4ed4e 100644
+--- a/prototype/tests/run/java_interfaces/expected.out
++++ b/prototype/tests/run/java_interfaces/expected.out
+@@ -22,6 +22,7 @@ ss1
+ ss0
+ o0
+ o2
++tailS
+ iterable
+ long
+ n=2
+diff --git a/prototype/tests/run/java_interfaces/main.uira b/prototype/tests/run/java_interfaces/main.uira
+index 1e2b1b6..94957dc 100644
+--- a/prototype/tests/run/java_interfaces/main.uira
++++ b/prototype/tests/run/java_interfaces/main.uira
+@@ -106,6 +106,7 @@ fn overloads() {
+     println(Handlers.va("a") ?? "")
+     println(Handlers.va() ?? "")
+     println(Handlers.va(1, 2) ?? "")
++    println(Handlers.tail() ?? "")
+     println(Handlers.coll(["a"]) ?? "")
+     let b = Handlers.boxLong()
+     if b != null { println(b.set(1L) ?? "") }
+        Ty.Ref recvTy = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() ? rr : null;      // `MutMap[K, V]`: a type parameter parameter is the argument
+        Map<List<Ty>, JavaIndex.Method> byShape = new IdentityHashMap<>();
+        List<List<Ty>> shapes = new ArrayList<>();
+        List<JavaIndex.Method> fit = List.of();
+        for (boolean boxing : new boolean[] {false, true}) {
+            shapes.clear(); byShape.clear();
+            for (JavaIndex.Method m : candidates) {
+                List<Ty> ps = new ArrayList<>();
+                boolean ok = true;
+                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                if (ok) { shapes.add(ps); byShape.put(ps, m); }
+            }
+            if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }
+        }
+        boolean packed = false;
+        if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
+            for (boolean boxing : new boolean[] {false, true}) {
+                if (!fit.isEmpty()) break;
+                shapes.clear(); byShape.clear();
+                int width = args.size();                                  // specificity compares the same number of parameters for every candidate, even with no argument for the tail
+                for (JavaIndex.Method m : varargs) width = Math.max(width, m.params().size());
+                for (JavaIndex.Method m : varargs) {
+                    int n = m.params().size();
+                    List<Ty> ps = new ArrayList<>();
+                    boolean ok = true;
+                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                    Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+                    for (int k = n - 1; k < width && ok; k++) { ps.add(elem); ok = k >= args.size() || sameShape(elem, args.get(k).ty(), boxing); }      // fixed parameters, then the element type up to a common width
+                    if (ok) { shapes.add(ps); byShape.put(ps, m); }
+                }
+                if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
+            }
+            packed = !fit.isEmpty();
+        }
+        if (fit.size() != 1) {
+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+                    + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        JavaIndex.Method m = fit.get(0);
+        if (packed) {                                                    // `f(a, b, c)` for `f(A, B...)`: the last arguments become one array, never null
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Confirmado: a largura comum preserva o tipo da cauda vazia sem verificar argumentos inexistentes. Os testes adicionados cobrem `tail()` → `tailS` e `tail2()` → U0204.
+
+**Não identifiquei nenhum BLOCKING restante.** As correções anteriores permanecem intactas.
+
+Revisão estática; não executei testes nem escrevi arquivos.
+hook: Stop
+hook: Stop Completed
+tokens used
+39,933
+Confirmado: a largura comum preserva o tipo da cauda vazia sem verificar argumentos inexistentes. Os testes adicionados cobrem `tail()` → `tailS` e `tail2()` → U0204.
+
+**Não identifiquei nenhum BLOCKING restante.** As correções anteriores permanecem intactas.
+
+Revisão estática; não executei testes nem escrevi arquivos.
