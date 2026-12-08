@@ -1,0 +1,1 @@
+Saved the generated 1024×1024 PNG at `docs/assets/uira-mascot-raw.png`.
