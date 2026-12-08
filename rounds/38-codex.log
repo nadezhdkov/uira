@@ -1,0 +1,102 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25666-ba01-7781-9d3a-e7f463f322f4
+--------
+user
+Design discussion with the owner (not a code review). Uira targets the JVM. M2 PR 19 added `Array[T]`, the raw Java array (get/set/size/for, every non-null element read checked). Open problem: Uira cannot CREATE arrays, because `new String[n]` holds nulls and an `Array[String]` must not (ADR 0001: non-null means non-null). The owner asks: what is the best approach? Could Uira have its own, better system for arrays and matrices (numeric work, grids, tables), with attention to good algorithms, instead of only exposing Java's raw arrays? Constraints: JVM only, no hidden magic, Java interop must stay cheap (a Java `int[]` should be passable with no copy), a small v1, lambdas come in M2 item 20, `Double` and `Char` do not exist yet, `[T]` is a read-only list view, `MutList` is java.util.List, `xs[i]` syntax is undecided (collides with type application `Name[T]`), `x..y` ranges exist for `for`.
+
+Please answer concretely, with a recommendation and a ranking of options:
+1. Creating arrays safely: literal `Array[1, 2, 3]`, `Array.filled(n, v)`, `Array.init(n) { i -> ... }` (needs lambdas), zero default only for primitives, builders, `toArray()` from lists. Which minimal set, and in what order? What about `Array[?T]` (null-filled is then legal)?
+2. A Uira-native layer above raw arrays: (a) keep Array[T] raw and put everything else in a stdlib; (b) new immutable `Vec[T]`/read-only view type distinct from mutable `Array[T]`; (c) slices/views `xs.slice(a, b)` without copying; (d) `Matrix[T]` / `Grid[T]` as a flat row-major array plus rows/cols (versus `Array[Array[T]]` ragged), with bounds checks, row views, transpose, multiply. Which of these belong in v1, which later, and what should the type names and API shape be (keep it small and Java-readable)?
+3. Algorithms and performance on the JVM: which operations should delegate to the JDK (`Arrays.sort` dual-pivot quicksort / TimSort for objects, `Arrays.binarySearch`, `System.arraycopy`, `Arrays.fill`, `Arrays.equals/hashCode`, `Arrays.mismatch`, vectorizable loops), what to implement ourselves (stable sort with a comparator, binary search variants, prefix sums, rotate, partition, top-k via heap, matrix multiply with i-k-j order and blocking, transpose with blocking, flat row-major layout vs jagged for cache, bounds-check elimination by the JIT with simple counted loops), and which algorithms are NOT worth it in a v1 (Strassen, FFT, BLAS). Overflow: Uira's Int arithmetic panics on overflow (checked exact ops); what does that cost in an inner loop, and should numeric kernels have an explicit wrapping/unchecked form (`+%` exists)?
+4. Safety: checked reads and the cost of `Boundary.nonNull` on every reference element; can a typed layer (a Uira-created `Array[String]` that Java never sees) skip the check, and how to keep that sound when the array is later passed to Java (aliasing)? Index errors: panic vs Result.
+5. A staged plan: what goes into the current M2 (smallest sound step to unblock the corpus), what into M3, what waits for later. List the risks.
+Be opinionated and concise: a short ranked recommendation plus a table. Do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check the JDK’s array APIs and performance guarantees, then recommend a small design that preserves cheap Java interop.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: site.docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html sort implementation note Dual-Pivot Quicksort stable ...
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: site.openjdk.org range check elimination loop predication vectorization integer overflow Math.addExact ...
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Keep `Array[T]` as the actual JVM array. Build better abstractions above it, without replacing it.** `Array[Int]` must remain `int[]`, with no boxing or copy at Java calls.
+
+My ranking: **1. safe factories → 2. slices → 3. flat matrices → 4. an owned immutable collection, only if needed.** Do not build a numerical framework in M2.
+
+| Area | Recommendation | Stage / main risk |
+|---|---|---|
+| **Creation now** | Start with `Array.filled(n, value)`. It covers primitives, non-null references and, with an explicit nullable element type, null-filled `Array[?T]`. Evaluate `value` once; every slot receives the same value/reference. | **M2 minimum.** Warn through documentation that filling with one mutable object aliases that object across all slots. |
+| **Literals** | Add an array literal second. Prefer `Array.of(1, 2, 3)` over `Array[1, 2, 3]`: it avoids mixing value lists with type application. Require an expected/explicit element type for empty arrays. | M2 if the corpus needs it; otherwise M3. Preserve left-to-right evaluation. |
+| **Per-element initialization** | After lambdas: `Array.init(n) { i -> ... }`. Initialize private storage completely before returning it; never expose the partially initialized array to the callback. | **M2 item 20 follow-up.** Failure discards the unfinished array. |
+| **Other factories** | Primitive-only `zeros(n)` is convenience, not essential: `filled(n, 0)` suffices. Null-filled allocation is legal only for nullable reference elements. Add copying `toArray()` later; use `MutList` for incremental construction rather than another builder. | M3. A generic factory needs the actual JVM component type; never manufacture `Object[]` and pretend it is `String[]`. |
+| **Slices** | `xs.slice(from, until)` returns a mutable, aliasing `Slice[T]`: array + offset + length. Half-open bounds; `get/set/size`, iteration, and explicit `copyToArray()`. | **M3 first layer.** A slice cannot be passed as a standalone Java array without copying; offer array/offset/length interop. |
+| **Matrices/grids** | One `Matrix[T]`, backed by a flat row-major array: `rows`, `cols`, `get(r,c)`, `set(r,c,v)`, `row(r): Slice[T]`. Use it for homogeneous grids too. Keep ragged data as `Array[Array[T]]`; heterogeneous tables need a separate design. | M3 after slices. Check dimensions and `rows * cols` overflow. Avoid promising unboxed generic numerics: start numeric algorithms with explicit `Int`/`Long` implementations. |
+| **Immutable/read-only types** | Defer `Vec[T]`. A read-only view is not immutable. A truly immutable collection must privately own its storage and copy when exporting a mutable array. | Later, if `[T]` plus slices leaves a demonstrated need. Ownership and Java aliases are the hard part. |
+
+**Use the JDK before writing algorithms.** Delegate sorting, binary search, fill, equality/hash and mismatch to `Arrays`; copying to overlap-safe `System.arraycopy`. Object/comparator sorting is already stable—do not implement another stable sort. Primitive sort implementations vary by element type; dual-pivot quicksort and object TimSort are implementation choices, not Uira guarantees. [Arrays](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html), [System.arraycopy](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#arraycopy(java.lang.Object,int,java.lang.Object,int,int))
+
+Implement only missing semantics: `lowerBound`/`upperBound` for duplicate-sensitive searches, then prefix sums, rotate, partition and heap-based top-k as demand appears. Matrix multiplication should start with **i-k-j traversal**, adding blocking after benchmarks; use a copying transpose first, blocked for larger matrices. Flat storage makes traversal predictable and removes row-object indirection. Defer strided transpose views, Strassen, FFT, BLAS integration and parallel kernels; `Double` should precede serious numerical-library ambitions.
+
+Use simple counted loops so the JIT can eliminate bounds checks where provable; vectorization is an opportunity, not a language promise. [OpenJDK loop optimizations](https://cr.openjdk.org/~thartmann/offsite_2018/LoopOpts.pdf)
+
+**Keep safety explicit:**
+
+- Raw reference arrays retain checked non-null reads. Check the **loaded value**, not one load followed by a second unchecked load. Inlining can make the fast path small, but elimination is not guaranteed.
+- “Created by Uira” is insufficient to remove checks. Java may retain an alias indefinitely. Skip checks only with proven non-escape, or private owned storage that never exports its backing array; copying on export preserves that invariant. Do not add ownership tracking in v1.
+- Keep checked arithmetic by default. Exact operations carry overflow detection and can obstruct vectorization/reassociation; benchmark rather than promise a fixed cost. Offer explicit wrapping kernels/operators using `+%` and corresponding wrapping multiplication—not an “unchecked” mode that also disables bounds or null checks. Checked reductions must preserve their documented evaluation order. [Math exact operations](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html)
+- Invalid indices panic. Add an explicit checked-access API later if useful; it must distinguish out-of-bounds from an in-bounds null element.
+
+**Ship M2 factories and boundary tests; M3 slices, basic algorithms and a small Matrix library; leave immutable ownership and advanced numerics for later.** Biggest risks: reference aliasing, JVM component-type/covariance mistakes, boxed “numeric” storage, dimension overflow, and optimizations that silently change arithmetic semantics.
+hook: Stop
+hook: Stop Completed
+tokens used
+90,334
+**Keep `Array[T]` as the actual JVM array. Build better abstractions above it, without replacing it.** `Array[Int]` must remain `int[]`, with no boxing or copy at Java calls.
+
+My ranking: **1. safe factories → 2. slices → 3. flat matrices → 4. an owned immutable collection, only if needed.** Do not build a numerical framework in M2.
+
+| Area | Recommendation | Stage / main risk |
+|---|---|---|
+| **Creation now** | Start with `Array.filled(n, value)`. It covers primitives, non-null references and, with an explicit nullable element type, null-filled `Array[?T]`. Evaluate `value` once; every slot receives the same value/reference. | **M2 minimum.** Warn through documentation that filling with one mutable object aliases that object across all slots. |
+| **Literals** | Add an array literal second. Prefer `Array.of(1, 2, 3)` over `Array[1, 2, 3]`: it avoids mixing value lists with type application. Require an expected/explicit element type for empty arrays. | M2 if the corpus needs it; otherwise M3. Preserve left-to-right evaluation. |
+| **Per-element initialization** | After lambdas: `Array.init(n) { i -> ... }`. Initialize private storage completely before returning it; never expose the partially initialized array to the callback. | **M2 item 20 follow-up.** Failure discards the unfinished array. |
+| **Other factories** | Primitive-only `zeros(n)` is convenience, not essential: `filled(n, 0)` suffices. Null-filled allocation is legal only for nullable reference elements. Add copying `toArray()` later; use `MutList` for incremental construction rather than another builder. | M3. A generic factory needs the actual JVM component type; never manufacture `Object[]` and pretend it is `String[]`. |
+| **Slices** | `xs.slice(from, until)` returns a mutable, aliasing `Slice[T]`: array + offset + length. Half-open bounds; `get/set/size`, iteration, and explicit `copyToArray()`. | **M3 first layer.** A slice cannot be passed as a standalone Java array without copying; offer array/offset/length interop. |
+| **Matrices/grids** | One `Matrix[T]`, backed by a flat row-major array: `rows`, `cols`, `get(r,c)`, `set(r,c,v)`, `row(r): Slice[T]`. Use it for homogeneous grids too. Keep ragged data as `Array[Array[T]]`; heterogeneous tables need a separate design. | M3 after slices. Check dimensions and `rows * cols` overflow. Avoid promising unboxed generic numerics: start numeric algorithms with explicit `Int`/`Long` implementations. |
+| **Immutable/read-only types** | Defer `Vec[T]`. A read-only view is not immutable. A truly immutable collection must privately own its storage and copy when exporting a mutable array. | Later, if `[T]` plus slices leaves a demonstrated need. Ownership and Java aliases are the hard part. |
+
+**Use the JDK before writing algorithms.** Delegate sorting, binary search, fill, equality/hash and mismatch to `Arrays`; copying to overlap-safe `System.arraycopy`. Object/comparator sorting is already stable—do not implement another stable sort. Primitive sort implementations vary by element type; dual-pivot quicksort and object TimSort are implementation choices, not Uira guarantees. [Arrays](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html), [System.arraycopy](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#arraycopy(java.lang.Object,int,java.lang.Object,int,int))
+
+Implement only missing semantics: `lowerBound`/`upperBound` for duplicate-sensitive searches, then prefix sums, rotate, partition and heap-based top-k as demand appears. Matrix multiplication should start with **i-k-j traversal**, adding blocking after benchmarks; use a copying transpose first, blocked for larger matrices. Flat storage makes traversal predictable and removes row-object indirection. Defer strided transpose views, Strassen, FFT, BLAS integration and parallel kernels; `Double` should precede serious numerical-library ambitions.
+
+Use simple counted loops so the JIT can eliminate bounds checks where provable; vectorization is an opportunity, not a language promise. [OpenJDK loop optimizations](https://cr.openjdk.org/~thartmann/offsite_2018/LoopOpts.pdf)
+
+**Keep safety explicit:**
+
+- Raw reference arrays retain checked non-null reads. Check the **loaded value**, not one load followed by a second unchecked load. Inlining can make the fast path small, but elimination is not guaranteed.
+- “Created by Uira” is insufficient to remove checks. Java may retain an alias indefinitely. Skip checks only with proven non-escape, or private owned storage that never exports its backing array; copying on export preserves that invariant. Do not add ownership tracking in v1.
+- Keep checked arithmetic by default. Exact operations carry overflow detection and can obstruct vectorization/reassociation; benchmark rather than promise a fixed cost. Offer explicit wrapping kernels/operators using `+%` and corresponding wrapping multiplication—not an “unchecked” mode that also disables bounds or null checks. Checked reductions must preserve their documented evaluation order. [Math exact operations](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html)
+- Invalid indices panic. Add an explicit checked-access API later if useful; it must distinguish out-of-bounds from an in-bounds null element.
+
+**Ship M2 factories and boundary tests; M3 slices, basic algorithms and a small Matrix library; leave immutable ownership and advanced numerics for later.** Biggest risks: reference aliasing, JVM component-type/covariance mistakes, boxed “numeric” storage, dimension overflow, and optimizations that silently change arithmetic semantics.
