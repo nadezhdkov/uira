@@ -1,0 +1,93 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-lambdas
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25735-4841-7eb1-9c58-e688196e8980
+--------
+user
+Round 49 BLOCKING (non-public interface) fixed: `lambdaTo` reports U0203 when `java.isPublic(iface)` is false; test lambda_not_public with a package-private nested interface in demo.gen. Anything BLOCKING left? Short, Portuguese. Review only.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou conferir a verificação de acesso e o teste novo, sem alterar arquivos.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff HEAD~1 HEAD -- prototype/src/uirac/Checker.java prototype/tests/bad/lambda_not_public.uira prototype/tests/lib/demo/gen/Handlers.java prototype/tests/java/CompilerTest.java; git status --short' in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index b0f9d20..c45ad54 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1604,6 +1604,7 @@ public final class Checker {
+             return bad;
+         }
+         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
++        if (!java.isPublic(w.cls())) { report(Diag.at("U0203", l.pos(), "`" + iname + "` is not public: a class of another package cannot implement it")); return bad; }
+         if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
+         Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
+         for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
+diff --git a/prototype/tests/bad/lambda_not_public.uira b/prototype/tests/bad/lambda_not_public.uira
+new file mode 100644
+index 0000000..157d6cd
+--- /dev/null
++++ b/prototype/tests/bad/lambda_not_public.uira
+@@ -0,0 +1,7 @@
++package bad
++
++import demo.gen.Handlers
++
++fn f() {
++    Handlers.hidden({ -> println("x") })
++}
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 5768d9f..521c379 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -397,6 +397,7 @@ public final class CompilerTest {
+         rejects("lambda_contract_a", "U0301", 6);                  // `Both2` promises a non-null result, whichever interface comes first
+         rejects("lambda_contract_b", "U0301", 6);
+         rejects("lambda_default_redeclared", "U0202", 6);          // a child redeclares a parent's default as abstract: two methods to implement
++        rejects("lambda_not_public", "U0203", 6);                  // a package-private interface cannot be implemented from another package
+         rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
+         rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
+         rejects("array_unit", "U0202", 2);
+diff --git a/prototype/tests/lib/demo/gen/Handlers.java b/prototype/tests/lib/demo/gen/Handlers.java
+index c53abda..6b332d9 100644
+--- a/prototype/tests/lib/demo/gen/Handlers.java
++++ b/prototype/tests/lib/demo/gen/Handlers.java
+@@ -79,6 +79,8 @@ public final class Handlers {
+     public interface Both3 extends Sure, Vague {}
+     public interface DefBase { default String f() { return "f"; } }
+     public interface Redecl extends DefBase { String f(); String g(); }
++    interface Hidden { void go(); }
++    public static void hidden(Hidden h) { h.go(); }
+     public static String both2(Both2 b) { return b.get(); }
+     public static String both3(Both3 b) { return b.get(); }
+     public static void redecl(Redecl r) { r.g(); }
+?? rounds/50-codex.log
+?? rounds/50-codex.md
+?? rounds/50-prompt.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Não encontrei mais BLOCKING nesta revisão.** A verificação rejeita a interface não pública com U0203 antes de gerar a lambda, e `lambda_not_public` cobre o caso reportado.
+
+Revisão estática; não executei testes nem alterei arquivos.
+hook: Stop
+hook: Stop Completed
+tokens used
+99,008
+**Não encontrei mais BLOCKING nesta revisão.** A verificação rejeita a interface não pública com U0203 antes de gerar a lambda, e `lambda_not_public` cobre o caso reportado.
+
+Revisão estática; não executei testes nem alterei arquivos.

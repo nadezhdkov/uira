@@ -1,0 +1,10 @@
+package bad
+
+import demo.gen.Handlers
+
+fn show(x Int) { println(x) }
+
+fn f() {
+    var v = 1
+    println(Handlers.fold({ a, b -> a + v }, 1, 2))
+}

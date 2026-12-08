@@ -1,0 +1,10 @@
+package bad
+
+import demo.gen.Handlers
+
+fn show(x Int) { println(x) }
+
+fn f() {
+    let a = 1
+    Handlers.fold({ a, b -> a }, 1, 2)
+}

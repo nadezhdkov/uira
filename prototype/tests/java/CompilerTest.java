@@ -388,6 +388,18 @@ public final class CompilerTest {
         rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
         rejects("overload_ambiguous_widening", "U0204", 4);        // (int, long) against (long, int) for (1, 2)
         rejects("overload_ambiguous_tail", "U0204", 4);            // `String...` against `StringBuilder...` with no argument
+        rejects("lambda_two_abstract", "U0202", 8);                // `Two` has two abstract methods
+        rejects("lambda_arity", "U0216", 8);                       // `Op.apply` takes 2 parameters
+        rejects("lambda_not_iface", "U0203", 8);                   // a `String` where `Tag` is wanted
+        rejects("lambda_alone", "U0202", 8);                       // a lambda has no type of its own
+        rejects("lambda_user_fn", "U0202", 8);                     // only Java methods take lambdas for now
+        rejects("lambda_clash", "U0206", 9);                       // a lambda parameter hides a variable
+        rejects("lambda_contract_a", "U0301", 6);                  // `Both2` promises a non-null result, whichever interface comes first
+        rejects("lambda_contract_b", "U0301", 6);
+        rejects("lambda_default_redeclared", "U0202", 6);          // a child redeclares a parent's default as abstract: two methods to implement
+        rejects("lambda_not_public", "U0203", 6);                  // a package-private interface cannot be implemented from another package
+        rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
+        rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

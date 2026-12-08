@@ -1,0 +1,24 @@
+package lambdas
+
+import demo.gen.Handlers
+
+fn main() {
+    let base = 100
+    let label = "tag"
+    println(Handlers.fold({ a, b -> a + b + base }, 1, 2))
+    println(Handlers.fold({ a, b ->
+        let m = a * b
+        m - 1
+    }, 6, 7))
+    println(Handlers.tagged({ s -> "{label}:{s}" }, "x"))
+    Handlers.runTwice { -> println("run") }
+    println(Handlers.widen({ x, up -> if up { x + 1L } else { x } }, 41L))
+    println(Handlers.both2({ -> "b2" }))
+    println(Handlers.both3({ -> "b3" }))
+    var n = 0
+    while n < 2 {
+        let k = n
+        println(Handlers.fold({ a, b -> a * b + k }, 3, 4))
+        n = n + 1
+    }
+}
