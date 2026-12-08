@@ -1,0 +1,9 @@
+package java_construct_bounds
+
+import demo.gen.Boxes
+
+fn main() {
+    println(Boxes.Bound[Int](5).get())
+    println(Boxes.Bound[Long](6L).get())
+    println(Boxes.describe(Boxes.Bound[Int](7)))
+}

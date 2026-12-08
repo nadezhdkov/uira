@@ -273,6 +273,34 @@ public final class JavaIndex implements AutoCloseable {
         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
     }
 
+    /** Is `cls` a member class that is not static (`Outer.Inner` that needs an `Outer` instance to be built)? Its constructor has a hidden first parameter. */
+    public boolean isInnerInstance(String cls) {
+        return find(cls).flatMap(m -> m.findAttribute(Attributes.innerClasses())).map(a -> a.classes().stream().anyMatch(ic ->
+                ic.innerClass().asInternalName().equals(cls) && ic.outerClass().isPresent() && !ic.flags().contains(AccessFlag.STATIC))).orElse(false);
+    }
+
+    /**
+     * The bounds of each type parameter of `cls`, as class names (`T extends Number` is [`java/lang/Number`]); empty for an unbounded one. A bound that is
+     * another type variable (`U extends T`) is reported as null: the prototype cannot check it.
+     */
+    public List<List<String>> typeParamBounds(String cls) {
+        return find(cls).flatMap(m -> m.findAttribute(Attributes.signature())).map(a -> {
+            List<List<String>> out = new ArrayList<>();
+            for (Signature.TypeParam tp : ClassSignature.parseFrom(a.signature().stringValue()).typeParameters()) {
+                List<String> bounds = new ArrayList<>();
+                List<Signature.RefTypeSig> all = new ArrayList<>();
+                tp.classBound().ifPresent(all::add);
+                all.addAll(tp.interfaceBounds());
+                for (Signature.RefTypeSig b : all) {
+                    if (b instanceof Signature.ClassTypeSig ct) { if (!ct.className().equals("java/lang/Object")) bounds.add(ct.className()); }
+                    else bounds.add(null);
+                }
+                out.add(bounds);
+            }
+            return out;
+        }).orElse(List.of());
+    }
+
     /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
     public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
 

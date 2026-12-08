@@ -414,6 +414,10 @@ public final class CompilerTest {
         rejects("construct_interface", "U0203", 6);
         rejects("construct_wrong_arg", "U0203", 6);               // no `Cell(Int)` for a `Cell[String]`
         rejects("construct_no_overload", "U0203", 6);              // no `Counter(Bool)`
+        rejects("construct_bound", "U0202", 6);                   // `Bound<T extends Number>` does not take `String`
+        rejects("construct_bound_intersection", "U0202", 6);       // `Number & Comparable<T>`: every bound is checked
+        rejects("construct_bound_var", "U0901", 6);                // `U extends T`: not checked yet
+        rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface
         rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null

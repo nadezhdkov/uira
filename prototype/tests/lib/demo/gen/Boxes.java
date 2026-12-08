@@ -59,4 +59,20 @@ public final class Boxes {
     public interface Marker {}
     static class Hidden { public Hidden() {} }
     public static class Throws { public Throws() { throw new IllegalStateException("ctor"); } }
+
+    public static class Bound<T extends Number> {
+        private final T v;
+        public Bound(T v) { this.v = v; }
+        public @NonNull T get() { return v; }
+    }
+    public static class Both<T extends Number & Comparable<T>> {
+        public Both(T v) {}
+    }
+    public static class Chain<T, U extends T> {
+        public Chain(U u) {}
+    }
+    public class Inner<T> {
+        public Inner(T v) {}
+    }
+    public static String describe(Bound<Integer> b) { return "bound " + b.get(); }
 }
