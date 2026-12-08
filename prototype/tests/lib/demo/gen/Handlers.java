@@ -79,6 +79,8 @@ public final class Handlers {
     public interface Both3 extends Sure, Vague {}
     public interface DefBase { default String f() { return "f"; } }
     public interface Redecl extends DefBase { String f(); String g(); }
+    interface Hidden { void go(); }
+    public static void hidden(Hidden h) { h.go(); }
     public static String both2(Both2 b) { return b.get(); }
     public static String both3(Both3 b) { return b.get(); }
     public static void redecl(Redecl r) { r.g(); }

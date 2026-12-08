@@ -1,0 +1,225 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-lambdas
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25735-4841-7eb1-9c58-e688196e8980
+--------
+user
+Follow-up on the lambda PR. Your round 48 BLOCKING items are fixed in the last commit: the single method to implement is found through the same groups as for classes (`mustImplement` over name+descriptor groups of the whole hierarchy, so a default hidden by a child that redeclares it abstract counts as two methods); parameter nullness merges over every declaration (`?T` if any), the result is `?T` only if all say so; the loop stack is saved, emptied and restored around the lambda body. New tests: lambda_contract_a/b (both orders), lambda_default_redeclared, lambda_break, run case with Both2/Both3. Say plainly whether anything BLOCKING remains. Short, Portuguese. Review only.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou conferir o último commit e os testes para verificar se os três bloqueios foram resolvidos.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff HEAD~1 HEAD -- prototype/src/uirac/Checker.java; git log -1 --oneline' in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 91f3344..b0f9d20 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1605,18 +1605,24 @@ public final class Checker {
+         }
+         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
+         if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
+-        List<JavaIndex.IfaceMethod> all = java.interfaceMethods(w.cls());
+-        Set<String> defaults = new HashSet<>();
+-        for (JavaIndex.IfaceMethod im : all) if (!im.isAbstract()) defaults.add(im.name() + im.desc());
+-        Map<String, JavaIndex.IfaceMethod> abs = new LinkedHashMap<>();
+-        for (JavaIndex.IfaceMethod im : all) if (im.isAbstract() && !defaults.contains(im.name() + im.desc())) abs.putIfAbsent(im.name() + im.desc(), im);
+-        if (abs.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + abs.size() + " abstract methods, a lambda needs exactly one")); return bad; }
+-        JavaIndex.IfaceMethod sam = abs.values().iterator().next();
+-        JavaIndex.Method jm = sam.method();
+-        if (sam.methodGeneric() || jm == null || jm.generic() || jm.varargs()) {
++        Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
++        for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
++        List<List<JavaIndex.IfaceMethod>> needed = groups.values().stream().filter(this::mustImplement).toList();
++        if (needed.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + needed.size() + " methods to implement, a lambda needs exactly one")); return bad; }
++        List<JavaIndex.IfaceMethod> group = needed.get(0);
++        JavaIndex.IfaceMethod sam = group.get(0);
++        if (group.stream().anyMatch(d -> d.methodGeneric() || d.method() == null || d.method().generic() || d.method().varargs())) {
+             report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` is generic, has varargs or uses a type the compiler cannot express"));
+             return bad;
+         }
++        JavaIndex.Method jm = sam.method();
++        // The contracts of every declaration of the method together (as for a class, ADR 0016): a parameter is `?T` if any says so, the result is `?T` only if all do.
++        List<Ty> samParams = new ArrayList<>();
++        for (int k = 0; k < jm.params().size(); k++) {
++            int kk = k;
++            samParams.add(jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
++        }
++        Ty samRet = jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
+         if (jm.params().size() != l.params().size()) {
+             report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
+             return bad;
+@@ -1634,7 +1640,7 @@ public final class Checker {
+         be.next = 1;
+         List<Ir.Param> mparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
+         for (int k = 0; k < l.params().size(); k++) {
+-            Ty t = jm.params().get(k);
++            Ty t = samParams.get(k);
+             String n = l.params().get(k);
+             be.types.put(n, t); be.declared.put(n, t); be.slots.put(n, be.next); be.next += t.width();
+             mparams.add(new Ir.Param(n, t));
+@@ -1660,11 +1666,15 @@ public final class Checker {
+                 be.next += t.width();
+             }
+         }
+-        Ty ret = jm.ret();
++        Ty ret = samRet;
+         List<Stmt> stmts = ret == Ty.Prim.UNIT ? l.body() : tailValue(l.body());
+         Module.ClassSym savedClass = curClass; boolean savedInit = inInit, savedBefore = beforeSuper; Set<String> savedMaybe = maybeSet;
++        List<boolean[]> savedLoops = new ArrayList<>(loops);
++        loops.clear();                                                       // a `break` in the lambda cannot reach a loop outside it
+         curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
+         boolean terminates = block(stmts, be, ret, body);
++        loops.clear();
++        for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
+         curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
+         if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
+         synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
+f0b628b fix: lambdas use the merged contracts of the interface, and do not see outer loops (review round 48)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '75,105p' prototype/src/uirac/IrVerifier.java; sed -n '280,300p' prototype/src/uirac/IrVerifier.java; cat prototype/tests/bad/lambda_contract_{a,b}.uira prototype/tests/bad/lambda_default_redeclared.uira prototype/tests/bad/lambda_break.uira; rg -n 'Both2|Both3|lambda_contract|lambda_break|lambda_default_redeclared' prototype/tests/lib/demo/gen/Handlers.java prototype/tests/java/CompilerTest.java prototype/tests/run/lambdas/main.uira; sed -n '250,267p' prototype/src/uirac/JavaIndex.java" in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 41ms:
+                for (Ir.Annot a : as) {
+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+                    Set<String> names = new HashSet<>();
+                    for (Ir.AnnotElem e : a.elems()) {
+                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
+                        annotValue(a.desc() + "." + e.name(), e.value());
+                    }
+                }
+    }
+
+    private void annotValue(String at, Ir.AnnotValue v) {
+        switch (v.kind()) {
+            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
+            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
+            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
+            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
+            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
+        }
+    }
+
+    private void bad(String what) { problems.add(where + ": " + what); }
+
+    private void function(Ir.File f, Ir.Fn fn) {
+        where = f.pkg() + "." + f.className() + "." + fn.name();
+        loops.clear();
+        Map<Integer, Ty> slots = new HashMap<>();
+        { int at = 0; for (Ir.Param p : fn.params()) { slots.put(at, p.ty()); at += p.ty().width(); } }
+        for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+    private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
+        switch (e) {
+            case Ir.Lit l -> {
+                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Long ? Ty.Prim.LONG : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
+                if (want == null || !want.equals(l.ty())) bad("literal " + l.value() + " has type " + l.ty().show());
+                return l.ty();
+            }
+            case Ir.Local l -> {
+                Ty declared = slots.get(l.slot());
+                if (declared == null) { bad("`" + l.name() + "` reads slot " + l.slot() + ", which is not in scope"); return l.ty(); }
+                // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
+                if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
+                    bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
+                else if (uninit.contains(l.slot())) bad("`" + l.name() + "` is read before it is assigned on every path");
+                else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
+                    bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
+                return l.ty();
+            }
+            case Ir.New n -> {
+                List<String> params = descriptorParams(n.desc());
+                if (!n.desc().endsWith(")V")) bad("a constructor descriptor `" + n.desc() + "` does not return void");
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    Handlers.both2({ -> null })
+}
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    Handlers.both3({ -> null })
+}
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    Handlers.redecl({ -> 1 })
+}
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    while true {
+        Handlers.runTwice { -> break }
+    }
+}
+prototype/tests/lib/demo/gen/Handlers.java:78:    public interface Both2 extends Vague, Sure {}
+prototype/tests/lib/demo/gen/Handlers.java:79:    public interface Both3 extends Sure, Vague {}
+prototype/tests/lib/demo/gen/Handlers.java:82:    public static String both2(Both2 b) { return b.get(); }
+prototype/tests/lib/demo/gen/Handlers.java:83:    public static String both3(Both3 b) { return b.get(); }
+prototype/tests/java/CompilerTest.java:397:        rejects("lambda_contract_a", "U0301", 6);                  // `Both2` promises a non-null result, whichever interface comes first
+prototype/tests/java/CompilerTest.java:398:        rejects("lambda_contract_b", "U0301", 6);
+prototype/tests/java/CompilerTest.java:399:        rejects("lambda_default_redeclared", "U0202", 6);          // a child redeclares a parent's default as abstract: two methods to implement
+prototype/tests/java/CompilerTest.java:400:        rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
+
+    /**
+     * The field the JVM resolves for `c.name` (JVMS 5.4.3.2): one `c` declares, else the one found in its direct superinterfaces, each
+     * searched with its own superinterfaces first, else the one of its superclass. The emitted `getstatic`/`getfield` names `c`, so the
+     * compiler must type the same field the JVM will read. A non-public field found first is returned too: it hides the others.
+     */
+    private Optional<Map.Entry<String, FieldModel>> resolveField(String c, String name, Set<String> seen) {
+        if (!seen.add(c)) return Optional.empty();
+        Optional<ClassModel> m = find(c);
+        if (m.isEmpty()) return Optional.empty();
+        for (FieldModel fm : m.get().fields()) if (fm.fieldName().stringValue().equals(name)) return Optional.of(Map.entry(c, fm));
+        for (var i : m.get().interfaces()) {
+            Optional<Map.Entry<String, FieldModel>> r = resolveField(i.asInternalName(), name, seen);
+            if (r.isPresent()) return r;
+        }
+        return m.get().superclass().flatMap(sc -> resolveField(sc.asInternalName(), name, seen));
+    }
+
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Ainda há um BLOCKING:** `lambdaTo` não verifica se a interface Java é pública/acessível. Um método Java público pode receber uma interface não pública; a lambda é aceita, mas a classe gerada em outro pacote falha com `IllegalAccessError`. [Checker.java:1600](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1600)
+
+**Falta teste:** método público recebendo um SAM não público, chamado por lambda de outro pacote.
+
+Os três bloqueios da rodada 48 estão corrigidos no código inspecionado. Revisão estática, sem executar testes ou alterar arquivos.
+hook: Stop
+hook: Stop Completed
+tokens used
+97,496
+**Ainda há um BLOCKING:** `lambdaTo` não verifica se a interface Java é pública/acessível. Um método Java público pode receber uma interface não pública; a lambda é aceita, mas a classe gerada em outro pacote falha com `IllegalAccessError`. [Checker.java:1600](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1600)
+
+**Falta teste:** método público recebendo um SAM não público, chamado por lambda de outro pacote.
+
+Os três bloqueios da rodada 48 estão corrigidos no código inspecionado. Revisão estática, sem executar testes ou alterar arquivos.

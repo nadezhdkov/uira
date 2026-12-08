@@ -1604,6 +1604,7 @@ public final class Checker {
             return bad;
         }
         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
+        if (!java.isPublic(w.cls())) { report(Diag.at("U0203", l.pos(), "`" + iname + "` is not public: a class of another package cannot implement it")); return bad; }
         if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
         Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
         for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
