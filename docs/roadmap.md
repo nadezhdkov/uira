@@ -6,9 +6,11 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | --- | ------- | ------ |
 | M0 | The first milestone: an interop experiment, then the compiler's language | done (Java 25, [ADR 0010](decisions/0010-compiler-language.md)) |
 | M1 | Executable core | gate passes (item 15); several syntax choices still wait for the owner, see the changelogs |
-| M2 | Boundary guarantees | in progress: plan and gate (`make m2`) in [the M2 plan](#m2-plan) |
-| M3 | Backend integration | not started |
-| M4 | v1 readiness | not started |
+| M2 | Close the boundary | in progress: plan and gate (`make m2`) in [the M2 plan](#m2-plan); items 20 to 24 cut to the sound subset by [ADR 0015](decisions/0015-independent-language.md) |
+| M3 | Uira core | not started: generics, nested `match`, inference, own collections, `uira` CLI, formatter |
+| M4 | Runtime and standard library | not started: IO, text, time, JSON, scopes, tasks, channels |
+| M5 | Distribution | not started: packages, published JARs, editor support |
+| M6 | v1.0 | not started |
 
 ## M1 plan (from round 14, [ADR 0012](decisions/0012-annotations.md))
 
@@ -37,7 +39,7 @@ checks; parser changes carry truncation tests (cut every program at every charac
 
 ## M2 plan
 
-M2 acceptance (CHARTER 5): adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads.
+M2 acceptance (CHARTER 5, draft 3): a sound, documented interop subset; adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads; what is not supported fails with a clear error. Items 20 to 24 are the minimum that keeps the promise; Java corner cases (complex wildcards, inheriting any Java class, reflection frameworks) are out.
 The gate is `make m2`: the programs in [`tests/m2`](../tests/m2/README.md) call the hostile library `fixtures/java-lib/fx` (with its stub `fixtures/stubs/fx.stub`) and must
 behave as [the fixtures README](../fixtures/README.md) says. It fails while any case is pending. M1 syntax stays as it is (the owner kept it on 2026-12-08).
 
@@ -72,5 +74,6 @@ Derived JSON codecs (an M3 experiment, in v1 only if it passes its adversarial t
 
 ## After v1 (not scheduled)
 
-Persistent collections, tuples, extension functions, a Gson-like `decode[T]` built on annotations, channels and mutex
-wrappers, a formatter and language server, a package manager. See the non-goals in the charter.
+Persistent collections, a Gson-like `decode[T]` built on annotations, mutex wrappers, a public package registry. Tuples and extension
+functions are scheduled after generics and lambdas (M3 or later); channels, the formatter, the language server and the package system
+are in M3 to M5. See the charter.
