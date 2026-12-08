@@ -1,0 +1,9 @@
+package bad
+fn f() -> Int {
+    var x: Int
+    while true {
+        x = 1
+        break
+    }
+    return x
+}

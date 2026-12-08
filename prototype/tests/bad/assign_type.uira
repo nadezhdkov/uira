@@ -1,0 +1,5 @@
+package bad
+fn f() {
+    var x = 1
+    x = "s"
+}

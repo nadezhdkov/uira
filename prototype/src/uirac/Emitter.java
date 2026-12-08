@@ -48,6 +48,7 @@ public final class Emitter {
             for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
             if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
             mb.withCode(c -> {
+                Deque<Label[]> loops = new ArrayDeque<>();      // {continue target, break target} of each enclosing loop
                 // Java can pass null to a `T` parameter: a public function checks before it uses it.
                 for (int k = 0; k < fn.params().size(); k++) {
                     if (fn.params().get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
@@ -57,20 +58,36 @@ public final class Emitter {
                 }
                 if (isMain && fn.body().isEmpty()) { c.return_(); return; }       // the library refuses an empty try block
                 if (isMain) {
-                    c.trying(t -> { for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s); },
+                    c.trying(t -> { t.nop(); for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s, loops); },   // nop: a body of only `var x: T` emits nothing, and the library refuses an empty try block
                             h -> h.catchingAll(k -> k.invokestatic(PANIC, "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ClassDesc.of("java.lang.Throwable"))).return_()));
                     c.return_();
                     return;
                 }
-                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s);
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s, loops);
                 if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
             });
         });
     }
 
-    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s) {
+    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s, Deque<Label[]> loops) {
         switch (s) {
-            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.ty(), l.slot()); }
+            case Ir.Let l -> { if (l.init() != null) { expr(c, self, l.init()); store(c, l.ty(), l.slot()); } }
+            case Ir.Assign a -> { expr(c, self, a.value()); store(c, a.ty(), a.slot()); }
+            case Ir.Break b -> c.goto_(loops.peek()[1]);
+            case Ir.Continue k -> c.goto_(loops.peek()[0]);
+            case Ir.While w -> {
+                Label top = c.newLabel(), cont = c.newLabel(), end = c.newLabel();
+                c.labelBinding(top);
+                boolean forever = w.cond() instanceof Ir.Lit l && Boolean.TRUE.equals(l.value());
+                if (!forever) cond(c, self, w.cond(), end);
+                loops.push(new Label[] { cont, end });
+                for (Ir.Stmt t : w.body()) stmt(c, self, f, fn, t, loops);
+                loops.pop();
+                c.labelBinding(cont);
+                for (Ir.Stmt t : w.step()) stmt(c, self, f, fn, t, loops);
+                c.goto_(top);
+                c.labelBinding(end);
+            }
             case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
             case Ir.Return r -> {
                 if (r.value() == null) { c.return_(); return; }
@@ -80,11 +97,11 @@ public final class Emitter {
             case Ir.If i -> {
                 Label otherwise = c.newLabel(), end = c.newLabel();
                 cond(c, self, i.cond(), otherwise);
-                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t);
+                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t, loops);
                 if (!i.otherwise().isEmpty()) {
                     if (!terminates(i.then())) c.goto_(end);
                     c.labelBinding(otherwise);
-                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t);
+                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t, loops);
                     c.labelBinding(end);
                 } else c.labelBinding(otherwise);
             }
@@ -96,6 +113,8 @@ public final class Emitter {
         if (ss.isEmpty()) return false;
         return switch (ss.get(ss.size() - 1)) {
             case Ir.Return r -> true;
+            case Ir.Break b -> true;
+            case Ir.Continue k -> true;
             case Ir.If i -> !i.otherwise().isEmpty() && terminates(i.then()) && terminates(i.otherwise());
             default -> false;
         };

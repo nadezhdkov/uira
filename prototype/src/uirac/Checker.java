@@ -21,8 +21,37 @@ public final class Checker {
     private static final class Env {
         final Map<String, Ty> types = new HashMap<>();
         final Map<String, Integer> slots = new HashMap<>();
+        final Map<String, Ty> declared = new HashMap<>();   // the type a name was declared with; `types` may hold a narrower one
+        final Set<String> mutable = new HashSet<>();        // the `var`s
+        final Set<String> uninit = new HashSet<>();         // `var x: T` not yet assigned on every path to here
         int next;
-        Env copy() { Env e = new Env(); e.types.putAll(types); e.slots.putAll(slots); e.next = next; return e; }
+        Env copy() {
+            Env e = new Env();
+            e.types.putAll(types); e.slots.putAll(slots); e.declared.putAll(declared); e.mutable.addAll(mutable); e.uninit.addAll(uninit); e.next = next;
+            return e;
+        }
+    }
+
+    private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
+    private int hidden;                                           // numbers the hidden variables of `for`
+
+    /** The names a block assigns, anywhere inside it. */
+    private static Set<String> assignedNames(List<Stmt> ss) {
+        Set<String> out = new HashSet<>();
+        for (Stmt s : ss) switch (s) {
+            case Assign a -> out.add(a.name());
+            case If i -> { out.addAll(assignedNames(i.then())); out.addAll(assignedNames(i.otherwise())); }
+            case While w -> out.addAll(assignedNames(w.body()));
+            case ForRange f -> out.addAll(assignedNames(f.body()));
+            case ForIn f -> out.addAll(assignedNames(f.body()));
+            default -> { }
+        }
+        return out;
+    }
+
+    /** Forgets a narrowing (`?T` known to be `T`) of a name that is assigned: the value may be null again. */
+    private static void forgetNarrowing(Env env, Set<String> names) {
+        for (String n : names) if (env.declared.containsKey(n)) env.types.put(n, env.declared.get(n));
     }
 
     public Checker(JavaIndex java, Module module, Module.Unit unit) {
@@ -74,7 +103,7 @@ public final class Checker {
             Ir.Fn sig = module.symOf(fn).sig;
             Env env = new Env();
             if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
-            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
             List<Ir.Stmt> body = new ArrayList<>();
             boolean terminates = block(fn.body(), env, sig.ret(), body);
             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
@@ -107,19 +136,87 @@ public final class Checker {
     private boolean block(List<Stmt> stmts, Env env, Ty ret, List<Ir.Stmt> out) {
         boolean terminates = false;
         for (Stmt s : stmts) {
-            if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code after `return`")); return true; }
+            if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code: nothing before it lets control get here", "remove it, or the `return`, `break` or `continue` before it")); return true; }
             switch (s) {
                 case Let l -> {
-                    Ir.Expr init = expr(l.init(), env);
+                    Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
                     Ty declared = l.type() == null ? null : type(l.type());
                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
-                    if (declared != null) assign(declared, init.ty(), l.init().pos());
+                    if (declared != null && init != null) assign(declared, init.ty(), l.init().pos());
                     if (ty == Ty.Prim.UNIT) { report(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
                     if (env.types.containsKey(l.name())) report(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
                     int slot = env.next++;
                     env.types.put(l.name(), ty);
+                    env.declared.put(l.name(), ty);
                     env.slots.put(l.name(), slot);
+                    if (l.mutable()) env.mutable.add(l.name());
+                    if (init == null) env.uninit.add(l.name());
                     out.add(new Ir.Let(l.name(), slot, ty, init));
+                }
+                case Assign a -> {
+                    Ty t = env.declared.get(a.name());
+                    Ir.Expr v = expr(a.value(), env);
+                    if (t == null) report(Diag.at("U0201", a.pos(), "unknown name `" + a.name() + "`"));
+                    else {
+                        if (!env.mutable.contains(a.name())) report(Diag.at("U0214", a.pos(), "`" + a.name() + "` cannot be assigned: it is not a `var`", "declare it with `var " + a.name() + " = ...`"));
+                        else assign(t, v.ty(), a.value().pos());
+                        // the new value decides what is known about the name: a non-null value makes it non-null, anything else forgets
+                        env.types.put(a.name(), t instanceof Ty.Ref r && r.nullable() && v.ty() instanceof Ty.Ref vr && !vr.nullable() ? r.withNullable(false) : t);
+                        env.uninit.remove(a.name());
+                        out.add(new Ir.Assign(a.name(), env.slots.get(a.name()), t, v));
+                    }
+                }
+                case While w -> {
+                    forgetNarrowing(env, assignedNames(w.body()));         // the body may run before the condition is evaluated again
+                    Ir.Expr cond = expr(w.cond(), env);
+                    if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", w.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+                    Env bodyEnv = env.copy();
+                    List<Ir.Stmt> bodyOut = new ArrayList<>();
+                    loops.push(new boolean[1]);
+                    block(w.body(), bodyEnv, ret, bodyOut);
+                    boolean broke = loops.pop()[0];
+                    out.add(new Ir.While(cond, bodyOut, List.of()));
+                    env.next = Math.max(env.next, bodyEnv.next);
+                    terminates |= w.cond() instanceof BoolLit bl && bl.value() && !broke;   // `while true` with no `break` never completes
+                }
+                case ForRange f -> {
+                    Ir.Expr from = expr(f.from(), env), to = expr(f.to(), env);
+                    for (Ir.Expr bound : List.of(from, to))
+                        if (bound.ty() != Ty.Prim.INT && bound.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", f.pos(), "the bounds of a range are `Int`, found `" + bound.ty().show() + "`"));
+                    forgetNarrowing(env, assignedNames(f.body()));
+                    int n = hidden++;
+                    String hi = "$i" + n, he = "$end" + n;
+                    int iSlot = env.next++, endSlot = env.next++;
+                    out.add(new Ir.Let(hi, iSlot, Ty.Prim.INT, from));
+                    out.add(new Ir.Let(he, endSlot, Ty.Prim.INT, to));
+                    Env bodyEnv = env.copy();
+                    if (bodyEnv.types.containsKey(f.var())) report(Diag.at("U0206", f.pos(), "`" + f.var() + "` is already defined here"));
+                    int vSlot = bodyEnv.next++;
+                    bodyEnv.types.put(f.var(), Ty.Prim.INT); bodyEnv.declared.put(f.var(), Ty.Prim.INT); bodyEnv.slots.put(f.var(), vSlot);
+                    List<Ir.Stmt> bodyOut = new ArrayList<>();
+                    bodyOut.add(new Ir.Let(f.var(), vSlot, Ty.Prim.INT, new Ir.Local(hi, iSlot, Ty.Prim.INT)));
+                    loops.push(new boolean[1]);
+                    block(f.body(), bodyEnv, ret, bodyOut);
+                    loops.pop();
+                    Ir.Expr cond = new Ir.Bin("<", new Ir.Local(hi, iSlot, Ty.Prim.INT), new Ir.Local(he, endSlot, Ty.Prim.INT), Ty.Prim.BOOL);
+                    Ir.Stmt step = new Ir.Assign(hi, iSlot, Ty.Prim.INT, new Ir.Bin("+", new Ir.Local(hi, iSlot, Ty.Prim.INT), new Ir.Lit(1, Ty.Prim.INT), Ty.Prim.INT));
+                    out.add(new Ir.While(cond, bodyOut, List.of(step)));
+                    env.next = Math.max(env.next, bodyEnv.next);
+                }
+                case ForIn f -> {
+                    report(Diag.at("U0901", f.pos(), "`for x in collection` is not supported yet (it needs arrays and generics)", "a range works: `for i in 0..n { ... }`"));
+                    expr(f.collection(), env);
+                }
+                case Break b -> {
+                    if (loops.isEmpty()) report(Diag.at("U0217", b.pos(), "`break` outside a loop"));
+                    else loops.peek()[0] = true;
+                    out.add(new Ir.Break());
+                    terminates = true;
+                }
+                case Continue c -> {
+                    if (loops.isEmpty()) report(Diag.at("U0217", c.pos(), "`continue` outside a loop"));
+                    out.add(new Ir.Continue());
+                    terminates = true;
                 }
                 case Return r -> {
                     if (r.value() == null) {
@@ -160,10 +257,23 @@ public final class Checker {
         boolean thenEnds = block(i.then(), thenEnv, ret, thenOut);
         boolean elseEnds = block(i.otherwise(), elseEnv, ret, elseOut);
         out.add(new Ir.If(cond, thenOut, elseOut));
-        // After the `if`, a variable is non-null if the branch where it could be null always returns.
+        // A `var x: T` is assigned after the `if` only if every branch that continues assigned it.
+        if (!(thenEnds && elseEnds)) {
+            Set<String> still = new HashSet<>();
+            if (!thenEnds) still.addAll(thenEnv.uninit);
+            if (!elseEnds) still.addAll(elseEnv.uninit);
+            still.retainAll(env.declared.keySet());
+            env.uninit.clear(); env.uninit.addAll(still);
+        }
+        // What a branch assigns is no longer narrowed after the `if`.
+        Set<String> assignedThen = assignedNames(i.then()), assignedElse = assignedNames(i.otherwise());
+        Set<String> assignedAny = new HashSet<>(assignedThen); assignedAny.addAll(assignedElse);
+        forgetNarrowing(env, assignedAny);
+        // After the `if`, a variable is non-null if the branch where it could be null always ends (and the other did not assign it).
         if (narrowed != null) {
             boolean nullBranchEnds = nonNullWhenTrue ? elseEnds : thenEnds;
-            if (nullBranchEnds) env.types.put(narrowed, env.types.get(narrowed).withNullable(false));
+            boolean survivorAssigns = (nonNullWhenTrue ? assignedThen : assignedElse).contains(narrowed);
+            if (nullBranchEnds && !survivorAssigns) env.types.put(narrowed, env.types.get(narrowed).withNullable(false));
         }
         env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
         return thenEnds && elseEnds;
@@ -217,6 +327,7 @@ public final class Checker {
             case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
             case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
             case Name n -> {
+                if (env.uninit.contains(n.name())) report(Diag.at("U0215", n.pos(), "`" + n.name() + "` can be read before it is assigned", "assign it on every path first, or give it a value where it is declared"));
                 Ty t = env.types.get(n.name());
                 if (t == null) {
                     report(Diag.at("U0201", n.pos(), "unknown name `" + n.name() + "`"));

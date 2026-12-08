@@ -1,0 +1,6 @@
+package bad
+fn f(c: Bool) -> Int {
+    var x: Int
+    if c { println("a") } else { x = 2 }
+    return x
+}

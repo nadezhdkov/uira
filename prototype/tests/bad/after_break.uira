@@ -1,0 +1,7 @@
+package bad
+fn f() {
+    while true {
+        break
+        println("x")
+    }
+}

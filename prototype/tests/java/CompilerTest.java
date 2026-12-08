@@ -98,6 +98,28 @@ public final class CompilerTest {
         rejects("bad_escape", "U0102", 3);
         rejects("block_interp_pos", "U0201", 5);
         rejects("block_dedent", "U0102", 5);
+        rejects("assign_param", "U0214", 3);
+        rejects("assign_for_var", "U0214", 4);
+        rejects("assign_unknown", "U0201", 3);
+        rejects("assign_type", "U0202", 4);
+        rejects("assign_null_nonnull", "U0301", 4);
+        rejects("let_without_value", "U0101", 4);
+        rejects("var_without_type", "U0101", 4);
+        rejects("read_uninit", "U0215", 4);
+        rejects("read_uninit_loop", "U0215", 8);
+        rejects("read_uninit_else", "U0215", 5);
+        rejects("continue_outside", "U0217", 3);
+        rejects("break_in_if_outside", "U0217", 3);
+        rejects("after_break", "U0211", 5);
+        rejects("after_infinite_loop", "U0211", 4);
+        rejects("while_not_bool", "U0202", 3);
+        rejects("range_not_int", "U0202", 3);
+        rejects("for_in_collection", "U0901", 3);
+        rejects("for_var_shadow", "U0206", 4);
+        rejects("missing_return_while", "U0210", 2);
+        rejects("missing_return_break", "U0210", 2);
+        rejects("narrow_after_assign", "U0304", 6);
+        rejects("narrow_in_loop", "U0304", 7);
         // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
         rejects("not_in_target_jdk", "U0203", 3);
         // The same program that failed for lack of a stub passes with it.

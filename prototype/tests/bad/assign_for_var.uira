@@ -1,0 +1,6 @@
+package bad
+fn f() {
+    for i in 0..3 {
+        i = 1
+    }
+}

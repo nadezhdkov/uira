@@ -51,7 +51,7 @@ public final class Parser {
                 col += e - k; k = e; continue;
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
-            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
             if ("(){}:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
@@ -216,12 +216,33 @@ public final class Parser {
 
     private Stmt stmt() {
         Pos p = peek().pos;
-        if (accept("let")) {
+        if (is("let") || is("var")) {
+            boolean mutable = toks.get(i++).text.equals("var");
             String name = ident().text;
             TypeRef t = accept(":") ? type() : null;
+            if (!is("=")) {
+                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x: T` for a variable assigned later"));
+                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + ": Int` or `var " + name + " = 0`"));
+                return new Let(p, name, t, null, true);
+            }
             expect("=");
-            return new Let(p, name, t, expr());
+            return new Let(p, name, t, expr(), mutable);
         }
+        if (peek().kind.equals("id") && toks.get(i + 1).kind.equals("p") && toks.get(i + 1).text.equals("=")
+                && !List.of("true", "false", "null").contains(peek().text)) {
+            Tok name = toks.get(i); i += 2;
+            return new Assign(p, name.text, expr());
+        }
+        if (accept("while")) { Expr c = expr(); return new While(p, c, block()); }
+        if (accept("for")) {
+            String v = ident().text;
+            expect("in");
+            Expr from = expr();
+            if (accept("..")) { Expr to = expr(); return new ForRange(p, v, from, to, block()); }
+            return new ForIn(p, v, from, block());
+        }
+        if (accept("break")) return new Break(p);
+        if (accept("continue")) return new Continue(p);
         if (accept("if")) {
             Expr c = expr();
             List<Stmt> then = block(), els = List.of();

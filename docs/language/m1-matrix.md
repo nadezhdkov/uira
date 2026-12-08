@@ -11,13 +11,13 @@ is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
 |---|---|---|---|
 | Packages, imports across files, forward references and mutual recursion | yes (functions only so far; types with PRs 7 to 9) | 2 | [ADR 0004](../decisions/0004-visibility.md) |
 | `pub`, `private`, module-internal | yes | 2 | ADR 0004 |
-| `let`, `var`, assignment, local inference | yes | 3 | CHARTER 3 |
+| `let`, `var`, assignment, local inference | yes | 3, 6 | CHARTER 3 |
 | `Int`, `Long`, `Bool`, `Float`, `Double`, `String`, `Unit` | yes | 5 | [ADR 0005](../decisions/0005-numeric-semantics.md) |
 | `Short`, `Byte`, `Char`, `Rune`, `Decimal` | not in M1: U0901 | later | ADR 0005 |
 | Checked `+ - * / %`, wrapping `+% -% *%`, comparisons, `&& \|\| !` | yes | 5 (done for `Int`; `Long` and conversions pending) | ADR 0005 |
 | Bit operators and shifts | not in M1: U0901 | later | ADR 0005 (open) |
-| `if`/`else`, `while`, `for` over a range or a collection, `break`, `continue`, `return` | yes | 6 | CHARTER 3 (loop syntax proposed here) |
-| Definite assignment | yes | 6 | CHARTER 3 |
+| `if`/`else`, `while`, `for` over a range or a collection, `break`, `continue`, `return` | yes | 6 (done except `for` over a collection) | CHARTER 3 (loop syntax proposed here) |
+| Definite assignment | yes | 6 (done) | CHARTER 3 |
 | `?T`, `??`, narrowing, `some`/`none`, `.expect()` | yes | 3 | [ADR 0001](../decisions/0001-boundary-guarantees.md) |
 | Strings: `"{x}"`, `\{`, `r"..."`, `"""..."""` | yes | 5 | CHARTER 3 |
 | Records | yes | 7 | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) |
@@ -59,7 +59,7 @@ They are what the corpus assumes. Each is confirmed or changed by the pull reque
 3. **A panic prints `panic: <message>` to standard error and exits with code 1.** *Implemented in PR 4 (`uira.rt.Panic.exit`); an escaping Java exception is a panic named by its class.* Overflow says `integer overflow`, division `division by zero`,
    `.expect(m)` says `m`.
 4. **A record's `toString` follows Java's: `Point[x=1, y=2]`.** Java tools and logs then read it the usual way.
-5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). Frozen by PR 6.
+5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). *Implemented in PR 6; `for x in xs` waits for arrays and generics (U0901).*
 6. **A class constructor is *declared* with `init(params) { ... }` and an instance is created with no keyword: `Dog()`**, as for records
    (`Point(1, 2)`); there is no `new`. `super(...)` calls the parent's constructor; fields are `var`/`let` in the class body.
    Frozen by PR 9; the `classes` case is marked as pending that decision.

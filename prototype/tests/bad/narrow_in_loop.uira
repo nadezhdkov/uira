@@ -1,0 +1,11 @@
+package bad
+fn f(s: ?String) -> Int {
+    var t = s
+    if t == null { return 0 }
+    var n = 0
+    while n < 2 {
+        n = n + t.length()
+        t = null
+    }
+    return n
+}

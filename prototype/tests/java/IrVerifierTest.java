@@ -48,6 +48,48 @@ public final class IrVerifierTest {
                 List.of(new Ir.Let("x", 0, INT, i(1)))))));
         rejects("a local in a branch of main using the slot of args", "belongs to a parameter", new Ir.File("t", "TFile", List.of(new Ir.Fn("", "main", List.of(), UNIT,
                 List.of(new Ir.If(new Ir.Lit(true, BOOL), List.of(new Ir.Let("x", 0, INT, i(1))), List.of()))))));
+        Ir.Expr tru = new Ir.Lit(true, BOOL);
+        rejects("break outside a loop", "outside a loop", file(UNIT, List.of(), new Ir.Break()));
+        rejects("continue outside a loop", "outside a loop", file(UNIT, List.of(), new Ir.Continue()));
+        rejects("a statement after break", "after a `return`", file(UNIT, List.of(),
+                new Ir.While(tru, List.of(new Ir.Break(), new Ir.Do(i(1))), List.of())));
+        rejects("a var read before it is assigned", "before it is assigned", file(INT, List.of(),
+                new Ir.Let("x", 0, INT, null), new Ir.Return(new Ir.Local("x", 0, INT))));
+        rejects("a var assigned in one branch only", "before it is assigned", file(INT, List.of(p("c", BOOL)),
+                new Ir.Let("x", 1, INT, null),
+                new Ir.If(new Ir.Local("c", 0, BOOL), List.of(new Ir.Assign("x", 1, INT, i(1))), List.of()),
+                new Ir.Return(new Ir.Local("x", 1, INT))));
+        rejects("a var assigned in the else branch only", "before it is assigned", file(INT, List.of(p("c", BOOL)),
+                new Ir.Let("x", 1, INT, null),
+                new Ir.If(new Ir.Local("c", 0, BOOL), List.of(), List.of(new Ir.Assign("x", 1, INT, i(1)))),
+                new Ir.Return(new Ir.Local("x", 1, INT))));
+        rejects("a var assigned only inside a loop", "before it is assigned", file(INT, List.of(),
+                new Ir.Let("x", 0, INT, null),
+                new Ir.While(new Ir.Lit(false, BOOL), List.of(new Ir.Assign("x", 0, INT, i(1))), List.of()),
+                new Ir.Return(new Ir.Local("x", 0, INT))));
+        rejects("an assignment of the wrong type", "assigned", file(UNIT, List.of(),
+                new Ir.Let("x", 0, INT, i(1)), new Ir.Assign("x", 0, INT, new Ir.Lit("s", STR))));
+        rejects("an assignment to a slot nobody declared", "not in scope", file(UNIT, List.of(), new Ir.Assign("x", 5, INT, i(1))));
+        rejects("a narrowing kept after an assignment of null", "nothing proves", file(INT, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(i(0))), List.of()),
+                new Ir.Assign("s", 0, NSTR, new Ir.Lit(null, Ty.Prim.NULL)),
+                new Ir.Return(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("s", 0, STR), List.of(), INT, false))));
+        rejects("a narrowing kept into a loop that assigns null", "nothing proves", file(INT, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(i(0))), List.of()),
+                new Ir.While(tru, List.of(
+                        new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("s", 0, STR), List.of(), INT, false)),
+                        new Ir.Assign("s", 0, NSTR, new Ir.Lit(null, Ty.Prim.NULL))), List.of()),
+                new Ir.Return(i(1))));
+        rejects("a function that can leave a loop with break and has no return", "can end without a return", file(INT, List.of(),
+                new Ir.While(tru, List.of(new Ir.Break()), List.of())));
+        that(IrVerifier.verify(file(INT, List.of(), new Ir.While(tru, List.of(new Ir.Return(i(1))), List.of()))).isEmpty(),
+                "`while true` without a break ends the function");
+        that(IrVerifier.verify(file(INT, List.of(p("c", BOOL)), new Ir.Let("x", 1, INT, null),
+                new Ir.If(new Ir.Local("c", 0, BOOL), List.of(new Ir.Assign("x", 1, INT, i(1))), List.of(new Ir.Assign("x", 1, INT, i(2)))),
+                new Ir.Return(new Ir.Local("x", 1, INT)))).isEmpty(), "a var assigned in both branches can be read");
+        that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Let("i", 0, INT, i(0)),
+                new Ir.While(new Ir.Bin("<", new Ir.Local("i", 0, INT), i(3), BOOL), List.of(new Ir.Continue()),
+                        List.of(new Ir.Assign("i", 0, INT, new Ir.Bin("+", new Ir.Local("i", 0, INT), i(1), INT)))))).isEmpty(), "a loop with continue and a step");
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));

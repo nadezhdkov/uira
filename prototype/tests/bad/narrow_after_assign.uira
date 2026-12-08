@@ -1,0 +1,7 @@
+package bad
+fn f(s: ?String) -> Int {
+    var t = s
+    if t == null { return 0 }
+    t = null
+    return t.length()
+}
