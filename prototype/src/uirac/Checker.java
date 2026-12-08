@@ -1258,6 +1258,7 @@ public final class Checker {
         }
         assign(f.ty, v.ty(), valueAst.pos());
         if (f.ty == Ty.Prim.ERROR || v.ty() == Ty.Prim.ERROR) return;
+        v = widen(f.ty, v);                                   // success injection for a `Result` field, `Int` to `Long`
         if (own) {
             out.add(new Ir.SetField(recv, f.owner.cls, f.name, f.ty, v));
         } else out.add(new Ir.Do(new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), accessor("set", f.name), "(" + descriptor(f.ty) + ")V", recv, List.of(v), Ty.Prim.UNIT, false)));
@@ -1441,6 +1442,7 @@ public final class Checker {
     private Ir.Fn checkInit(Module.ClassSym cs, Module.CtorSym k) {
         List<Ir.Param> params = k == null ? List.of() : k.params;
         Syntax.Pos at = k == null ? cs.ast.pos() : k.ast.pos();
+        curRet = Ty.Prim.UNIT;                                 // an `init` returns nothing: `?` is not allowed in it
         Env env = classEnv(cs, params);
         for (Module.FieldSym f : cs.fields) { env.uninit.add("this." + f.name); env.declared.put("this." + f.name, f.ty); }
         List<Ir.Stmt> out = new ArrayList<>();
@@ -1471,7 +1473,7 @@ public final class Checker {
             if (f.ast.init() == null) continue;
             Ir.Expr v = expr(f.ast.init(), env);
             assign(f.ty, v.ty(), f.ast.init().pos());
-            if (f.ty != Ty.Prim.ERROR && v.ty() != Ty.Prim.ERROR) out.add(new Ir.SetField(thisLocal(env), cs.cls, f.name, f.ty, v));
+            if (f.ty != Ty.Prim.ERROR && v.ty() != Ty.Prim.ERROR) out.add(new Ir.SetField(thisLocal(env), cs.cls, f.name, f.ty, widen(f.ty, v)));
             env.uninit.remove("this." + f.name);
         }
         block(stmts, env, Ty.Prim.UNIT, out);
@@ -1634,7 +1636,7 @@ public final class Checker {
         }
         int slot = env.next++;
         Ty ok = r.args().get(0);
-        return new Ir.Propagate(operand, slot, ok, okValue(slot, r));
+        return new Ir.Propagate(operand, slot, ok, okValue(slot, r), e2.cls());
     }
 
     /** `try[E] body`: only where the stack is empty; the body's value becomes the `Ok`, an `E` thrown from it the `Err`, with the same exception object. */

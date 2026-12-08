@@ -449,6 +449,7 @@ public final class IrVerifier {
                 Ty op = expr(p.operand(), slots);
                 if (!(op instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT) || r.args().size() != 2 || r.nullable()) { bad("`?` on " + op.show()); return p.ty(); }
                 if (!(curRet instanceof Ty.Ref cr) || !cr.cls().equals(Ty.RESULT)) bad("`?` in a function returning " + curRet.show());
+                else if (!(cr.args().get(1) instanceof Ty.Ref er) || !er.cls().equals(p.errCls())) bad("`?` checks the error against " + p.errCls() + " in a function whose error is " + cr.args().get(1).show());
                 for (var live : slots.entrySet()) if (live.getKey() == p.slot()) { bad("`?` uses the live slot " + p.slot()); break; }
                 if (p.ty() == Ty.Prim.UNIT ? p.okValue() != null : p.okValue() == null) bad("`?` of " + p.ty().show() + (p.okValue() == null ? " without" : " with") + " a value");
                 if (p.okValue() != null) {

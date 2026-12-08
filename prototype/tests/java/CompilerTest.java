@@ -437,6 +437,7 @@ public final class CompilerTest {
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
+        rejects("result_init_q", "U0307", 9);                      // `?` in an `init`: it returns nothing
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface

@@ -22,7 +22,7 @@ when the success type is inferred.
   A `Result` is never wrapped twice (a value that already is a `Result` is not injected).
 - **`fail(x)`** only as `return fail(x)` in a function that returns a `Result` (U0308 elsewhere: its type comes from the return type). A `String` builds a
   `uira.rt.Failure` (a `RuntimeException`) when the error type admits it (`!T`, `Throwable`, `Exception`, `RuntimeException`); a throwable must be an instance of the error type.
-- **`e?`** needs a function that returns a `Result` and an error type that is a subtype of the function's (U0303, no conversion). On an `Err` the function returns the same object.
+- **`e?`** needs a function that returns a `Result` and an error type that is a subtype of the function's (U0303, no conversion). On an `Err` the function returns the same object, after checking that its error is an instance of the function's error class (a `BoundaryViolation` otherwise: Java can build any `Err`).
 - **`try[E] body`** catches `E` and its subclasses and gives `Result[T, E]` holding that same exception object; anything else passes through (an uncaught exception ends the
   program as a panic). It is emitted only where the operand stack is empty: a whole statement, the value of a `let` or `return`, or the operand of `?` there (U0309 elsewhere).
   **A statement that is a bare `try[E] expr` propagates the error** (it is `(try[E] expr)?` with the value dropped), which is what the corpus case `try_checked` writes; the ADR

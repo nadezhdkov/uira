@@ -55,9 +55,9 @@ public final class Ir {
     public record Match(Expr scrutinee, int slot, List<MatchArm> arms, Ty ty) implements Expr {}
     /**
      * `e?`: evaluates `operand` (a `Result`) into `slot`; on an `Err` the function returns that same object, otherwise the value is `okValue` (null for a `Unit`
-     * result), an expression that reads the `Ok` payload out of `slot`. `ty` is the type of the value.
+     * result), an expression that reads the `Ok` payload out of `slot`. `ty` is the type of the value; `errCls` the error class of the function's own `Result` (Java may hand over an `Err` that breaks its type).
      */
-    public record Propagate(Expr operand, int slot, Ty ty, Expr okValue) implements Expr {}
+    public record Propagate(Expr operand, int slot, Ty ty, Expr okValue, String errCls) implements Expr {}
     /** `try[E] body`: `body` (already boxed, or Unit) inside a handler for `exc`; the result is `Result.ok(value)`, or `Result.err(caught)`. `ty` is the Result type. */
     public record TryCatch(Expr body, String exc, Ty ty) implements Expr {}
     /** `Point(1, 2)`: the canonical constructor of a record class. `desc` is the constructor descriptor. */

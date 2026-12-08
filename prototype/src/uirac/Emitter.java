@@ -556,7 +556,8 @@ public final class Emitter {
                 c.astore(p.slot());
                 Label ok = c.newLabel();
                 c.aload(p.slot()).invokevirtual(RESULT, "isOk", MethodTypeDesc.of(ConstantDescs.CD_boolean)).ifne(ok);
-                c.aload(p.slot()).areturn();
+                c.aload(p.slot()).loadConstant(ClassDesc.ofInternalName(p.errCls())).loadConstant("`?`");
+                c.invokestatic(RESULT, "propagated", MethodTypeDesc.of(RESULT, RESULT, ClassDesc.of("java.lang.Class"), STRING)).areturn();
                 c.labelBinding(ok);
                 if (p.okValue() != null) expr(c, self, p.okValue());
             }
