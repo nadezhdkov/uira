@@ -226,6 +226,7 @@ public final class CompilerTest {
         rejects("ann_hidden", "U0234", 5);
         rejects("ann_big_array", "U0238", 3);
         rejects("ann_big_string", "U0238", 3);
+        rejects("private_type", "U0901", 2);
         rejects("class_extend_final", "U0218", 3);
         rejects("class_extend_unknown", "U0201", 2);
         rejects("class_extend_record", "U0218", 3);

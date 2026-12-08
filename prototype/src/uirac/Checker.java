@@ -206,6 +206,7 @@ public final class Checker {
         for (var e : slots.entrySet()) notes.put(comp, e.getKey(), e.getValue());
     }
 
+    private final Set<String> failedImports = new HashSet<>();      // imports that were reported: their uses do not add errors
     private Module.ClassSym curClass;          // the class whose members are being checked, or null
     private boolean inInit;                    // checking the body of an `init`
     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
@@ -269,10 +270,12 @@ public final class Checker {
             } else if (sym != null) {                                           // a function of the program being compiled
                 imported.put(simple, sym);
             } else if (hidden != null) {
+                failedImports.add(simple);
                 report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
             } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
                 classes.put(simple, name.replace('.', '/'));
             } else {
+                failedImports.add(simple);
                 report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
             }
         }
@@ -370,6 +373,11 @@ public final class Checker {
                     else cs.superSym = sup;
                 }
             }
+        }
+        if (cd.superName() != null && cs.superSym == null) {                 // named, yet unusable: reported above, unless it is an interface
+            String sc = classes.get(cd.superName());
+            Module.ClassSym named = sc == null ? null : module.classByClass(sc);
+            cs.superError = named == null || !named.iface;
         }
         Set<String> names = new HashSet<>();
         for (Module.FieldSym f : cs.fields) {
@@ -910,7 +918,7 @@ public final class Checker {
             beforeSuper = false;
             stmts = stmts.subList(1, stmts.size());
             Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
-            if (cs.superSym == null) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call"));
+            if (cs.superSym == null) { if (!cs.superError) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call")); }
             else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
             else {
                 StringBuilder d = new StringBuilder("(");
@@ -1160,6 +1168,7 @@ public final class Checker {
         if (imp != null) return imp;
         Module.FnSym hidden = module.privateOf(pkg, name);
         if (hidden != null) { report(Diag.at("U0502", at, "`" + name + "` is private to `" + hidden.unit.fileName() + "`")); return null; }
+        if (failedImports.contains(name)) return null;                 // its import was already reported
         report(Diag.at("U0201", at, "unknown function `" + name + "`", "a function of another package needs `import package." + name + "`"));
         return null;
     }

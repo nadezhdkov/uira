@@ -256,6 +256,11 @@ public final class Parser {
         while (!peek().kind.equals("eof")) {
             Pos ap = peek().pos;
             List<Annot> as = annots();
+            if ((is("pub") || is("private")) && List.of("record", "enum", "class", "interface", "open").contains(toks.get(i + 1).text)) {
+                // `pub` on a type is accepted: every type is public in the class file, and what is module-internal is the compiler's rule (ADR 0004)
+                if (is("private")) throw new ParseError(Diag.at("U0901", peek().pos, "a `private` type is not supported yet", "types are module-internal or `pub`"));
+                i++;
+            }
             if (is("record")) records.add(noted(record(), as));
             else if (is("enum")) { if (!as.isEmpty()) throw new ParseError(Diag.at("U0901", ap, "an annotation on an enum is not supported yet")); enums.add(enumDecl()); }
             else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(noted(classDecl(), as));
@@ -404,6 +409,7 @@ public final class Parser {
 
     private TypeRef type() {
         Pos p = peek().pos;
+        if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
         boolean nullable = accept("?");
         return new TypeRef(p, ident().text, nullable);
     }
