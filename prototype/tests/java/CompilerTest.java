@@ -408,6 +408,14 @@ public final class CompilerTest {
         rejects("lambda_generic_arity", "U0216", 6);               // `BiFunction.apply` takes 2 parameters
         rejects("lambda_generic_array", "U0901", 6);               // `T[] all(T)`: a type variable inside another type
         rejects("lambda_generic_list", "U0901", 6);                // `List<T> wrap(T)`
+        rejects("construct_type_args", "U0202", 6);                // `Cell<T>` takes one type argument
+        rejects("construct_no_type_args", "U0202", 6);             // a generic class needs its type arguments written
+        rejects("construct_abstract", "U0203", 6);
+        rejects("construct_interface", "U0203", 6);
+        rejects("construct_wrong_arg", "U0203", 6);               // no `Cell(Int)` for a `Cell[String]`
+        rejects("construct_no_overload", "U0203", 6);              // no `Counter(Bool)`
+        rejects("construct_unknown", "U0203", 6);
+        rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface
         rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null
         rejects("array_unit", "U0202", 2);
 

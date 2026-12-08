@@ -6,3 +6,5 @@ null_array_element
 boxed_array
 varargs
 callback_null_argument
+generic_read
+optional_null

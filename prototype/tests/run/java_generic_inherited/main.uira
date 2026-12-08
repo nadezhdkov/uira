@@ -1,0 +1,8 @@
+package java_generic_inherited
+
+import demo.gen.Boxes
+
+fn main() {
+    let n = Boxes.Names()
+    println(n.get() ?? "null from Java")
+}

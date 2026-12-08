@@ -1,0 +1,26 @@
+package java_construct
+
+import demo.gen.Boxes
+import java.lang.StringBuilder
+
+fn main() {
+    let a = Boxes.Cell[String]("hi")
+    println(a.show())
+    println(a.sure())
+    let n = Boxes.Cell[Int](41)
+    println(n.sure() + 1)
+    let empty = Boxes.Cell[String]()
+    println(empty.get() ?? "no value")
+    let p = Boxes.Pair[String, String]("k", "v")
+    println("{p.first()}={p.second()}")
+    let p3 = Boxes.Pair[String, String]("x", "y", "ignored")
+    println(p3.second())
+    println(Boxes.Runner({ -> "forced" }).run())
+    println(Boxes.Counter().next())
+    println(Boxes.Counter(5).next())
+    println(Boxes.Counter("four").next())
+    println(Boxes.Counter(7L).next())
+    let sb = StringBuilder()
+    sb.append("built")
+    println(sb.toString())
+}

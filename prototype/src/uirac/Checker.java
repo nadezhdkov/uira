@@ -864,14 +864,69 @@ public final class Checker {
     private static final Ty OBJECT_NONNULL = new Ty.Ref("java/lang/Object", false);
 
     /** `MutList[String]()`: an `ArrayList` (a `LinkedHashMap`, a `LinkedHashSet`) typed as the Java interface with its arguments (ADR 0006). */
-    private Ir.Expr construct(Construct k) {
+    private Ir.Expr construct(Construct k, Env env) {
         Ty.MutKind mk = Ty.mutNamed(k.name());
-        if (mk == null) return unsupportedExpr(k.pos(), "`" + k.name() + "[...]()`: only `MutList`, `MutMap` and `MutSet` are built with type arguments");
+        if (mk == null) return javaConstruct(k, env);
         if (k.typeArgs().size() != mk.arity()) { report(Diag.at("U0202", k.pos(), "`" + mk.name() + "` takes " + mk.arity() + " type argument" + (mk.arity() == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (!k.args().isEmpty()) { report(Diag.at("U0204", k.pos(), "`" + mk.name() + "(...)` takes no arguments yet")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         List<Ty> targs = new ArrayList<>();
         for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR); targs.add(x); }
         return new Ir.Cast(new Ir.New(mk.impl(), "()V", List.of(), new Ty.Ref(mk.impl(), false)), new Ty.Ref(mk.iface(), false, targs, false));
+    }
+
+    private Ty.Ref ctorTy;                    // while a Java constructor call is resolved: the class with its type arguments
+
+    /**
+     * `Hostile.Box[String]()`, `Pair[String, Int]("a", 1)`: a Java class given its type arguments and called (ADR 0019). Its constructors are resolved
+     * like a static method's overloads, with the type arguments for its type parameters. The class must be public and concrete, and every type
+     * parameter needs an argument. A class that takes no type parameter is built as `Name()` once that is supported; here the brackets are required.
+     */
+    private Ir.Expr javaConstruct(Construct k, Env env) {
+        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
+        String cls = classNamed(k.name());
+        if (cls == null || java.find(cls).isEmpty()) { report(Diag.at("U0203", k.pos(), "unknown class `" + k.name() + "`", "import it, or use `MutList`, `MutMap` or `MutSet`")); return bad; }
+        String simple = cls.substring(cls.lastIndexOf('/') + 1);
+        if (java.isInterface(cls) || java.isAbstract(cls)) { report(Diag.at("U0203", k.pos(), "`" + simple + "` is " + (java.isInterface(cls) ? "an interface" : "abstract") + " and cannot be constructed")); return bad; }
+        int tc = java.typeParamCount(cls);
+        if (k.typeArgs().size() != tc) { report(Diag.at("U0202", k.pos(), "`" + simple + "` takes " + tc + " type argument" + (tc == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return bad; }
+        List<Ty> targs = new ArrayList<>();
+        for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return bad; targs.add(x); }
+        List<Ir.Expr> args = new ArrayList<>();
+        for (Expr a : k.args()) args.add(a instanceof Lambda ? new Ir.Lit(null, Ty.Prim.NULL) : expr(a, env));
+        int before = diags.size();
+        Ir.Expr r = javaNew(k.pos(), cls, targs, k.args(), args, env);
+        for (Expr a : k.args())
+            if (a instanceof Lambda l && !converted.contains(l)) {            // a lambda no constructor parameter took
+                converted.add(l);
+                if (diags.size() != before) return r;
+                report(Diag.at("U0202", l.pos(), "a lambda can only be passed to a Java method or constructor whose parameter is a functional interface"));
+                return bad;
+            }
+        return r;
+    }
+
+    /** Is `cls` a Java class the program can construct (not one of the program's own classes, records or enums)? */
+    private boolean isJavaClass(String cls) {
+        return cls != null && module.classByClass(cls) == null && module.recordByClass(cls) == null && module.enumByClass(cls) == null && java.find(cls).isPresent();
+    }
+
+    /** `Name(args)` or `Outer.Name(args)` for a Java class that takes no type parameters: arguments are already checked. */
+    private Ir.Expr javaConstructPlain(Syntax.Pos pos, String cls, List<Expr> ast, List<Ir.Expr> args, Env env) {
+        String simple = cls.substring(cls.lastIndexOf('/') + 1);
+        if (java.isInterface(cls) || java.isAbstract(cls)) { report(Diag.at("U0203", pos, "`" + simple + "` is " + (java.isInterface(cls) ? "an interface" : "abstract") + " and cannot be constructed")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        int tc = java.typeParamCount(cls);
+        if (tc != 0) { report(Diag.at("U0202", pos, "`" + simple + "` takes " + tc + " type argument" + (tc == 1 ? "" : "s") + ", not 0", "write them: `" + simple + "[...](...)`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        return javaNew(pos, cls, List.of(), ast, args, env);
+    }
+
+    private Ir.Expr javaNew(Syntax.Pos pos, String cls, List<Ty> targs, List<Expr> ast, List<Ir.Expr> args, Env env) {
+        boolean badArgs = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
+        Ty.Ref self = new Ty.Ref(cls, false, targs, false);
+        Ty.Ref saved = ctorTy;
+        ctorTy = self;
+        argEnv = env;
+        try { return member(new Call(pos, null, "<init>", ast), cls, new Ir.Lit(null, self), args, badArgs, false); }
+        finally { ctorTy = saved; }
     }
 
     private Ir.Expr unsupportedExpr(Syntax.Pos at, String what) { unsupported(at, what); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -969,7 +1024,7 @@ public final class Checker {
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             case ListLit l -> { return listLit(l, env); }
-            case Construct k -> { return construct(k); }
+            case Construct k -> { return construct(k, env); }
             case IfExpr i -> { return ifExpr(i, env); }
             case Coalesce k -> { return coalesce(k, env); }
             case LongLit l -> {
@@ -1799,6 +1854,8 @@ public final class Checker {
             report(Diag.at("U0219", c.pos(), "`main` is the entry point and cannot be called"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
+        if (c.recv() == null && !isDeclared(c.name()) && Character.isUpperCase(c.name().charAt(0)) && isJavaClass(classNamed(c.name())))
+            return javaConstructPlain(c.pos(), classNamed(c.name()), c.args(), args, env);          // `StringBuilder()`: a Java class is built like a function call
         if (c.recv() == null) {                       // a function of the program: this file, this package, or an import
             Module.FnSym sym = lookupFn(c.name(), c.pos());
             if (sym == null) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1813,6 +1870,9 @@ public final class Checker {
         // `Class.method(...)`: a static call, when the name is a class and not a variable.
         if (c.recv() instanceof Name n && !env.types.containsKey(n.name()) && classes.containsKey(n.name())) {
             String owner = classes.get(n.name());
+            String nested = owner + "$" + c.name();
+            if (Character.isUpperCase(c.name().charAt(0)) && java.methods(owner, c.name()).isEmpty() && isJavaClass(nested))
+                return javaConstructPlain(c.pos(), nested, c.args(), args, env);                  // `Outer.Inner(...)`
             argEnv = env;
             return member(c, owner, null, args, bad, true);
         }
@@ -1875,11 +1935,12 @@ public final class Checker {
         if (java.find(owner).isEmpty()) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (!java.isPublic(owner)) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         List<JavaIndex.Method> candidates = new ArrayList<>();
+        boolean ctor = ctorTy != null && c.name().equals("<init>");
         for (JavaIndex.Method m : java.methods(owner, c.name()))
-            if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
+            if (m.isStatic() == wantStatic && m.params().size() == args.size() && (!ctor || m.owner().equals(owner))) candidates.add(m);
         List<JavaIndex.Method> varargs = new ArrayList<>();                 // `String...`: the arguments from the last parameter on are packed into an array
         for (JavaIndex.Method m : java.methods(owner, c.name()))
-            if (m.isStatic() == wantStatic && m.varargs() && args.size() >= m.params().size() - 1 && m.params().get(m.params().size() - 1) instanceof Ty.Ref lp && lp.isArray()) varargs.add(m);
+            if (m.isStatic() == wantStatic && m.varargs() && args.size() >= m.params().size() - 1 && m.params().get(m.params().size() - 1) instanceof Ty.Ref lp && lp.isArray() && (!ctor || m.owner().equals(owner))) varargs.add(m);
         if (candidates.isEmpty() && varargs.isEmpty()) {
             report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1921,7 +1982,7 @@ public final class Checker {
             packed = !fit.isEmpty();
         }
         if (fit.size() != 1) {
-            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no " + (ctor ? "constructor of `" + owner.substring(owner.lastIndexOf('/') + 1) + "`" : "overload of `" + c.name() + "`") + " takes (" : "`" + (ctor ? owner.substring(owner.lastIndexOf('/') + 1) : c.name()) + "` is ambiguous for (")
                     + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
@@ -1972,6 +2033,7 @@ public final class Checker {
         // the declaring class can be package-private while the public subclass is not.
         boolean ownerIface = java.isInterface(owner);
         String kind = wantStatic ? (ownerIface ? "static-interface" : "static") : ownerIface ? "interface" : "virtual";
+        if (ctor) return new Ir.New(owner, m.desc(), args, ctorTy);
         Ir.Expr call = new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
         if (generic != null && m.retVar() >= 0) {                        // `V get(Object)`: the result is a `?V` (an unannotated Java return), or a `V` when a stub says non-null
             Ty elem = generic.args().get(m.retVar());
