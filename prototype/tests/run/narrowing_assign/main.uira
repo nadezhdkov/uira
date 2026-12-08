@@ -1,0 +1,25 @@
+package narrowing_assign
+
+fn length(s: ?String) -> Int {
+    var t = s
+    if t == null { return -1 }
+    println(t.length())
+    t = null
+    return 0
+}
+
+fn loop(start: ?String) -> Int {
+    var cur = start
+    var n = 0
+    while n < 3 {
+        if cur != null { n = n + cur.length() } else { n = n + 1 }
+        cur = null
+    }
+    return n
+}
+
+fn main() {
+    println(length("abc"))
+    println(length(null))
+    println(loop("xy"))
+}

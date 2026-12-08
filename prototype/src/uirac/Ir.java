@@ -22,7 +22,13 @@ public final class Ir {
     public record Print(Expr arg, boolean newline) implements Expr { public Ty ty() { return Ty.Prim.UNIT; } }
 
     public sealed interface Stmt {}
+    /** `init` is null for `var x: T` without a value: the slot exists, and may not be read before an Assign on every path. */
     public record Let(String name, int slot, Ty ty, Expr init) implements Stmt {}
+    public record Assign(String name, int slot, Ty ty, Expr value) implements Stmt {}
+    /** `step` runs after the body and on `continue` (the increment of a `for`). */
+    public record While(Expr cond, List<Stmt> body, List<Stmt> step) implements Stmt {}
+    public record Break() implements Stmt {}
+    public record Continue() implements Stmt {}
     public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
     public record Return(Expr value) implements Stmt {}
     public record Do(Expr expr) implements Stmt {}
@@ -48,7 +54,15 @@ public final class Ir {
         String pad = "  ".repeat(depth);
         for (Stmt s : ss) {
             switch (s) {
-                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(" = ").append(show(l.init)).append("\n");
+                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(l.init == null ? "" : " = " + show(l.init)).append("\n");
+                case Assign a -> b.append(pad).append(a.name).append("#").append(a.slot).append(" = ").append(show(a.value)).append("\n");
+                case Break x -> b.append(pad).append("break\n");
+                case Continue x -> b.append(pad).append("continue\n");
+                case While w -> {
+                    b.append(pad).append("while ").append(show(w.cond)).append("\n");
+                    stmts(b, w.body, depth + 1);
+                    if (!w.step.isEmpty()) { b.append(pad).append("step\n"); stmts(b, w.step, depth + 1); }
+                }
                 case Return r -> b.append(pad).append("return").append(r.value == null ? "" : " " + show(r.value)).append("\n");
                 case Do d -> b.append(pad).append(show(d.expr)).append("\n");
                 case If i -> {

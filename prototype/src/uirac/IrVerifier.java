@@ -9,6 +9,7 @@ import java.util.*;
 public final class IrVerifier {
     private final List<String> problems = new ArrayList<>();
     private Set<Integer> proven = new HashSet<>();
+    private Set<Integer> uninit = new HashSet<>();
     private String where = "";
 
     private IrVerifier() {}
@@ -29,41 +30,84 @@ public final class IrVerifier {
         if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
         boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
         // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
-        boolean ends = block(fn.body(), slots, new HashSet<>(), fn.ret(), isMain ? 1 : fn.params().size());
+        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), isMain ? 1 : fn.params().size());
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
 
-    /** Returns true when the block always returns. `slots` is the scope: slot to declared type. */
-    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Ty ret, int firstLet) {
+    /** The slots a list of statements assigns, anywhere inside it. */
+    private static Set<Integer> assignedSlots(List<Ir.Stmt> ss) {
+        Set<Integer> out = new HashSet<>();
+        for (Ir.Stmt s : ss) switch (s) {
+            case Ir.Assign a -> out.add(a.slot());
+            case Ir.If i -> { out.addAll(assignedSlots(i.then())); out.addAll(assignedSlots(i.otherwise())); }
+            case Ir.While w -> { out.addAll(assignedSlots(w.body())); out.addAll(assignedSlots(w.step())); }
+            default -> { }
+        }
+        return out;
+    }
+
+    /** Set by `block` for its caller: the `var`s still unassigned where the block ends. */
+    private Set<Integer> outUninit = new HashSet<>();
+    private final Deque<boolean[]> loops = new ArrayDeque<>();      // per enclosing loop: did a `break` target it
+
+    /** Returns true when control cannot reach the end of the block (`return`, `break`, `continue`, a loop that never ends). `slots` is the scope: slot to declared type. */
+    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Set<Integer> uninitIn, Ty ret, int firstLet) {
         Map<Integer, Ty> slots = new HashMap<>(scope);
-        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check that dominates this point
+        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
+        Set<Integer> uninit = new HashSet<>(uninitIn);          // `var`s not yet assigned on every path to here
         this.proven = narrowed;
+        this.uninit = uninit;
         boolean ends = false;
         for (Ir.Stmt s : body) {
-            if (ends) bad("a statement after a `return`");
+            if (ends) bad("a statement after a `return`, `break` or `continue`");
+            this.proven = narrowed;
+            this.uninit = uninit;
             switch (s) {
                 case Ir.Let l -> {
-                    this.proven = narrowed;
-                    Ty init = expr(l.init(), slots);
+                    Ty init = l.init() == null ? null : expr(l.init(), slots);
                     if (l.slot() < firstLet) bad("`let " + l.name() + "` uses slot " + l.slot() + ", which belongs to a parameter");
                     if (slots.containsKey(l.slot())) bad("`let " + l.name() + "` reuses the live slot " + l.slot());
                     if (l.ty() == Ty.Prim.UNIT || l.ty() == Ty.Prim.NULL || l.ty() == Ty.Prim.ERROR) bad("`let " + l.name() + "` has type " + l.ty().show());
-                    if (!accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
+                    if (init != null && !accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
                     slots.put(l.slot(), l.ty());
+                    if (init == null) uninit.add(l.slot());
                 }
-                case Ir.Do d -> { this.proven = narrowed; expr(d.expr(), slots); }
+                case Ir.Assign a -> {
+                    Ty v = expr(a.value(), slots);
+                    Ty declared = slots.get(a.slot());
+                    if (declared == null) bad("`" + a.name() + "` is assigned in slot " + a.slot() + ", which is not in scope");
+                    else {
+                        if (!declared.equals(a.ty())) bad("`" + a.name() + "` is " + declared.show() + " but is assigned as " + a.ty().show());
+                        if (!accepts(declared, v)) bad("`" + a.name() + "` of type " + declared.show() + " assigned " + v.show());
+                        if (declared instanceof Ty.Ref d && d.nullable() && v instanceof Ty.Ref vr && !vr.nullable()) narrowed.add(a.slot()); else narrowed.remove(a.slot());
+                    }
+                    uninit.remove(a.slot());
+                }
+                case Ir.Do d -> expr(d.expr(), slots);
                 case Ir.Return r -> {
                     if (r.value() == null) { if (ret != Ty.Prim.UNIT) bad("`return` without a value in a function returning " + ret.show()); }
                     else {
-                        this.proven = narrowed;
                         Ty t = expr(r.value(), slots);
                         if (ret == Ty.Prim.UNIT) bad("`return` with a value in a function returning Unit");
                         else if (!accepts(ret, t)) bad("returns " + t.show() + " from a function returning " + ret.show());
                     }
                     ends = true;
                 }
+                case Ir.Break b -> { if (loops.isEmpty()) bad("`break` outside a loop"); else loops.peek()[0] = true; ends = true; }
+                case Ir.Continue k -> { if (loops.isEmpty()) bad("`continue` outside a loop"); ends = true; }
+                case Ir.While w -> {
+                    Set<Integer> assigned = assignedSlots(w.body()); assigned.addAll(assignedSlots(w.step()));
+                    narrowed.removeAll(assigned);                  // the body may run before the condition is evaluated again
+                    if (expr(w.cond(), slots) != Ty.Prim.BOOL) bad("the condition of a `while` is not Bool");
+                    loops.push(new boolean[1]);
+                    block(w.body(), slots, narrowed, uninit, ret, firstLet);
+                    boolean broke = loops.pop()[0];
+                    // the step runs in the scope of the loop, not of the body; a `break` or `continue` there would have nothing to target
+                    block(w.step(), slots, narrowed, uninit, ret, firstLet);
+                    ends |= w.cond() instanceof Ir.Lit lit && Boolean.TRUE.equals(lit.value()) && !broke;
+                    this.proven = narrowed; this.uninit = uninit;
+                }
                 case Ir.If i -> {
-                    this.proven = narrowed;
                     if (expr(i.cond(), slots) != Ty.Prim.BOOL) bad("the condition of an `if` is not Bool");
                     // `x == null` / `x != null` on a nullable local proves it non-null in one branch, and after the `if` when the other ends.
                     int nullTest = -1; boolean nonNullWhenTrue = false;
@@ -73,13 +117,28 @@ public final class IrVerifier {
                     }
                     Set<Integer> thenSet = new HashSet<>(narrowed), elseSet = new HashSet<>(narrowed);
                     if (nullTest >= 0) (nonNullWhenTrue ? thenSet : elseSet).add(nullTest);
-                    boolean a = block(i.then(), slots, thenSet, ret, firstLet), b = block(i.otherwise(), slots, elseSet, ret, firstLet);
-                    this.proven = narrowed;
-                    if (nullTest >= 0 && (nonNullWhenTrue ? b : a)) narrowed.add(nullTest);
-                    ends |= !i.otherwise().isEmpty() && a && b;
+                    boolean a = block(i.then(), slots, thenSet, uninit, ret, firstLet);
+                    Set<Integer> thenUninit = outUninit;
+                    boolean b = block(i.otherwise(), slots, elseSet, uninit, ret, firstLet);
+                    Set<Integer> elseUninit = outUninit;
+                    this.proven = narrowed; this.uninit = uninit;
+                    if (!(a && b)) {                                // a `var` is assigned after the `if` only if every branch that continues assigned it
+                        Set<Integer> still = new HashSet<>();
+                        if (!a) still.addAll(thenUninit);
+                        if (!b) still.addAll(elseUninit);
+                        still.retainAll(slots.keySet());
+                        uninit.clear(); uninit.addAll(still);
+                    }
+                    Set<Integer> assignedThen = assignedSlots(i.then()), assignedElse = assignedSlots(i.otherwise());
+                    narrowed.removeAll(assignedThen); narrowed.removeAll(assignedElse);
+                    boolean nullBranchEnds = nonNullWhenTrue ? b : a;
+                    boolean survivorAssigns = (nonNullWhenTrue ? assignedThen : assignedElse).contains(nullTest);
+                    if (nullTest >= 0 && nullBranchEnds && !survivorAssigns) narrowed.add(nullTest);
+                    ends |= a && b;
                 }
             }
         }
+        this.outUninit = uninit;
         return ends;
     }
 
@@ -103,6 +162,7 @@ public final class IrVerifier {
                 // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
                 if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
                     bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
+                else if (uninit.contains(l.slot())) bad("`" + l.name() + "` is read before it is assigned on every path");
                 else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
                     bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
                 return l.ty();

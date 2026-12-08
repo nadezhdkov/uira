@@ -26,7 +26,16 @@ public final class Syntax {
     public record Call(Pos pos, Expr recv, String name, List<Expr> args) implements Expr {}
 
     public sealed interface Stmt { Pos pos(); }
-    public record Let(Pos pos, String name, TypeRef type, Expr init) implements Stmt {}
+    /** `let x = e` (immutable) or `var x = e` / `var x: T` (mutable; without a value it must be assigned before it is read). */
+    public record Let(Pos pos, String name, TypeRef type, Expr init, boolean mutable) implements Stmt {}
+    public record Assign(Pos pos, String name, Expr value) implements Stmt {}
+    public record While(Pos pos, Expr cond, List<Stmt> body) implements Stmt {}
+    /** `for i in from..to { }`: `to` is exclusive. */
+    public record ForRange(Pos pos, String var, Expr from, Expr to, List<Stmt> body) implements Stmt {}
+    /** `for x in collection { }`: parsed, reported as unsupported until arrays and generics exist. */
+    public record ForIn(Pos pos, String var, Expr collection, List<Stmt> body) implements Stmt {}
+    public record Break(Pos pos) implements Stmt {}
+    public record Continue(Pos pos) implements Stmt {}
     public record If(Pos pos, Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
     public record Return(Pos pos, Expr value) implements Stmt {}
     public record Do(Pos pos, Expr expr) implements Stmt {}
