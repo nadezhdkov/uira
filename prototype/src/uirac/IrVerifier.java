@@ -112,10 +112,19 @@ public final class IrVerifier {
                 if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("print of " + t.show());
                 return Ty.Prim.UNIT;
             }
+            case Ir.Concat cc -> {
+                if (cc.parts().isEmpty()) bad("an empty concatenation");
+                for (Ir.Expr part : cc.parts()) {
+                    Ty t = expr(part, slots);
+                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("a `{...}` part of type " + t.show());
+                }
+                return Ty.STRING;
+            }
             case Ir.Bin b -> {
                 Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
                 switch (b.op()) {
-                    case "+", "-" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
+                    case "&&", "||" -> { if (l != Ty.Prim.BOOL || r != Ty.Prim.BOOL || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Bool, Bool -> Bool"); }
+                    case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
                     case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
                     case "==", "!=" -> {
                         boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && a.cls().equals(c.cls());

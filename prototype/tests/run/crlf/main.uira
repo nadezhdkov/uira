@@ -1,0 +1,8 @@
+package crlf
+
+fn main() {
+    println("""
+        a
+          b
+        """)
+}

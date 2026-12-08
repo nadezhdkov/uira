@@ -21,8 +21,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 1 | Feature and operator matrix, annotation decision, executable acceptance corpus | in review ([matrix](language/m1-matrix.md), [corpus](../tests/m1/README.md)) |
 | 2 | **Multi-file symbol collection, signatures and name resolution** | in review: forward references, mutual recursion across files, owner collisions, visibility ([prototype](../prototype/README.md)) |
 | 3 | Checked IR separate from emission | in review: the IR was already separate; adds an IR verifier (`IrVerifier`, U0999) |
-| 4 | Dependency-free runtime (`uira-runtime`) | in review: [`runtime/`](../runtime/README.md), `Panic.exit`, checked `Int` through `Ints`, `println`/`print`, `fn main()`; the first corpus case runs |
-| 5 | Integer operations and conversions | overflow, division edges, wrapping operators |
+| 4 | Dependency-free runtime (`uira-runtime`) | done: [`runtime/`](../runtime/README.md), `Panic.exit`, checked `Int` through `Ints`, `println`/`print`, `fn main()`; the first corpus case runs |
+| 5 | Integer operations and conversions | in review: `Int` `+ - * / %` checked, `+% -% *%` wrapping, unary `-`, `&& \|\| !`, string interpolation and text blocks, `==` on text compares content. `Long` and conversions are not in this PR (U0901) |
 | 6 | Control flow and definite assignment | loops, exits, merge points |
 | 7 | Records | constructors, equality, hashing, display, Java reflection |
 | 8 | Sealed enums with data and exhaustive `match` | payloads, Java switches |

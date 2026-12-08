@@ -50,6 +50,6 @@ code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLE
 ## Known shortcuts
 
 Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
-`Int` overflow is a `uira.rt.Panic` through `uira.rt.Ints` (`+` and `-` only so far). No generics, records, enums, `Result`, lambdas, `long`, `double`
+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No generics, records, enums, `Result`, lambdas, `long`, `double`
 or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
 hand-written runtime of ADR 0002.

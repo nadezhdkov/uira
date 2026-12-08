@@ -1,0 +1,7 @@
+package bad
+fn main() {
+    println("""
+        ok
+      less
+        """)
+}

@@ -5,7 +5,9 @@ import uirac.Syntax.*;
 
 /** Lexer and recursive-descent parser. Statements end at a newline or a `}`; the prototype reads them without separators. */
 public final class Parser {
-    private record Tok(String kind, String text, Pos pos) {}   // kind: id, int, str, p (punctuation), eof
+    private record Tok(String kind, String text, Pos pos, List<Object> parts, int endLine) {   // kind: id, int, str, p (punctuation), eof
+        Tok(String kind, String text, Pos pos) { this(kind, text, pos, null, pos.line()); }
+    }
 
     @SuppressWarnings("serial")
     public static final class ParseError extends RuntimeException {
@@ -16,45 +18,143 @@ public final class Parser {
 
     private final List<Tok> toks = new ArrayList<>();
     private int i;
+    private int line = 1, col = 1;
+
+    /** A `{expr}` inside a string, kept as source text with the position of its first character. */
+    private record Embedded(String src, int line, int col) {}
 
     public static File parse(String src) {
-        Parser p = new Parser(src);
+        Parser p = new Parser(src.replace("\r\n", "\n"), 1, 1);
         return p.file();
     }
 
-    private Parser(String s) {
-        int line = 1, col = 1, n = s.length();
+    private Parser(String s, int line0, int col0) {
+        line = line0; col = col0;
+        int n = s.length();
         for (int k = 0; k < n; ) {
             char c = s.charAt(k);
             Pos pos = new Pos(line, col);
             if (c == '\n') { line++; col = 1; k++; continue; }
             if (Character.isWhitespace(c)) { col++; k++; continue; }
             if (c == '/' && k + 1 < n && s.charAt(k + 1) == '/') { while (k < n && s.charAt(k) != '\n') k++; continue; }
+            boolean raw = c == 'r' && k + 1 < n && s.charAt(k + 1) == '"';
+            if (raw || c == '"') { k = string(s, k + (raw ? 1 : 0), raw, pos); continue; }
             if (Character.isLetter(c) || c == '_') {
                 int e = k; while (e < n && (Character.isLetterOrDigit(s.charAt(e)) || s.charAt(e) == '_')) e++;
                 toks.add(new Tok("id", s.substring(k, e), pos)); col += e - k; k = e; continue;
             }
             if (Character.isDigit(c)) {
                 int e = k; while (e < n && Character.isDigit(s.charAt(e))) e++;
-                toks.add(new Tok("int", s.substring(k, e), pos)); col += e - k; k = e; continue;
-            }
-            if (c == '"') {
-                StringBuilder b = new StringBuilder(); int e = k + 1;
-                while (e < n && s.charAt(e) != '"' && s.charAt(e) != '\n') {
-                    char d = s.charAt(e);
-                    if (d == '\\' && e + 1 < n) { e++; d = switch (s.charAt(e)) { case 'n' -> '\n'; case 't' -> '\t'; case '"' -> '"'; case '\\' -> '\\';
-                        default -> throw new ParseError(Diag.at("U0102", new Pos(line, col + e - k), "unknown escape `\\" + s.charAt(e) + "`")); }; }
-                    b.append(d); e++;
-                }
-                if (e >= n || s.charAt(e) != '"') throw new ParseError(Diag.at("U0102", pos, "unterminated string"));
-                toks.add(new Tok("str", b.toString(), pos)); col += e + 1 - k; k = e + 1; continue;
+                if (e < n && (Character.isLetter(s.charAt(e)) || s.charAt(e) == '_'))
+                    throw new ParseError(Diag.at("U0901", pos, "this numeric literal is not supported yet", "only `Int` literals exist in M1; `Long` and `Float` come later"));
+                toks.add(new Tok("int", s.substring(k, e), pos));
+                col += e - k; k = e; continue;
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
-            if (List.of("->", "==", "!=", "<=", ">=").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
-            if ("(){}:,.+-<>=?".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if ("(){}:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
         toks.add(new Tok("eof", "end of file", new Pos(line, col)));
+    }
+
+    /**
+     * Lexes a string whose opening quote is at `k` (`raw` strings start one character earlier, at `r`). Handles `"..."`, `"""..."""`,
+     * escapes, `{expr}` parts and, for a block, the indentation rule: the closing line's indentation is removed from every line, and the
+     * first and last line breaks are not part of the string. Returns the index after the closing quote.
+     */
+    private int string(String s, int k, boolean raw, Pos pos) {
+        int n = s.length();
+        boolean block = s.startsWith("\"\"\"", k);
+        int start = k + (block ? 3 : 1);
+        int e = start, depth = 0;
+        while (true) {
+            if (e >= n) throw new ParseError(Diag.at("U0102", pos, "unterminated string"));
+            char c = s.charAt(e);
+            if (depth == 0) {
+                if (block ? s.startsWith("\"\"\"", e) : c == '"') break;
+                if (c == '\n' && !block) throw new ParseError(Diag.at("U0102", pos, "unterminated string", "use \"\"\" for a string over several lines"));
+                if (!raw && c == '\\') { e += 2; continue; }
+                if (!raw && c == '{') depth = 1;
+            } else if (c == '{') depth++;
+            else if (c == '}') depth--;
+            else if (c == '"') e = skipInner(s, e, n);     // a string inside `{...}`: skip it whole
+            e++;
+        }
+        String body = s.substring(start, e);
+        int end = e + (block ? 3 : 1);
+        int[] indent = {0};
+        if (block) body = dedent(body, pos, indent);
+        List<Object> parts = raw ? List.of(body) : pieces(body, pos, block, indent[0]);
+        for (int q = k - (raw ? 1 : 0); q < end; q++) { if (s.charAt(q) == '\n') { line++; col = 1; } else col++; }
+        toks.add(new Tok("str", body, pos, parts, line));
+        return end;
+    }
+
+    /** At the opening quote of a string inside `{...}`: the index of its closing quote. `r"..."` has no escapes. */
+    private static int skipInner(String s, int open, int n) {
+        boolean raw = open > 0 && s.charAt(open - 1) == 'r' && (open < 2 || !(Character.isLetterOrDigit(s.charAt(open - 2)) || s.charAt(open - 2) == '_'));
+        int e = open + 1;
+        while (e < n && s.charAt(e) != '"' && s.charAt(e) != '\n') { if (!raw && s.charAt(e) == '\\') e++; e++; }
+        return Math.min(e, n - 1);
+    }
+
+    /** The text block rule: drop the line break after the opening quotes and the one before the closing quotes, remove the closing line's indentation. */
+    private String dedent(String body, Pos pos, int[] indentOut) {
+        int nl = body.indexOf('\n');
+        if (nl < 0 || !body.substring(0, nl).isBlank()) throw new ParseError(Diag.at("U0102", pos, "a `\"\"\"` string starts on the line after the quotes"));
+        String rest = body.substring(nl + 1);
+        int last = rest.lastIndexOf('\n');
+        String closing = last < 0 ? rest : rest.substring(last + 1);
+        if (!closing.isBlank()) throw new ParseError(Diag.at("U0102", pos, "the closing `\"\"\"` must be on its own line"));
+        indentOut[0] = closing.length();
+        String lines = last < 0 ? "" : rest.substring(0, last);
+        StringBuilder out = new StringBuilder();
+        String[] ls = lines.isEmpty() && last < 0 ? new String[0] : lines.split("\n", -1);
+        for (int q = 0; q < ls.length; q++) {
+            String l = ls[q];
+            if (l.isBlank()) l = "";
+            else if (l.startsWith(closing)) l = l.substring(closing.length());
+            else throw new ParseError(Diag.at("U0102", new Pos(pos.line() + 1 + q, 1), "this line is indented less than the closing `\"\"\"`"));
+            out.append(q > 0 ? "\n" : "").append(l);
+        }
+        return out.toString();
+    }
+
+    /** Splits string content into literal text (escapes resolved) and `{expr}` parts. */
+    private List<Object> pieces(String body, Pos pos, boolean block, int indent) {
+        List<Object> out = new ArrayList<>();
+        StringBuilder lit = new StringBuilder();
+        for (int q = 0; q < body.length(); q++) {
+            char c = body.charAt(q);
+            if (c == '\\' && q + 1 < body.length()) {
+                char d = body.charAt(++q);
+                switch (d) {
+                    case 'n' -> lit.append('\n'); case 't' -> lit.append('\t'); case 'r' -> lit.append('\r'); case '0' -> lit.append('\0');
+                    case '"' -> lit.append('"'); case '\\' -> lit.append('\\'); case '{' -> lit.append('{'); case '}' -> lit.append('}');
+                    default -> throw new ParseError(Diag.at("U0102", pos, "unknown escape `\\" + d + "`"));
+                }
+            } else if (c == '{') {
+                int depth = 1, e = q + 1;
+                while (e < body.length() && depth > 0) {
+                    char d = body.charAt(e);
+                    if (d == '{') depth++; else if (d == '}') depth--;
+                    else if (d == '"') e = skipInner(body, e, body.length());
+                    e++;
+                }
+                if (depth != 0) throw new ParseError(Diag.at("U0102", pos, "`{` in a string is never closed", "write `\\{` for a brace"));
+                if (lit.length() > 0) { out.add(lit.toString()); lit.setLength(0); }
+                // Where the expression starts in the ORIGINAL source: a block's lines lost `indent` characters and start on the line after the quotes.
+                int lineStart = body.lastIndexOf('\n', q) + 1;
+                int lineIdx = (int) body.substring(0, q).chars().filter(x -> x == '\n').count();
+                int srcLine = block ? pos.line() + 1 + lineIdx : pos.line();
+                int srcCol = (q + 1 - lineStart) + 1 + (block ? indent : pos.col());
+                out.add(new Embedded(body.substring(q + 1, e - 1), srcLine, srcCol));
+                q = e - 1;
+            } else lit.append(c);
+        }
+        if (lit.length() > 0 || out.isEmpty()) out.add(lit.toString());
+        return out;
     }
 
     private Tok peek() { return toks.get(i); }
@@ -137,6 +237,18 @@ public final class Parser {
     }
 
     private Expr expr() {
+        Expr l = and();
+        while (is("||")) { Tok op = toks.get(i++); l = new Bin(op.pos, "||", l, and()); }
+        return l;
+    }
+
+    private Expr and() {
+        Expr l = cmp();
+        while (is("&&")) { Tok op = toks.get(i++); l = new Bin(op.pos, "&&", l, cmp()); }
+        return l;
+    }
+
+    private Expr cmp() {
         Expr l = add();
         for (String op : List.of("==", "!=", "<=", ">=", "<", ">")) {
             if (is(op)) { Pos p = peek().pos; i++; return new Bin(p, op, l, add()); }
@@ -145,18 +257,47 @@ public final class Parser {
     }
 
     private Expr add() {
-        Expr l = postfix();
-        while ((is("+") || is("-")) && peek().pos.line() == lastLine()) {
+        Expr l = mul();
+        while ((is("+") || is("-") || is("+%") || is("-%")) && peek().pos.line() == lastLine()) {
             Tok op = toks.get(i++);
-            l = new Bin(op.pos, op.text, l, postfix());
+            l = new Bin(op.pos, op.text, l, mul());
         }
         return l;
     }
 
-    private int lastLine() { return toks.get(i - 1).pos.line(); }
+    private Expr mul() {
+        Expr l = unary();
+        while ((is("*") || is("/") || is("%") || is("*%")) && peek().pos.line() == lastLine()) {
+            Tok op = toks.get(i++);
+            l = new Bin(op.pos, op.text, l, unary());
+        }
+        return l;
+    }
 
-    private Expr postfix() {
-        Expr e = primary();
+    private Expr unary() {
+        if (is("-") || is("!")) {
+            Tok op = toks.get(i++);
+            if (op.text.equals("-") && is_int()) {            // `-2147483648`: the minus belongs to the literal
+                Tok n = toks.get(i++);
+                return postfixRest(new IntLit(op.pos, -parseInt(n)));
+            }
+            return new Unary(op.pos, op.text, unary());
+        }
+        return postfix();
+    }
+
+    private boolean is_int() { return peek().kind.equals("int"); }
+
+    private static long parseInt(Tok t) {
+        try { return Long.parseLong(t.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0102", t.pos, "integer literal `" + t.text + "` is too large")); }
+    }
+
+    private int lastLine() { return toks.get(i - 1).endLine; }       // a text block ends on a later line than it starts
+
+    private Expr postfix() { return postfixRest(primary()); }
+
+    private Expr postfixRest(Expr e) {
         while (true) {
             if (is(".") && peek().pos.line() == lastLine()) {
                 i++;
@@ -180,12 +321,24 @@ public final class Parser {
     private Expr primary() {
         Tok t = peek();
         switch (t.kind) {
-            case "int" -> {
+            case "int" -> { i++; return new IntLit(t.pos, parseInt(t)); }
+            case "str" -> {
                 i++;
-                try { return new IntLit(t.pos, Long.parseLong(t.text)); }
-                catch (NumberFormatException e) { throw new ParseError(Diag.at("U0102", t.pos, "integer literal `" + t.text + "` is too large")); }
+                if (t.parts.size() == 1 && t.parts.get(0) instanceof String only) return new StrLit(t.pos, only);
+                List<Expr> parts = new ArrayList<>();
+                for (Object o : t.parts) {
+                    if (o instanceof String lit) parts.add(new StrLit(t.pos, lit));
+                    else {
+                        Embedded em = (Embedded) o;
+                        Parser sub = new Parser(em.src(), em.line(), em.col());
+                        if (sub.toks.size() == 1) throw new ParseError(Diag.at("U0101", new Pos(em.line(), em.col()), "an empty `{}` in a string"));
+                        Expr e = sub.expr();
+                        if (!sub.peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", sub.peek().pos, "unexpected `" + sub.peek().text + "` inside `{...}` of a string"));
+                        parts.add(e);
+                    }
+                }
+                return new Interp(t.pos, parts);
             }
-            case "str" -> { i++; return new StrLit(t.pos, t.text); }
             case "id" -> {
                 i++;
                 return switch (t.text) {
