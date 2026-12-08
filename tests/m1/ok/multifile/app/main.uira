@@ -1,0 +1,20 @@
+// case: multifile (entry). Imports across packages, forward references between files, private vs module-internal.
+package app
+
+import model.Item
+import util.total
+
+fn main() {
+    let items = [Item("pen", 3), Item("book", 12)]
+    println("{total(items)} {isEven(total(items))}")
+}
+
+fn isEven(n: Int) -> Bool {
+    if n == 0 { return true }
+    return isOdd(n - 1)            // mutual recursion within a file, before `isOdd` is defined
+}
+
+fn isOdd(n: Int) -> Bool {
+    if n == 0 { return false }
+    return isEven(n - 1)
+}

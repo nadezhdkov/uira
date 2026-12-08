@@ -1,0 +1,3 @@
+package bad
+import nowhere.Thing
+fn f() {}

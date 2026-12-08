@@ -1,0 +1,26 @@
+// case: classes. Final by default, `open` to extend, interface implementation, explicit constructor, mutable fields, methods.
+// syntax: the constructor declaration `init(...)` is proposed; PR 9 freezes it.
+package classes
+
+interface Named {
+    fn name() -> String
+}
+
+open class Animal {
+    pub var energy: Int
+    init(energy: Int) { this.energy = energy }
+    fn eat(n: Int) { energy = energy + n }
+    fn sound() -> String { return "..." }
+}
+
+class Dog : Animal, Named {
+    init() { super(10) }
+    fn name() -> String { return "dog" }
+    fn sound() -> String { return "woof" }       // overriding needs `override` in a later PR; PR 9 decides
+}
+
+fn main() {
+    let d = Dog()
+    d.eat(5)
+    println("{d.name()} {d.sound()} {d.energy}")
+}
