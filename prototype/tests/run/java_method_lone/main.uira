@@ -1,0 +1,9 @@
+package java_method_lone
+
+import demo.gen.Boxes
+
+fn main() {
+    let c = Boxes.Sink[String]()
+    c.lone(42)
+    println(c.get())
+}

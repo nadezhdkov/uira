@@ -88,4 +88,12 @@ public final class Boxes {
         public <U extends T> Loose(U v) { this.v = v; }
         public @NonNull Object get() { return v; }
     }
+    public static class Sink<T> {
+        private Object v;
+        public Sink() {}
+        public <U> void put(Sink<U> dst, U value) { dst.v = value; }
+        public <U> void both(U a, U b) { v = a; }
+        public <U> void lone(U a) { v = a; }
+        public @NonNull Object get() { return v; }
+    }
 }
