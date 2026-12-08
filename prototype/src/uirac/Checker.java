@@ -1231,6 +1231,15 @@ public final class Checker {
                     if (impl == null && methodDesc(m).equals(first.desc())) impl = m;
                     named.add(m);
                 }
+            boolean clash = false;
+            for (Module.ClassSym c = cs; c != null && !clash; c = c.superSym)         // the accessors generated for `pub` fields are methods Java can override or call
+                for (Module.FieldSym f : c.fields) {
+                    if (!f.pub) continue;
+                    boolean getter = first.name().equals(accessorName(f)) && first.desc().equals("()" + descriptor(f.ty));
+                    boolean setter = f.mutable && first.name().equals(accessorName("set", f)) && first.desc().equals("(" + descriptor(f.ty) + ")V");
+                    if ((getter || setter) && (mine || c == cs)) { report(Diag.at("U0207", c == cs ? f.ast.pos() : cs.ast.pos(), "the accessor `" + first.name() + "` of the `pub` field `" + f.name + "` is also a method of `" + first.declaring().replace('/', '.') + "`", "rename the field or make it private")); clash = true; break; }
+                }
+            if (clash) continue;
             Module.MethodSym subject = impl != null ? impl : named.isEmpty() ? null : named.get(0);
             if (subject == null) {
                 if (mine && mustImplement(g)) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`"));

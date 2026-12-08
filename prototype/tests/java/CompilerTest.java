@@ -381,6 +381,9 @@ public final class CompilerTest {
         rejects("java_iface_inherited_nullable", "U0229", 7);      // an inherited `?String` method meets a non-null Java default
         rejects("java_iface_overloads", "U0229", 5);               // `f(int)` is left abstract: `f(String)` has the same arity
         rejects("java_iface_default_inherited", "U0232", 6);       // `DefA` in the superclass and `DefB` here compete
+        rejects("java_iface_nested_generic", "U0901", 3);          // `List<T> items()` through a specialized child interface
+        rejects("java_iface_accessor", "U0207", 4);                // the getter of `pub var name ?String` would override a non-null default
+        rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

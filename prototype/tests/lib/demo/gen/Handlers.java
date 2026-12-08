@@ -57,6 +57,13 @@ public final class Handlers {
     /** Two abstract overloads with the same number of parameters. */
     public interface Over { String f(String s); String f(int a); }
 
+    /** A class type variable nested in a result. */
+    public interface Items<T> { List<T> items(); }
+    public interface Strs extends Items<String> {}
+
+    /** A default getter that promises non-null: a `pub var name ?String` would override it. */
+    public interface Named2 { default @NonNull String getName() { return "n"; } }
+
     public abstract static class Base {}
 
     public static String call(Handler h, String s) { return h.handle(s); }

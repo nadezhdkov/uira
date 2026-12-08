@@ -14,6 +14,8 @@ Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Sho
    an own override must still fit the contract of an interface its superclass names, and two defaults that meet across a superclass boundary compete
    too. A method is matched to a declaration by name and descriptor; one with the name and arity but another descriptor is U0229 (Uira has no overloads
    of equal arity, so such an interface cannot be implemented while an overload is left abstract).
+   The getter and setter generated for a `pub` field count as methods: one with a Java declaration's name and descriptor is U0207 (a nullable field
+   would otherwise override a non-null Java default getter).
 3. **`override` is required** on a method that implements or overrides any declaration, defaults included (U0225); an `override` with nothing to
    override is U0226.
 4. **The signature must fit every declaration of the group** (U0229), so the result does not depend on the order of the supertypes: the same
@@ -28,8 +30,8 @@ Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Sho
 6. **A class of the program may be passed where its Java interface is expected**, and held in a variable of that interface type
    (`let h Handlers.Handler = Shout()`). Java overloads are tried exact first, then with `Int` to `Long` widening, and only last with a program class
    for the interface it implements: an overload taking `Object` therefore still wins over one taking the interface, as for any other class.
-7. **Not yet** (U0901): an interface (or a superinterface) with a generic method (`<T> T get()`), a method of its class's type parameters
-   (`Supplier<String>`, `Function`, `Hostile.Source<T>`), varargs, or a type the compiler cannot express, because the erased method would need bridge
+7. **Not yet** (U0901): an interface (or a superinterface, even through a specialized child) with a generic method (`<T> T get()`) or any method that
+   mentions its class's type parameters, nested ones too (`Supplier<String>`, `Function`, `List<T> items()`, `Hostile.Source<T>`), varargs, or a type the compiler cannot express, because the erased method would need bridge
    methods and Java could receive a value of another type; extending a Java class; an interface extending interfaces. Lambdas arrive with the
    generic functional interfaces (the next step of M2).
 

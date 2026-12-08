@@ -175,7 +175,11 @@ public final class JavaIndex implements AutoCloseable {
                 String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
                 String key = name + desc;
                 if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
-                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> !MethodSignature.parseFrom(a.signature().stringValue()).typeParameters().isEmpty()).orElse(false);
+                List<String> tps = typeParams(m.get());          // the class's own type parameters: any mention, nested ones too (`List<T> items()`), makes the method generic
+                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> {
+                    MethodSignature ms = MethodSignature.parseFrom(a.signature().stringValue());
+                    return !ms.typeParameters().isEmpty() || !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)));
+                }).orElse(false);
                 out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
             }
         }
