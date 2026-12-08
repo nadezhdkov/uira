@@ -1542,6 +1542,7 @@ public final class Checker {
         int before = diags.size();
         assign(res, r.ty(), k.right().pos());
         if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+        r = widen(res, r);                                    // success injection when the left side holds a `Result`
         String name = "$c" + hidden++;
         int slot = env.next++;
         Ir.Expr test = new Ir.Bin("!=", new Ir.Local(name, slot, lr), new Ir.Lit(null, Ty.Prim.NULL), Ty.Prim.BOOL);
