@@ -1,0 +1,4 @@
+package one
+fn f() -> Int {
+    return secret()
+}

@@ -1,0 +1,2 @@
+package p
+private fn f() -> Int { return 1 }

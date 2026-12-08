@@ -12,7 +12,9 @@ public final class Checker {
     private final JavaIndex java;
     private final List<Diag> diags = new ArrayList<>();
     private final Map<String, String> classes = new HashMap<>();          // simple name -> internal name
-    private final Map<String, Ir.Fn> signatures = new LinkedHashMap<>();
+    private final Module module;
+    private final Module.Unit unit;
+    private final Map<String, Module.FnSym> imported = new HashMap<>();   // Uira functions brought in by `import`
     private String pkg, fileClass;
 
     /** The variables in scope with their current type (narrowing replaces the entry) and slot. */
@@ -23,34 +25,57 @@ public final class Checker {
         Env copy() { Env e = new Env(); e.types.putAll(types); e.slots.putAll(slots); e.next = next; return e; }
     }
 
-    public Checker(JavaIndex java) { this.java = java; }
+    public Checker(JavaIndex java, Module module, Module.Unit unit) {
+        this.java = java; this.module = module; this.unit = unit;
+        this.pkg = unit.pkg(); this.fileClass = unit.className();
+    }
 
     public List<Diag> diags() { return diags; }
 
-    public Ir.File check(Syntax.File f, String fileName) {
-        pkg = f.pkg();
-        fileClass = Character.toUpperCase(fileName.charAt(0)) + fileName.substring(1) + "File";
+    private void report(Diag d) { diags.add(d.withFile(unit.fileName())); }
+
+    /**
+     * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,
+     * so a function can call one that is defined later in the file, in another file, or in another package.
+     */
+    public void prepare() {
+        Syntax.File f = unit.ast();
         // java.lang is implicit, as in Java.
         for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
-        for (String imp : f.imports()) classes.put(imp.substring(imp.lastIndexOf('.') + 1), imp.replace('.', '/'));
-
-        // Signatures first, so functions can call each other in any order.
+        for (Import imp : f.imports()) {
+            String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
+            String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
+            Module.FnSym sym = module.lookup(owner, simple);
+            Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
+            if (sym != null) {                                           // a function of the program being compiled
+                imported.put(simple, sym);
+            } else if (hidden != null) {
+                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
+            } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
+                classes.put(simple, name.replace('.', '/'));
+            } else {
+                report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
+            }
+        }
         for (Fn fn : f.fns()) {
             List<Ir.Param> ps = new ArrayList<>();
             for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
             Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
-            if (signatures.containsKey(fn.name())) diags.add(Diag.at("U0205", fn.pos(), "function `" + fn.name() + "` is defined twice"));
-            signatures.put(fn.name(), new Ir.Fn(fn.name(), ps, ret, List.of()));
+            module.symOf(fn).sig = new Ir.Fn(fn.vis(), fn.name(), ps, ret, List.of());
         }
+    }
+
+    /** Second pass: the bodies. Call after `prepare` on every file. */
+    public Ir.File check() {
         List<Ir.Fn> out = new ArrayList<>();
-        for (Fn fn : f.fns()) {
-            Ir.Fn sig = signatures.get(fn.name());
+        for (Fn fn : unit.ast().fns()) {
+            Ir.Fn sig = module.symOf(fn).sig;
             Env env = new Env();
             for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
             List<Ir.Stmt> body = new ArrayList<>();
             boolean terminates = block(fn.body(), env, sig.ret(), body);
-            if (!terminates && sig.ret() != Ty.Prim.UNIT) diags.add(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
-            out.add(new Ir.Fn(fn.name(), sig.params(), sig.ret(), body));
+            if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+            out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
         }
         return new Ir.File(pkg, fileClass, out);
     }
@@ -62,14 +87,14 @@ public final class Checker {
             case "Unit" -> Ty.Prim.UNIT;
             default -> {
                 String c = classes.get(t.name());
-                if (c == null) { diags.add(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
+                if (c == null) { report(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
                 yield new Ty.Ref(c, t.nullable());
             }
         };
     }
 
     private Ty unsupported(Syntax.Pos p, String what) {
-        diags.add(Diag.at("U0901", p, what + " is not supported yet (planned for M1)"));
+        report(Diag.at("U0901", p, what + " is not supported yet (planned for M1)"));
         return Ty.Prim.ERROR;
     }
 
@@ -77,15 +102,15 @@ public final class Checker {
     private boolean block(List<Stmt> stmts, Env env, Ty ret, List<Ir.Stmt> out) {
         boolean terminates = false;
         for (Stmt s : stmts) {
-            if (terminates) { diags.add(Diag.at("U0211", s.pos(), "unreachable code after `return`")); return true; }
+            if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code after `return`")); return true; }
             switch (s) {
                 case Let l -> {
                     Ir.Expr init = expr(l.init(), env);
                     Ty declared = l.type() == null ? null : type(l.type());
                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
                     if (declared != null) assign(declared, init.ty(), l.init().pos());
-                    if (ty == Ty.Prim.UNIT) { diags.add(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
-                    if (env.types.containsKey(l.name())) diags.add(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
+                    if (ty == Ty.Prim.UNIT) { report(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
+                    if (env.types.containsKey(l.name())) report(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
                     int slot = env.next++;
                     env.types.put(l.name(), ty);
                     env.slots.put(l.name(), slot);
@@ -93,11 +118,11 @@ public final class Checker {
                 }
                 case Return r -> {
                     if (r.value() == null) {
-                        if (ret != Ty.Prim.UNIT) diags.add(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
+                        if (ret != Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
                         out.add(new Ir.Return(null));
                     } else {
                         Ir.Expr v = expr(r.value(), env);
-                        if (ret == Ty.Prim.UNIT) diags.add(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
+                        if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
                         else assign(ret, v.ty(), r.value().pos());
                         out.add(new Ir.Return(v));
                     }
@@ -111,13 +136,13 @@ public final class Checker {
     }
 
     private Ty nullUntyped(Let l) {
-        diags.add(Diag.at("U0202", l.pos(), "`" + l.name() + "` is `null` with no type", "write the type, for example `let " + l.name() + ": ?String = null`"));
+        report(Diag.at("U0202", l.pos(), "`" + l.name() + "` is `null` with no type", "write the type, for example `let " + l.name() + ": ?String = null`"));
         return Ty.Prim.ERROR;
     }
 
     private boolean ifStmt(If i, Env env, Ty ret, List<Ir.Stmt> out) {
         Ir.Expr cond = expr(i.cond(), env);
-        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) diags.add(Diag.at("U0202", i.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", i.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
         // `x == null` / `x != null` on a local nullable variable narrows it in one of the branches.
         String narrowed = null; boolean nonNullWhenTrue = false;
         if (i.cond() instanceof Bin b && (b.op().equals("==") || b.op().equals("!=")) && b.left() instanceof Name n && b.right() instanceof NullLit
@@ -143,22 +168,22 @@ public final class Checker {
     private void assign(Ty to, Ty from, Syntax.Pos at) {
         if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
-            if (!t.nullable()) diags.add(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+            if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
             return;
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
-            if (!t.cls().equals(f.cls()) && !t.cls().equals("java/lang/Object")) { diags.add(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
-            if (!t.nullable() && f.nullable()) diags.add(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
+            if (!t.cls().equals(f.cls()) && !t.cls().equals("java/lang/Object")) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
                     "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
             return;
         }
-        if (to != from) diags.add(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
+        if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
     }
 
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
             case IntLit l -> {
-                if (l.value() > Integer.MAX_VALUE) { diags.add(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                if (l.value() > Integer.MAX_VALUE) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 return new Ir.Lit((int) l.value(), Ty.Prim.INT);
             }
             case StrLit l -> { return new Ir.Lit(l.value(), Ty.STRING); }
@@ -167,7 +192,7 @@ public final class Checker {
             case Name n -> {
                 Ty t = env.types.get(n.name());
                 if (t == null) {
-                    diags.add(Diag.at("U0201", n.pos(), "unknown name `" + n.name() + "`"));
+                    report(Diag.at("U0201", n.pos(), "unknown name `" + n.name() + "`"));
                     return new Ir.Lit(0, Ty.Prim.ERROR);
                 }
                 return new Ir.Local(n.name(), env.slots.get(n.name()), t);
@@ -183,11 +208,11 @@ public final class Checker {
         if (lt == Ty.Prim.ERROR || rt == Ty.Prim.ERROR) return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
         switch (b.op()) {
             case "+", "-" -> {
-                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { diags.add(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.INT);
             }
             case "<", ">", "<=", ">=" -> {
-                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) diags.add(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`"));
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`"));
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
             }
             default -> {   // == and !=
@@ -195,8 +220,8 @@ public final class Checker {
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
                         || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls());
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
-                    diags.add(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
-                else if (!ok) diags.add(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
+                    report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
+                else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
             }
         }
@@ -206,16 +231,16 @@ public final class Checker {
         List<Ir.Expr> args = new ArrayList<>();
         for (Expr a : c.args()) args.add(expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
-        String where = pkg + "." + fileClass;
 
-        if (c.recv() == null) {                       // a function of this file
-            Ir.Fn sig = signatures.get(c.name());
-            if (sig == null) { diags.add(Diag.at("U0201", c.pos(), "unknown function `" + c.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-            if (sig.params().size() != args.size()) { diags.add(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + sig.params().size() + " arguments, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (c.recv() == null) {                       // a function of the program: this file, this package, or an import
+            Module.FnSym sym = lookupFn(c.name(), c.pos());
+            if (sym == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+            Ir.Fn sig = sym.sig;
+            if (sig.params().size() != args.size()) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + sig.params().size() + " arguments, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
             for (int k = 0; k < args.size(); k++) assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos());
             StringBuilder d = new StringBuilder("(");
             for (Ir.Param p : sig.params()) d.append(descriptor(p.ty()));
-            return new Ir.Call("self", pkg.replace('.', '/') + "/" + fileClass, c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
+            return new Ir.Call("static", sym.unit.internalName(), c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
         }
 
         // `Class.method(...)`: a static call, when the name is a class and not a variable.
@@ -225,23 +250,39 @@ public final class Checker {
         }
         Ir.Expr recv = expr(c.recv(), env);
         if (recv.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
-        if (!(recv.ty() instanceof Ty.Ref r)) { diags.add(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (r.nullable()) {
-            diags.add(Diag.at("U0304", c.pos(), "`." + c.name() + "` on `" + recv.ty().show() + "`, which can be null",
+            report(Diag.at("U0304", c.pos(), "`." + c.name() + "` on `" + recv.ty().show() + "`, which can be null",
                     "check it first: `if x == null { return ... }`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         return member(c, r.cls(), recv, args, bad, false);
     }
 
+    /**
+     * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
+     * Reports and returns null when there is none.
+     */
+    private Module.FnSym lookupFn(String name, Syntax.Pos at) {
+        for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return module.symOf(fn);   // includes private ones of this file
+        Module.FnSym samePkg = module.lookup(pkg, name);
+        if (samePkg != null) return samePkg;
+        Module.FnSym imp = imported.get(name);
+        if (imp != null) return imp;
+        Module.FnSym hidden = module.privateOf(pkg, name);
+        if (hidden != null) { report(Diag.at("U0502", at, "`" + name + "` is private to `" + hidden.unit.fileName() + "`")); return null; }
+        report(Diag.at("U0201", at, "unknown function `" + name + "`", "a function of another package needs `import package." + name + "`"));
+        return null;
+    }
+
     private Ir.Expr member(Call c, String owner, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, boolean wantStatic) {
-        if (java.find(owner).isEmpty()) { diags.add(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-        if (!java.isPublic(owner)) { diags.add(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (java.find(owner).isEmpty()) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!java.isPublic(owner)) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         List<JavaIndex.Method> candidates = new ArrayList<>();
         for (JavaIndex.Method m : java.methods(owner, c.name()))
             if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
         if (candidates.isEmpty()) {
-            diags.add(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
+            report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -251,7 +292,7 @@ public final class Checker {
             return true;
         }).toList();
         if (fit.size() != 1) {
-            diags.add(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
                     + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }

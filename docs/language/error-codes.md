@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0206, U0210, U0211, U0301, U0304, U0305, U0401 to U0404 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0207, U0208, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -28,10 +28,10 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0202 | Type mismatch |
 | U0203 | A Java class has no such method (or no overload for these argument types) |
 | U0204 | Wrong number of arguments, or an ambiguous overload |
-| U0205 | Function defined twice |
+| U0205 | (unused: merged into U0207; codes are never reused) |
 | U0206 | Name already defined in this scope |
-| U0207 | Two declarations of the same name in one package (reserved for M1, corpus `duplicate_declaration`) |
-| U0208 | An import names a package or declaration that does not exist (reserved for M1) |
+| U0207 | Two declarations of the same name in one package, in one file or two |
+| U0208 | An import names nothing: no function of the program and no class on the classpath |
 | U0210 | A function can end without returning its value |
 | U0211 | Unreachable code |
 | U0212 | A `match` does not cover every variant (reserved for M1) |
@@ -44,5 +44,6 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0901 | Not supported yet (the message names the milestone) |
-| U0502 | A `private` declaration is used from another file (reserved for M1) |
-| U0501 | Two files map to the same file class, or a declared type uses a reserved name |
+| U0503 | A file name cannot become a Java class name (`x.y.uira`, a leading digit) |
+| U0502 | A `private` function is imported or called from another file |
+| U0501 | Two files map to the same file class, a file class already exists on the classpath, or a declared type uses a reserved name |

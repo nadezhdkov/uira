@@ -9,7 +9,7 @@ is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
 
 | Feature | In M1 | PR | Where it is decided |
 |---|---|---|---|
-| Packages, imports across files, forward references and mutual recursion | yes | 2 | [ADR 0004](../decisions/0004-visibility.md) |
+| Packages, imports across files, forward references and mutual recursion | yes (functions only so far; types with PRs 7 to 9) | 2 | [ADR 0004](../decisions/0004-visibility.md) |
 | `pub`, `private`, module-internal | yes | 2 | ADR 0004 |
 | `let`, `var`, assignment, local inference | yes | 3 | CHARTER 3 |
 | `Int`, `Long`, `Bool`, `Float`, `Double`, `String`, `Unit` | yes | 5 | [ADR 0005](../decisions/0005-numeric-semantics.md) |

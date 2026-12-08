@@ -35,8 +35,8 @@ fn lookup(key: String) -> String
 fn maybe(key: String) -> ?String
   return (static demo/lib/Lib.maybe(Ljava/lang/String;)Ljava/lang/String; : ?String key#0:String)
 fn twice(x: Int) -> Int
-  let y#1 : Int = (self demo/GreetingsFile.inc(I)I : Int x#0:Int)
-  return (self demo/GreetingsFile.inc(I)I : Int y#1:Int)
+  let y#1 : Int = (static demo/GreetingsFile.inc(I)I : Int x#0:Int)
+  return (static demo/GreetingsFile.inc(I)I : Int y#1:Int)
 fn declared() -> ?String
   let x#0 : ?String = null
   return x#0:?String

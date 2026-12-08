@@ -19,7 +19,7 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | # | PR | Notes |
 |---|---|---|
 | 1 | Feature and operator matrix, annotation decision, executable acceptance corpus | in review ([matrix](language/m1-matrix.md), [corpus](../tests/m1/README.md)) |
-| 2 | **Multi-file symbol collection, signatures and name resolution** | riskiest: forward references, recursion, owner collisions |
+| 2 | **Multi-file symbol collection, signatures and name resolution** | in review: forward references, mutual recursion across files, owner collisions, visibility ([prototype](../prototype/README.md)) |
 | 3 | Checked IR separate from emission | keep round-trip goldens and verifier tests |
 | 4 | Dependency-free runtime (`uira-runtime`) | boundary failures and `Panic` |
 | 5 | Integer operations and conversions | overflow, division edges, wrapping operators |

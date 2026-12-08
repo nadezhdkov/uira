@@ -1,0 +1,11 @@
+package util
+
+// Another file of the same package: `total` needs no import and is defined in a file read earlier.
+pub fn doubled(x: Int) -> Int {
+    return total(x, x)
+}
+
+// A forward reference to a function defined further down in another file of the package.
+pub fn later() -> Int {
+    return fromLast()
+}

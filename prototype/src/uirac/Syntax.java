@@ -26,6 +26,8 @@ public final class Syntax {
     public record Return(Pos pos, Expr value) implements Stmt {}
     public record Do(Pos pos, Expr expr) implements Stmt {}
 
-    public record Fn(Pos pos, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
-    public record File(String pkg, List<String> imports, List<Fn> fns) {}
+    /** `vis` is "pub", "private" or "" (module-internal, the default of ADR 0004). */
+    public record Fn(Pos pos, String vis, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
+    public record Import(Pos pos, String name) {}
+    public record File(String pkg, List<Import> imports, List<Fn> fns) {}
 }

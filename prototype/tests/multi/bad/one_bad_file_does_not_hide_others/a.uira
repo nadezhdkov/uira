@@ -1,0 +1,4 @@
+package p
+fn f( -> Int {
+    return 1
+}

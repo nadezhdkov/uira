@@ -1,0 +1,4 @@
+package two
+fn f() -> Int {
+    return helper()
+}

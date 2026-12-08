@@ -1,0 +1,6 @@
+package app
+
+pub fn odd(n: Int) -> Bool {
+    if n == 0 { return false }
+    return even(n - 1)
+}

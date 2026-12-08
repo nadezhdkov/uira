@@ -1,0 +1,3 @@
+package p
+
+pub fn f() -> Int { return 2 }
