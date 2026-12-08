@@ -2,6 +2,15 @@
 
 Uira is a small language for the JVM for backend services.
 
+## A language, not a framework on Java
+
+Uira is its own language: its own syntax, its own type system, its own compiler (parser, checker, typed IR) that writes JVM class files
+directly, with no Java source in between and no `javac`. The JVM is the platform it runs on, in the way the C runtime is for C or the
+CLR is for C#. Being able to call Java libraries, and to be called from Java, is a **feature** that makes the platform's
+ecosystem available; it is not the identity. What a Uira programmer writes, reads and gets as errors is Uira, and the language grows its own
+standard library where it can give stronger guarantees than Java does ([ADR 0011](decisions/0011-standard-library-and-ideas.md)). Like
+`record Point(x: Int, y: Int)`, creating an instance needs no keyword: `Point(1, 2)`.
+
 ## Why it exists, if Java libraries are enough
 
 Java already has the libraries. What it cannot say in its types is the contract: whether a value can be null, and whether a call can
