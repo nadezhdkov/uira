@@ -509,6 +509,11 @@ public final class Emitter {
         };
     }
 
+    /** The two branches of an `if` meet with one type on the stack: a branch of a subclass is cast to it, so the frames need no class hierarchy. */
+    private static void branchTo(CodeBuilder c, Ir.Expr branch, Ty joined) {
+        if (joined instanceof Ty.Ref j && branch.ty() instanceof Ty.Ref b && !b.cls().equals(j.cls())) c.checkcast(ClassDesc.ofInternalName(j.cls()));
+    }
+
     private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else if (t == Ty.Prim.LONG) c.lstore(slot); else c.istore(slot); }
 
     /** The local variable slot of parameter `k`: a `Long` before it takes two slots. `first` is 0 for a function and 1 after `this`. */
@@ -527,6 +532,16 @@ public final class Emitter {
             }
             case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else if (l.ty() == Ty.Prim.LONG) c.lload(l.slot()); else c.iload(l.slot()); }
             case Ir.Widen w -> { expr(c, self, w.operand()); c.i2l(); }
+            case Ir.IfExpr i -> {
+                Label otherwise = c.newLabel(), end = c.newLabel();
+                cond(c, self, i.cond(), otherwise);
+                expr(c, self, i.then()); branchTo(c, i.then(), i.ty());
+                c.goto_(end);
+                c.labelBinding(otherwise);
+                expr(c, self, i.otherwise()); branchTo(c, i.otherwise(), i.ty());
+                c.labelBinding(end);
+            }
+            case Ir.LetIn l -> { expr(c, self, l.init()); store(c, l.slotTy(), l.slot()); expr(c, self, l.body()); }
             case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(ClassDesc.ofInternalName(((Ty.Ref) k.to()).cls())); }
             case Ir.Bin b -> {
                 switch (b.op()) {

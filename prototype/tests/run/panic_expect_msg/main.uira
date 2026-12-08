@@ -1,0 +1,13 @@
+package panic_expect_msg
+
+record User(name: String)
+
+fn find(id: Int) -> ?User {
+    if id == 1 { return User("ana") }
+    return null
+}
+
+fn main() {
+    println(find(1).expect("user 1").name)
+    println(find(2).expect("user 2 is missing").name)
+}

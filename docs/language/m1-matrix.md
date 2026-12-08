@@ -20,7 +20,7 @@ is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
 | Definite assignment | yes | 6 (done) | CHARTER 3 |
 | `?T`, `??`, narrowing, `some`/`none`, `.expect()` | yes | 3 | [ADR 0001](../decisions/0001-boundary-guarantees.md) |
 | Strings: `"{x}"`, `\{`, `r"..."`, `"""..."""` | yes | 5 | CHARTER 3 |
-| Records | yes | 7 (done; `Map` keys and the `??` of the corpus case wait for generics) | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) |
+| Records | yes | 7 (done; `Map` keys of the corpus case wait for generics) | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) |
 | Enums with data, exhaustive `match` | yes | 8 (done: one-level patterns; nested patterns and literal patterns later) | ADR 0002 |
 | Classes (final by default, `open`), interfaces, constructors | yes | 9 | CHARTER 3 (constructor syntax proposed here) |
 | Calls to Java: static, instance, Java collections, shipped stubs | yes | 2 to 9 | ADR 0001, [ADR 0008](../decisions/0008-stubs.md) |

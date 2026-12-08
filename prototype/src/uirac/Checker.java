@@ -752,6 +752,8 @@ public final class Checker {
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
             case ListLit l -> { return listLit(l, env); }
+            case IfExpr i -> { return ifExpr(i, env); }
+            case Coalesce k -> { return coalesce(k, env); }
             case LongLit l -> {
                 if (l.value().bitLength() > 63) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "L` does not fit in `Long` (64 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 return new Ir.Lit(l.value().longValue(), Ty.Prim.LONG);
@@ -1062,10 +1064,129 @@ public final class Checker {
         return new Ir.Fn("", "<init>", withThis(cs, params), Ty.Prim.UNIT, out);
     }
 
-    /** `match`: the scrutinee is an enum value; every variant is covered or there is a `_` arm; the arms agree on a type. */
+    /** The arms of a `match` or the branches of an `if` agree on one type; `null` or a `?T` makes it `?T`. Null when they do not (reported). */
+    private Ty joinArms(List<Ty> tys, List<Syntax.Pos> poss, Syntax.Pos whole, String what) {
+        Ty join = null; boolean sawNull = false, error = false;
+        for (int k = 0; k < tys.size(); k++) {
+            Ty t = tys.get(k);
+            if (t == Ty.Prim.ERROR) { error = true; continue; }
+            if (t == Ty.Prim.NULL) { sawNull = true; continue; }
+            if (join == null) join = t;
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args())) join = a.withNullable(a.nullable() || b.nullable());
+            else if (!join.equals(t)) { report(Diag.at("U0202", poss.get(k), "the " + (what.equals("if") ? "branches of an `if`" : "arms of a `match`") + " must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
+        }
+        if (sawNull) {
+            if (join instanceof Ty.Ref r) join = r.withNullable(true);
+            else if (join == null && !error) { report(Diag.at("U0202", whole, "every " + (what.equals("if") ? "branch" : "arm") + " is `null`: the `" + what + "` has no type")); error = true; }
+            else if (join != null) { report(Diag.at("U0301", whole, "a " + (what.equals("if") ? "branch" : "arm") + " is `null` but the others are `" + join.show() + "`")); error = true; }
+        }
+        return error ? null : join;
+    }
+
+    /** `x == null` / `x != null` on a local nullable variable: its name and whether it is non-null when the test is true. Null for anything else. */
+    private record Narrow(String name, boolean nonNullWhenTrue) {}
+
+    private Narrow narrowing(Expr cond, Env env) {
+        if (cond instanceof Bin b && (b.op().equals("==") || b.op().equals("!=")) && b.left() instanceof Name n && b.right() instanceof NullLit
+                && env.types.get(n.name()) instanceof Ty.Ref r && r.nullable()) return new Narrow(n.name(), b.op().equals("!="));
+        return null;
+    }
+
+    private Ir.Expr ifExpr(IfExpr e, Env env) {
+        Ir.Expr cond = expr(e.cond(), env);
+        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", e.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+        Narrow n = narrowing(e.cond(), env);
+        Env thenEnv = env.copy(), elseEnv = env.copy();
+        if (n != null) (n.nonNullWhenTrue() ? thenEnv : elseEnv).types.put(n.name(), env.types.get(n.name()).withNullable(false));
+        Ir.Expr a = expr(e.then(), thenEnv), b = expr(e.otherwise(), elseEnv);
+        env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
+        if (cond.ty() == Ty.Prim.ERROR || cond.ty() != Ty.Prim.BOOL) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Ty join = joinArms(List.of(a.ty(), b.ty()), List.of(e.then().pos(), e.otherwise().pos()), e.pos(), "if");
+        if (join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+        return new Ir.IfExpr(cond, a, b, join);
+    }
+
+    /** `a ?? b`: `a` is evaluated once, into a hidden slot. */
+    private Ir.Expr coalesce(Coalesce k, Env env) {
+        Ir.Expr l = expr(k.left(), env), r = expr(k.right(), env);
+        if (l.ty() == Ty.Prim.ERROR || r.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        if (!(l.ty() instanceof Ty.Ref lr) || !lr.nullable()) {
+            report(Diag.at("U0305", k.pos(), "`" + l.ty().show() + "` can never be null: `??` never uses its right side", "`??` takes a `?T` on the left"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (r.ty() == Ty.Prim.NULL) { report(Diag.at("U0202", k.right().pos(), "the right side of `??` is `null`: it gives nothing instead of the missing value")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        Ty.Ref nonNull = (Ty.Ref) lr.withNullable(false);
+        boolean rightNullable = r.ty().isNullableRef();
+        Ty res = rightNullable ? lr : nonNull;
+        int before = diags.size();
+        assign(res, r.ty(), k.right().pos());
+        if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+        String name = "$c" + hidden++;
+        int slot = env.next++;
+        Ir.Expr test = new Ir.Bin("!=", new Ir.Local(name, slot, lr), new Ir.Lit(null, Ty.Prim.NULL), Ty.Prim.BOOL);
+        return new Ir.LetIn(name, slot, lr, l, new Ir.IfExpr(test, new Ir.Local(name, slot, nonNull), r, res));
+    }
+
+    /** `match` on a `?T`: `some(x) => ...`, `none => ...`, `_ => ...`. */
+    private Ir.Expr optMatch(Match m, Ir.Expr scr, Env env) {
+        if (!(scr.ty() instanceof Ty.Ref sr) || !sr.nullable()) {
+            report(Diag.at("U0202", m.pos(), "`some(x)` and `none` match a `?T`, found `" + scr.ty().show() + "`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        Ty.Ref nonNull = (Ty.Ref) sr.withNullable(false);
+        String name = "$m" + hidden++;
+        int tmp = env.next++;
+        Ir.Expr someBody = null, noneBody = null, wildBody = null;
+        boolean bad = false;
+        List<Ty> tys = new ArrayList<>(); List<Syntax.Pos> poss = new ArrayList<>();
+        int maxNext = env.next;
+        for (Arm arm : m.arms()) {
+            Pattern p = arm.pattern();
+            if (wildBody != null || (someBody != null && noneBody != null)) { report(Diag.at("U0211", arm.pos(), "unreachable arm: `some` and `none` are already covered")); bad = true; continue; }
+            Env armEnv = env.copy();
+            Ir.Expr body;
+            if (p.variant() == null) {
+                body = expr(arm.body(), armEnv);
+                wildBody = body;
+            } else if (!p.isOption()) {
+                report(Diag.at("U0202", p.pos(), "a `?T` is matched with `some(x)`, `none` or `_`, not with an enum pattern"));
+                bad = true; continue;
+            } else if (p.variant().equals("none")) {
+                if (noneBody != null) { report(Diag.at("U0211", arm.pos(), "unreachable arm: `none` is already covered")); bad = true; continue; }
+                body = expr(arm.body(), armEnv);
+                noneBody = body;
+            } else {
+                if (someBody != null) { report(Diag.at("U0211", arm.pos(), "unreachable arm: `some` is already covered")); bad = true; continue; }
+                String x = p.binders().get(0);
+                int slot = -1;
+                if (!x.equals("_")) {
+                    if (armEnv.types.containsKey(x)) report(Diag.at("U0206", p.binderPos().get(0), "`" + x + "` is already defined here"));
+                    slot = armEnv.next; armEnv.next += 1;
+                    armEnv.types.put(x, nonNull); armEnv.declared.put(x, nonNull); armEnv.slots.put(x, slot);
+                }
+                body = expr(arm.body(), armEnv);
+                someBody = slot < 0 ? body : new Ir.LetIn(x, slot, nonNull, new Ir.Local(name, tmp, nonNull), body);
+            }
+            maxNext = Math.max(maxNext, armEnv.next);
+            tys.add(body.ty()); poss.add(arm.body().pos());
+        }
+        env.next = maxNext;
+        if (wildBody == null && (someBody == null || noneBody == null)) {
+            report(Diag.at("U0212", m.pos(), "`match` does not cover " + (someBody == null ? "`some(_)`" : "`none`"), "add the missing arm, or a `_ => ...` arm"));
+            bad = true;
+        }
+        Ty join = bad ? null : joinArms(tys, poss, m.pos(), "match");
+        if (join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Ir.Expr test = new Ir.Bin("!=", new Ir.Local(name, tmp, sr), new Ir.Lit(null, Ty.Prim.NULL), Ty.Prim.BOOL);
+        return new Ir.LetIn(name, tmp, sr, scr, new Ir.IfExpr(test, someBody != null ? someBody : wildBody, noneBody != null ? noneBody : wildBody, join));
+    }
+
+    /** `match`: the scrutinee is an enum value (or a `?T`); every variant is covered or there is a `_` arm; the arms agree on a type. */
     private Ir.Expr matchExpr(Match m, Env env) {
         Ir.Expr scr = expr(m.scrutinee(), env);
         if (scr.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        boolean wildcardsOnly = m.arms().stream().allMatch(a -> a.pattern().variant() == null);      // `_` covers any `?T`, an enum included
+        if (m.arms().stream().anyMatch(a -> a.pattern().isOption()) || scr.ty() instanceof Ty.Ref nr && nr.nullable() && (module.enumByClass(nr.cls()) == null || wildcardsOnly)) return optMatch(m, scr, env);
         Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
         if (es == null) { report(Diag.at("U0202", m.pos(), "`match` needs an enum value, found `" + scr.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (((Ty.Ref) scr.ty()).nullable()) { report(Diag.at("U0304", m.pos(), "`match` on `" + scr.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -1084,6 +1205,7 @@ public final class Checker {
             String variantCls = null;
             if (wildcard) { report(Diag.at("U0211", arm.pos(), "unreachable arm: an earlier `_` covers everything")); continue; }
             if (p.variant() == null) wildcard = true;
+            else if (p.isOption()) { report(Diag.at("U0202", p.pos(), "`some(x)` and `none` match a `?T`, but the value is a `" + es.ast.name() + "`")); continue; }
             else {
                 if (!es.cls.equals(classes.get(p.enumName()))) { report(Diag.at("U0202", p.pos(), "this pattern is for `" + p.enumName() + "`, but the value is a `" + es.ast.name() + "`")); continue; }
                 Module.VariantSym v = es.variant(p.variant());
@@ -1118,22 +1240,8 @@ public final class Checker {
             List<String> missing = es.variants.stream().map(v -> v.name).filter(n -> !covered.contains(n)).toList();
             if (!missing.isEmpty()) report(Diag.at("U0212", m.pos(), "`match` does not cover " + String.join(", ", missing.stream().map(n -> es.ast.name() + "." + n).toList()), "add the missing arms, or a `_ => ...` arm"));
         }
-        // The arms agree on one type; `null` or a `?T` arm makes it `?T`.
-        Ty join = null; boolean sawNull = false, error = false;
-        for (int k = 0; k < arms.size(); k++) {
-            Ty t = arms.get(k).body().ty();
-            if (t == Ty.Prim.ERROR) { error = true; continue; }
-            if (t == Ty.Prim.NULL) { sawNull = true; continue; }
-            if (join == null) join = t;
-            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args())) join = a.withNullable(a.nullable() || b.nullable());
-            else if (!join.equals(t)) { report(Diag.at("U0202", bodyPos.get(k), "the arms of a `match` must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
-        }
-        if (sawNull) {
-            if (join instanceof Ty.Ref r) join = r.withNullable(true);
-            else if (join == null && !error) { report(Diag.at("U0202", m.pos(), "every arm is `null`: the `match` has no type")); error = true; }
-            else if (join != null) { report(Diag.at("U0301", m.pos(), "an arm is `null` but the others are `" + join.show() + "`")); error = true; }
-        }
-        if (error || join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Ty join = joinArms(arms.stream().map(a -> a.body().ty()).toList(), bodyPos, m.pos(), "match");
+        if (join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
         return new Ir.Match(scr, tmp, arms, join);
     }
 
@@ -1260,6 +1368,15 @@ public final class Checker {
         Ir.Expr recv = thisRecv ? thisLocal(env) : expr(c.recv(), env);
         if (recv.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (r.nullable() && c.name().equals("expect")) {          // `x.expect("message")`: the value, or a panic with the message
+            if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`expect` takes 1 argument (the panic message), not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
+            int before = diags.size();
+            assign(Ty.STRING, args.get(0).ty(), c.args().get(0).pos());
+            if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+            Ir.Expr raw = new Ir.Call("static", "uira/rt/Options", "expect", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null, List.of(recv, args.get(0)), OBJECT_NONNULL, false);
+            return new Ir.Cast(raw, r.withNullable(false));
+        }
         if (r.nullable()) {
             report(Diag.at("U0304", c.pos(), "`." + c.name() + "` on `" + recv.ty().show() + "`, which can be null",
                     "check it first: `if x == null { return ... }`"));
@@ -1334,9 +1451,10 @@ public final class Checker {
         return new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
     }
 
-    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
     /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */
     private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
+
+    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
 
     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;

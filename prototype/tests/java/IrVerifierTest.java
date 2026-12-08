@@ -185,6 +185,23 @@ public final class IrVerifierTest {
         rejects("a cast of an Int", "a cast between", file(UNIT, List.of(), new Ir.Do(new Ir.Cast(i(1), STR))));
         rejects("a cast of a nullable to a non-null", "non-null", file(UNIT, List.of(new Ir.Param("p", new Ty.Ref("java/lang/String", true))), new Ir.Do(new Ir.Cast(new Ir.Local("p", 0, new Ty.Ref("java/lang/String", true)), STR))));
         rejects("a let of [String] initialised with [Int]", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, Ty.list(STR), new Ir.Call("virtual", "uira/rt/ListBuilder", "build", "()Ljava/util/List;", new Ir.New("uira/rt/ListBuilder", "()V", List.of(), new Ty.Ref("uira/rt/ListBuilder", false)), List.of(), Ty.list(INT), false))));
+        rejects("an if-expression on an Int", "not Bool", file(INT, List.of(), new Ir.Return(new Ir.IfExpr(i(1), i(1), i(2), INT))));
+        rejects("an if-expression whose branch lies", "the `else` of an `if`", file(INT, List.of(), new Ir.Return(new Ir.IfExpr(new Ir.Lit(true, BOOL), i(1), new Ir.Lit("s", STR), INT))));
+        rejects("a let-in over a live slot", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("a", 0, INT, i(1)), new Ir.Do(new Ir.LetIn("b", 0, INT, i(2), i(3)))));
+        rejects("a let-in initialised with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Do(new Ir.LetIn("b", 0, INT, new Ir.Lit("s", STR), i(3)))));
+        Ty maybeStr = new Ty.Ref("java/lang/String", true);
+        Ir.Param nullableP = new Ir.Param("p", maybeStr);
+        Ir.Expr pNull = new Ir.Local("p", 0, maybeStr), pNonNull = new Ir.Local("p", 0, STR);
+        Ir.Expr pNotNull = new Ir.Bin("!=", pNull, new Ir.Lit(null, Ty.Prim.NULL), BOOL);
+        rejects("a nullable read as non-null in the wrong branch of an if-expression", "nothing proves", file(STR, List.of(nullableP),
+                new Ir.Return(new Ir.IfExpr(pNotNull, new Ir.Lit("a", STR), pNonNull, STR))));
+        rejects("a nullable read as non-null after an if-expression", "nothing proves", file(STR, List.of(nullableP),
+                new Ir.Do(new Ir.IfExpr(pNotNull, pNonNull, new Ir.Lit("b", STR), STR)), new Ir.Return(pNonNull)));
+        rejects("a nullable read as non-null inside a let-in without a test", "nothing proves", file(STR, List.of(nullableP),
+                new Ir.Return(new Ir.LetIn("q", 1, STR, new Ir.Lit("a", STR), pNonNull))));
+        that(IrVerifier.verify(file(STR, List.of(nullableP),
+                new Ir.Return(new Ir.IfExpr(pNotNull, new Ir.LetIn("q", 1, STR, pNonNull, new Ir.Local("q", 1, STR)), new Ir.Lit("none", STR), STR)))).isEmpty(),
+                "a nullable read as non-null in the branch of its test, through a let-in, is valid");
         rejects("a Long literal holding an Integer", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit(1, Ty.Prim.LONG))));
         rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
         rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));

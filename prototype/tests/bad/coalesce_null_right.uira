@@ -1,0 +1,5 @@
+package bad
+fn f(s: ?String) -> ?String {
+    return s ?? null
+}
+fn main() {}

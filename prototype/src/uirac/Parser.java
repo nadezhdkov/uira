@@ -55,7 +55,7 @@ public final class Parser {
                 col += e - k; k = e; continue;
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
-            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>", "??").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
             if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
@@ -353,6 +353,21 @@ public final class Parser {
         return new EnumDecl(kw.pos, name.text, vs);
     }
 
+    /** `if c { a } else { b }` as a value: each branch is one expression in braces, and `else` is required. */
+    private Expr ifExpr() {
+        Tok kw = expect("if");
+        Expr c = expr();
+        expect("{");
+        Expr then = expr();
+        expect("}");
+        if (!is("else")) throw new ParseError(Diag.at("U0101", peek().pos, "an `if` that gives a value needs an `else`", "write `if c { a } else { b }`"));
+        i++;
+        Expr otherwise;
+        if (is("if")) otherwise = ifExpr();
+        else { expect("{"); otherwise = expr(); expect("}"); }
+        return new IfExpr(kw.pos, c, then, otherwise);
+    }
+
     private Expr match() {
         Tok kw = expect("match");
         Expr scrutinee = expr();
@@ -364,7 +379,13 @@ public final class Parser {
             Tok first = ident();
             Pattern pat;
             if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
-            else {
+            else if (first.text.equals("none") && is("=>")) pat = new Pattern(first.pos, null, "none", null, null);          // `none`: the `?T` is null
+            else if (first.text.equals("some") && is("(")) {                                                                 // `some(x)`: it is not
+                i++;
+                Tok b = ident();
+                expect(")");
+                pat = new Pattern(first.pos, null, "some", List.of(b.text), List.of(b.pos));
+            } else {
                 expect(".");
                 Tok variant = ident();
                 List<String> binders = null; List<Pos> bpos = null;
@@ -493,10 +514,17 @@ public final class Parser {
     }
 
     private Expr cmp() {
-        Expr l = add();
+        Expr l = coalesce();
         for (String op : List.of("==", "!=", "<=", ">=", "<", ">")) {
-            if (is(op)) { Pos p = peek().pos; i++; return new Bin(p, op, l, add()); }
+            if (is(op)) { Pos p = peek().pos; i++; return new Bin(p, op, l, coalesce()); }
         }
+        return l;
+    }
+
+    /** `a ?? b`: right associative, looser than `+`, tighter than the comparisons. */
+    private Expr coalesce() {
+        Expr l = add();
+        if (is("??") && peek().pos.line() == lastLine()) { Tok op = toks.get(i++); return new Coalesce(op.pos, l, coalesce()); }
         return l;
     }
 
@@ -590,6 +618,7 @@ public final class Parser {
             }
             case "id" -> {
                 if (t.text.equals("match")) return match();
+                if (t.text.equals("if")) return ifExpr();
                 i++;
                 return switch (t.text) {
                     case "true" -> new BoolLit(t.pos, true);

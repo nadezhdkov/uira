@@ -328,6 +328,34 @@ public final class IrVerifier {
                 }
                 return Ty.STRING;
             }
+            case Ir.IfExpr i -> {
+                if (expr(i.cond(), slots) != Ty.Prim.BOOL) bad("the condition of an `if` is not Bool");
+                int nullTest = -1; boolean nonNullWhenTrue = false;
+                if (i.cond() instanceof Ir.Bin b0 && (b0.op().equals("==") || b0.op().equals("!=")) && b0.left() instanceof Ir.Local lc
+                        && b0.right() instanceof Ir.Lit lit && lit.value() == null && slots.get(lc.slot()) instanceof Ty.Ref dr && dr.nullable()) {
+                    nullTest = lc.slot(); nonNullWhenTrue = b0.op().equals("!=");
+                }
+                Set<Integer> saved = proven, thenSet = new HashSet<>(saved), elseSet = new HashSet<>(saved);
+                if (nullTest >= 0) (nonNullWhenTrue ? thenSet : elseSet).add(nullTest);
+                proven = thenSet; Ty a = expr(i.then(), slots);
+                proven = elseSet; Ty b = expr(i.otherwise(), slots);
+                proven = saved;
+                if (!accepts(i.ty(), a) && !(i.ty() == Ty.Prim.UNIT && a == Ty.Prim.UNIT)) bad("the `then` of an `if` is " + a.show() + " but the `if` is " + i.ty().show());
+                if (!accepts(i.ty(), b) && !(i.ty() == Ty.Prim.UNIT && b == Ty.Prim.UNIT)) bad("the `else` of an `if` is " + b.show() + " but the `if` is " + i.ty().show());
+                return i.ty();
+            }
+            case Ir.LetIn l -> {
+                Ty init = expr(l.init(), slots);
+                if (!accepts(l.slotTy(), init)) bad("`" + l.name() + "` of type " + l.slotTy().show() + " initialised with " + init.show());
+                for (var live : slots.entrySet())
+                    if (live.getKey() < l.slot() + l.slotTy().width() && l.slot() < live.getKey() + live.getValue().width()) { bad("`" + l.name() + "` reuses the live slot " + live.getKey()); break; }
+                Map<Integer, Ty> inner = new HashMap<>(slots);
+                inner.put(l.slot(), l.slotTy());
+                Set<Integer> saved = proven;
+                Ty t = expr(l.body(), inner);
+                proven = saved;
+                return t;
+            }
             case Ir.Cast k -> {
                 Ty from = expr(k.operand(), slots);
                 if (!(from instanceof Ty.Ref) || !(k.to() instanceof Ty.Ref)) bad("a cast between " + from.show() + " and " + k.to().show());

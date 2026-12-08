@@ -7,3 +7,6 @@ classes
 arithmetic
 panic_index
 multifile
+optionals
+panic_expect
+enums_match
