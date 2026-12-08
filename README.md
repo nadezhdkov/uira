@@ -1,4 +1,9 @@
-<h1 align="center">Uira</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/uira-banner-dark.svg">
+    <img src="docs/assets/uira-banner-light.svg" alt="Uira: a small language for the JVM, for backend services" width="960">
+  </picture>
+</p>
 
 <h3 align="center">A small language for the JVM, for backend services.<br>No null surprises, failures as values, Java libraries as they are.</h3>
 
@@ -15,7 +20,7 @@
   <a href="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml"><img src="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml/badge.svg" alt="Fixtures"></a>
   <img src="https://img.shields.io/badge/status-design%20%2B%20M0-38bdf8" alt="Status: design and milestone 0">
   <img src="https://img.shields.io/badge/target-JVM%2021-64748b" alt="Target: JVM 21">
-  <img src="https://img.shields.io/badge/license-to%20be%20decided-a78bfa" alt="License: to be decided">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-a78bfa" alt="License: GPL-3.0"></a>
 </p>
 
 Uira (pronounced "wee-RAH", from Tupi *uirá*, "bird") is a statically typed language that compiles straight to JVM
@@ -101,12 +106,22 @@ Why each one, and what is still open: [CHARTER.md](CHARTER.md).
 | [`changelog/`](changelog/) | one file per version |
 | [`rounds/`](rounds/) | the discussion between Claude and Codex that produced the design, as it happened |
 | [`NAMES.md`](NAMES.md) | how the name was chosen |
+| [`LICENSE`](LICENSE) | GNU GPL v3 |
 
 ## Try the fixtures
 
 ```sh
 make fixtures    # needs a Java 21 JDK and make; nothing else
 ```
+
+## License
+
+[GNU GPL v3](LICENSE) for now. One question is open and will be settled before the runtime exists: `uira-runtime` is
+linked into every program written in Uira, and under plain GPL that would make those programs GPL too. A linking exception
+or the LGPL for the runtime (as Java's own runtime does with the Classpath exception) is the likely answer; see the
+open questions in the [charter](CHARTER.md).
+
+The mascot and banners in `docs/assets/` were made with an image generator, see [docs/assets/README.md](docs/assets/README.md).
 
 ## Contributing
 

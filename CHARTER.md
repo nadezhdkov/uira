@@ -193,7 +193,9 @@ implementation-language choice.
 
 1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
 2. Compiler implementation language (decided by M0).
-3. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
+3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
+   plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
+4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
    compiler-generated reader per record; decided with annotations in a later ADR.
 
 Settled in round 5 and written into the sections above: explicit type application `f::[T](x)` as the rare escape,
