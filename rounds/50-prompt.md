@@ -1,0 +1,1 @@
+Round 49 BLOCKING (non-public interface) fixed: `lambdaTo` reports U0203 when `java.isPublic(iface)` is false; test lambda_not_public with a package-private nested interface in demo.gen. Anything BLOCKING left? Short, Portuguese. Review only.
