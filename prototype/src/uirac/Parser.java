@@ -179,10 +179,64 @@ public final class Parser {
         List<Fn> fns = new ArrayList<>();
         List<RecordDecl> records = new ArrayList<>();
         List<EnumDecl> enums = new ArrayList<>();
+        List<ClassDecl> classes = new ArrayList<>();
         while (!peek().kind.equals("eof")) {
-            if (is("record")) records.add(record()); else if (is("enum")) enums.add(enumDecl()); else fns.add(fn());
+            if (is("record")) records.add(record());
+            else if (is("enum")) enums.add(enumDecl());
+            else if (is("class") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+            else if (is("interface")) throw new ParseError(Diag.at("U0901", peek().pos, "`interface` is not supported yet", "it comes right after classes (M1 plan, PR 9b)"));
+            else fns.add(fn());
         }
-        return new File(pkg, imports, fns, records, enums);
+        return new File(pkg, imports, fns, records, enums, classes);
+    }
+
+    private ClassDecl classDecl() {
+        boolean open = accept("open");
+        Tok kw = expect("class");
+        Tok name = ident();
+        String superName = null; Pos superPos = null;
+        if (accept(":")) {
+            Tok s = ident(); superName = s.text; superPos = s.pos;
+            if (is(",")) throw new ParseError(Diag.at("U0901", peek().pos, "a class implementing interfaces is not supported yet", "interfaces come right after classes (M1 plan, PR 9b)"));
+        }
+        expect("{");
+        List<FieldDecl> fields = new ArrayList<>();
+        List<InitDecl> inits = new ArrayList<>();
+        List<MethodDecl> methods = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Pos p = peek().pos;
+            String vis = ""; boolean override = false;
+            while (is("pub") || is("private") || is("override")) {
+                String m = toks.get(i++).text;
+                if (m.equals("override")) override = true; else vis = m;
+            }
+            if (is("var") || is("let")) {
+                boolean mutable = toks.get(i++).text.equals("var");
+                Tok fname = ident();
+                expect(":");
+                TypeRef t = type();
+                fields.add(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null));
+            } else if (is("init")) {
+                i++;
+                expect("(");
+                List<Param> ps = new ArrayList<>();
+                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                expect(")");
+                inits.add(new InitDecl(p, ps, block()));
+            } else if (is("fn")) {
+                Tok fk = expect("fn");
+                Tok mname = ident();
+                expect("(");
+                List<Param> ps = new ArrayList<>();
+                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                expect(")");
+                TypeRef ret = accept("->") ? type() : null;
+                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, block()));
+            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+        }
+        expect("}");
+        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods);
     }
 
     private EnumDecl enumDecl() {
@@ -313,6 +367,7 @@ public final class Parser {
             if (accept("..")) { Expr to = expr(); return new ForRange(p, v, from, to, block()); }
             return new ForIn(p, v, from, block());
         }
+        if (is("super") && toks.get(i + 1).text.equals("(")) { i += 2; return new SuperCall(p, args()); }
         if (accept("break")) return new Break(p);
         if (accept("continue")) return new Continue(p);
         if (accept("if")) {
@@ -327,8 +382,7 @@ public final class Parser {
             return new Return(p, value ? expr() : null);
         }
         Expr e = expr();
-        if (is("=") && e instanceof Member m)
-            throw new ParseError(Diag.at("U0214", peek().pos, "`" + m.name() + "` is a component of a record and cannot be assigned", "records are immutable: build a new one, `P(...)`"));
+        if (is("=") && e instanceof Member m) { i++; return new AssignMember(p, m.recv(), m.name(), expr()); }
         return new Do(p, e);
     }
 

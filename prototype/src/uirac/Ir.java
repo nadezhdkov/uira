@@ -18,6 +18,8 @@ public final class Ir {
      */
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
+    /** Reads a field of `recv` (an instance of `owner` or a subclass). */
+    public record GetField(Expr recv, String owner, String name, Ty ty) implements Expr {}
     /** The single instance of a variant without components (`Shape.Empty`); `ty` is the enum type. */
     public record Instance(String cls, Ty ty) implements Expr {}
     /** One component of a variant read into a new variable `slot`: `accessor` is called on the variant. */
@@ -37,6 +39,9 @@ public final class Ir {
     public record Assign(String name, int slot, Ty ty, Expr value) implements Stmt {}
     /** `step` runs after the body and on `continue` (the increment of a `for`). */
     public record While(Expr cond, List<Stmt> body, List<Stmt> step) implements Stmt {}
+    public record SetField(Expr recv, String owner, String name, Ty ty, Expr value) implements Stmt {}
+    /** `super(...)`: the superclass constructor, the first statement of every `<init>`. */
+    public record SuperInit(String cls, String desc, List<Expr> args) implements Stmt {}
     public record Break() implements Stmt {}
     public record Continue() implements Stmt {}
     public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
@@ -50,9 +55,14 @@ public final class Ir {
     /** An enum: a sealed abstract class `cls` and one final nested class per variant, named `cls$Variant` (ADR 0002). */
     public record EnumDef(String cls, List<VariantDef> variants) {}
     public record VariantDef(String name, String cls, List<Param> comps) {}
-    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums) {
-        public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of(), List.of()); }
-        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records) { this(pkg, className, fns, records, List.of()); }
+    /** A class: `ctors` are functions named `<init>` and `methods` are instance methods; slot 0 of each is `this`, its first parameter. */
+    public record ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) {}
+    /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
+    public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
+    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) {
+        public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of(), List.of(), List.of()); }
+        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records) { this(pkg, className, fns, records, List.of(), List.of()); }
+        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums) { this(pkg, className, fns, records, enums, List.of()); }
     }
 
     // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
@@ -60,6 +70,12 @@ public final class Ir {
     public static String print(File f) {
         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
         for (EnumDef e : f.enums) for (VariantDef v : e.variants) b.append("variant ").append(v.cls).append("(").append(String.join(", ", v.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
+        for (ClassDef c : f.classes) {
+            b.append(c.open ? "open class " : "class ").append(c.cls).append(" : ").append(c.superCls).append("\n");
+            for (FieldDef fd : c.fields) b.append("  ").append(fd.pub ? "pub " : "").append(fd.mutable ? "var " : "let ").append(fd.name).append(": ").append(fd.ty.show()).append("\n");
+            for (Fn m : c.ctors) { b.append("  init(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(")\n"); stmts(b, m.body, 2); }
+            for (Fn m : c.methods) { b.append("  fn ").append(m.name).append("(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(") -> ").append(m.ret.show()).append("\n"); stmts(b, m.body, 2); }
+        }
         for (RecordDef r : f.records) b.append("record ").append(r.cls).append("(").append(String.join(", ", r.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
         for (Fn fn : f.fns) {
             b.append(fn.vis.equals("private") ? "private fn " : "fn ").append(fn.name).append("(");
@@ -76,6 +92,8 @@ public final class Ir {
             switch (s) {
                 case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(l.init == null ? "" : " = " + show(l.init)).append("\n");
                 case Assign a -> b.append(pad).append(a.name).append("#").append(a.slot).append(" = ").append(show(a.value)).append("\n");
+                case SetField f -> b.append(pad).append(show(f.recv)).append(".").append(f.name).append(" = ").append(show(f.value)).append("\n");
+                case SuperInit si -> b.append(pad).append("super ").append(si.cls).append(si.desc).append(si.args.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining())).append("\n");
                 case Break x -> b.append(pad).append("break\n");
                 case Continue x -> b.append(pad).append("continue\n");
                 case While w -> {
@@ -98,6 +116,7 @@ public final class Ir {
         return switch (e) {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case GetField g -> "(field " + show(g.recv) + "." + g.name + " : " + g.ty.show() + ")";
             case Instance n -> "(instance " + n.cls + ")";
             case Match m -> {
                 StringBuilder sb = new StringBuilder("(match#" + m.slot + " " + show(m.scrutinee) + " : " + m.ty.show());

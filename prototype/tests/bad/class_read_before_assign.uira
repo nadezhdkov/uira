@@ -1,0 +1,9 @@
+package bad
+class A {
+    var x: Int
+    var y: Int
+    init() {
+        this.y = this.x
+        this.x = 1
+    }
+}

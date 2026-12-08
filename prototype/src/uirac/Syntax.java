@@ -41,6 +41,10 @@ public final class Syntax {
     public record ForRange(Pos pos, String var, Expr from, Expr to, List<Stmt> body) implements Stmt {}
     /** `for x in collection { }`: parsed, reported as unsupported until arrays and generics exist. */
     public record ForIn(Pos pos, String var, Expr collection, List<Stmt> body) implements Stmt {}
+    /** `recv.name = value`: a field (a record component is refused by the checker). */
+    public record AssignMember(Pos pos, Expr recv, String name, Expr value) implements Stmt {}
+    /** `super(args)`: the first statement of an `init` of a class that extends another. */
+    public record SuperCall(Pos pos, List<Expr> args) implements Stmt {}
     public record Break(Pos pos) implements Stmt {}
     public record Continue(Pos pos) implements Stmt {}
     public record If(Pos pos, Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
@@ -55,5 +59,10 @@ public final class Syntax {
     /** `enum Shape { Circle(r: Int)  Empty }`: a closed set of variants, each with its own components. */
     public record EnumDecl(Pos pos, String name, List<Variant> variants) {}
     public record Variant(Pos pos, String name, List<Param> comps) {}
-    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums) {}
+    /** `class Dog : Animal { ... }`: final unless `open`; `pub` fields get accessors; `init` declares constructors. */
+    public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods) {}
+    public record FieldDecl(Pos pos, boolean pub, boolean mutable, String name, TypeRef type, Expr init) {}
+    public record InitDecl(Pos pos, List<Param> params, List<Stmt> body) {}
+    public record MethodDecl(Pos pos, String vis, boolean override, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
+    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums, List<ClassDecl> classes) {}
 }

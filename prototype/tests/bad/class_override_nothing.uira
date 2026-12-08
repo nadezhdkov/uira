@@ -1,0 +1,8 @@
+package bad
+open class A {
+    var x: Int = 0
+    fn m() {}
+}
+class B : A {
+    override fn other() {}
+}

@@ -1,0 +1,8 @@
+package bad
+class A {
+    let x: Int
+    init(b: Bool) {
+        if b { x = 1 }
+        x = 2
+    }
+}

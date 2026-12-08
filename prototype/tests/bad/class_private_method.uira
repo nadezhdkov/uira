@@ -1,0 +1,7 @@
+package bad
+class A {
+    private fn m() {}
+}
+fn f(a: A) {
+    a.m()
+}

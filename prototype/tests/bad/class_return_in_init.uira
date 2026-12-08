@@ -1,0 +1,6 @@
+package bad
+class A {
+    init() {
+        return
+    }
+}

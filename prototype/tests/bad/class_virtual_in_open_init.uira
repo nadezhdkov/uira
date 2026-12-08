@@ -1,0 +1,5 @@
+package bad
+open class A {
+    init() { check() }
+    fn check() -> Int { return 0 }
+}
