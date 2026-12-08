@@ -1,0 +1,1302 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-m1/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25420-8718-72f3-b6e9-b3a5b35c554c
+--------
+user
+Round 14, from Claude. PR #9 merged. The owner wants Uira to reuse the ANNOTATION ideas from Harpia (their other, C-targeting language;
+repo /home/hope/Documents/projects/whope, ADR docs/decisions/0008-secrets.md, 0006-structured-recursion.md, 0016-ideas-from-earlier-libraries.md,
+roadmap phase 10). Harpia's rules, in short: an attribute stays on the declaration it is written on (it does not follow a value; protection that
+follows a value is a TYPE: Secret[T]); attributes generate code at compile time (`@derive(Eq, Hash, Debug)`, `@builder`, `@secret("NAME")`/`@env("PORT")`
+loaders on struct fields, `@tailrec` verified by the compiler, `@test`); unsupported attributes are a named error (E0299), never silent.
+Uira: JVM, Java annotations exist and frameworks (JUnit, Jackson, Gson, Spring, JPA, Micronaut) depend on them. Uira already has type-use markers
+(@NonNull/@Nullable/@Rune, ADR 0002) and a decision to derive JSON codecs from records at compile time (ADR 0011).
+
+PART A, annotations. Give me, hostile and concrete:
+1. Two kinds: (a) Java annotations applied to Uira declarations and EMITTED as RuntimeVisible class-file annotations so Java tools see them; (b) compiler
+   attributes (derive-like) that generate code. Is the split right? Syntax for both (`@Name(args)`), how a Uira user tells them apart, how to import/qualify.
+2. What must v1 support for Java interop to be real (JUnit 5 `@Test`, Jackson `@JsonProperty`, JPA `@Entity`, Spring/Micronaut `@Controller`):
+   annotation targets, repeatable, annotation values (class literals, enums, arrays, nested), retention, annotations on parameters/type-use/record components
+   (and the propagation rule to field/accessor/constructor param that javac does and we must copy), meta-annotations.
+3. Which Harpia ideas to adopt for v1 and which not: `@derive`, `@builder`, `@env/@secret` config loading, `@tailrec`/`recur`, `@test`. Does Uira need `@derive`
+   when records already give equals/hashCode/toString? What is the Uira analogue of `Secret[T]`?
+4. User-defined compile-time attributes (macros/processors): v1 yes or no? (My default: NO; only compiler-known attributes + Java annotations; a processor
+   story is Java annotation processing at a later date, which conflicts with a non-javac compiler: say how.)
+5. Interaction with the nullness promise: an annotation value or a framework (Spring injection, Jackson) that sets a `T` field reflectively after construction.
+
+PART B, M1 slicing. M1 = "Executable core: CLI compiles multi-file programs with control flow, records, enums, classes and checked arithmetic; positive and
+negative tests pass." Propose 8-12 PRs in order (each small, each with its tests and docs per the repo rules), starting from the Java 25 prototype in prototype/
+(which is throwaway or evolvable? say which). Name the riskiest PR and put it early. Say where annotations enter.
+
+Max ~800 words. End with RECOMMEND: <one line>.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check both repos’ decisions and M1 rules, then give a concrete annotation boundary and ordered PR plan.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "pwd; rg --files -g 'AGENTS.md' -g '*0002*' -g '*0011*' -g '*roadmap*' -g '*ROADMAP*' -g '*0008*' -g '*0006*' -g '*0016*' -g '*14*' -g 'README*' .. /home/hope/Documents/projects/whope" in /home/hope/Documents/projects/uira-m1/rounds
+ succeeded in 0ms:
+/home/hope/Documents/projects/uira-m1/rounds
+/home/hope/Documents/projects/whope/README.md
+/home/hope/Documents/projects/whope/AGENTS.md
+/home/hope/Documents/projects/whope/docs/roadmap.md
+/home/hope/Documents/projects/whope/docs/pt-BR/README.md
+../rounds/14-codex.md
+../rounds/14-codex.log
+../rounds/14-prompt.md
+/home/hope/Documents/projects/whope/docs/pt-BR/decisions/0002-phase-workflow.md
+../README.md
+../experiments/README.md
+/home/hope/Documents/projects/whope/changelog/0.0.14.md
+/home/hope/Documents/projects/whope/docs/decisions/0016-ideas-from-earlier-libraries.md
+/home/hope/Documents/projects/whope/docs/decisions/0014-lambdas.md
+/home/hope/Documents/projects/whope/docs/decisions/0011-language-server.md
+/home/hope/Documents/projects/whope/docs/decisions/0008-secrets.md
+/home/hope/Documents/projects/whope/docs/decisions/0006-structured-recursion.md
+/home/hope/Documents/projects/whope/docs/decisions/0002-phase-workflow.md
+../docs/roadmap.md
+../prototype/README.md
+../docs/assets/README.md
+../docs/README.md
+../docs/decisions/0006-collections.md
+../docs/decisions/0002-jvm-target-and-abi.md
+../docs/decisions/0008-stubs.md
+../docs/decisions/0011-standard-library-and-ideas.md
+../fixtures/README.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'ls -a ..; cat ../README.md ../prototype/README.md ../docs/roadmap.md ../docs/decisions/0002-jvm-target-and-abi.md ../docs/decisions/0011-standard-library-and-ideas.md; rg --files /home/hope/Documents -g AGENTS.md' in /home/hope/Documents/projects/uira-m1/rounds
+ exited 2 in 452ms:
+.
+..
+.claude
+.git
+.github
+.gitignore
+CHARTER.md
+CLAUDE.md
+LICENSE
+Makefile
+NAMES.md
+README.md
+changelog
+docs
+experiments
+fixtures
+prototype
+rounds
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/uira-banner-dark.svg">
+    <img src="docs/assets/uira-banner-light.svg" alt="Uira: a small language for the JVM, for backend services" width="960">
+  </picture>
+</p>
+
+<h3 align="center">A small language for the JVM, for backend services.<br>No null surprises, failures as values, Java libraries as they are.</h3>
+
+<p align="center">
+  <a href="#the-promise">The promise</a>&nbsp;·&nbsp;
+  <a href="#a-taste">A taste</a>&nbsp;·&nbsp;
+  <a href="#where-things-stand">Status</a>&nbsp;·&nbsp;
+  <a href="CHARTER.md">Charter</a>&nbsp;·&nbsp;
+  <a href="docs/roadmap.md">Roadmap</a>&nbsp;·&nbsp;
+  <a href="docs/decisions/">Decisions</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml"><img src="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml/badge.svg" alt="Fixtures"></a>
+  <img src="https://img.shields.io/badge/status-design%20%2B%20M0-38bdf8" alt="Status: design and milestone 0">
+  <img src="https://img.shields.io/badge/target-JVM%2021-64748b" alt="Target: JVM 21">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-a78bfa" alt="License: GPL-3.0"></a>
+</p>
+
+Uira (pronounced "wee-RAH", from Tupi *uirá*, "bird") is a statically typed language that compiles straight to JVM
+bytecode. A programmer who knows Java can read it in a day, and a team can write a service in it without null
+surprises, with recoverable failures as values, and with direct interop with the Java libraries they already use.
+
+> **Only a prototype compiler exists (M0).** This repository is the design: the [charter](CHARTER.md), the
+> [decisions](docs/decisions/), the [documentation](docs/README.md) and the Java [fixtures](fixtures/README.md) that the
+> compiler will have to pass. The example below is the proposed syntax, not a working program.
+
+## The promise
+
+- **Non-null means non-null.** A `T` is never null in Uira code. Absence is `?T`. Java values are checked where they
+  cross the boundary.
+- **Recoverable failures are values.** `Result[T, E]`, or `!T` for short; `?` passes an error up. Java exceptions are
+  never wrapped behind your back: `try[E]` catches the ones you expect, the rest stay exceptions.
+- **Java libraries remain directly usable**, within documented limits: call any of them, and be called from Java. What
+  Uira emits is ordinary Java to a Java reader: records, sealed classes, annotations.
+
+What it does not promise (panics, deep immutability, race freedom, reflection-heavy frameworks) is in
+[docs/01-purpose.md](docs/01-purpose.md).
+
+## A taste
+
+```uira
+record Order(id: Long, customer: String, total: Decimal)
+
+enum Lookup {
+    Found(order: Order)
+    Missing
+    Invalid(reason: String)
+}
+
+fn find(db: Db[Order], raw: String) -> !Lookup {
+    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    let order = (try[SQLException] db.find(id))?   // Java returns Order or null, so this is ?Order
+    match order {
+        some(o) => Lookup.Found(o)
+        none    => Lookup.Missing
+    }
+}
+```
+
+`find` can fail, and its type says so. `db.find` may return null, and its type says so. The `match` must cover every case.
+More in [docs/02-tour.md](docs/02-tour.md).
+
+## Where things stand
+
+| Piece | State |
+| ----- | ----- |
+| Charter, decisions, documentation structure | written (drafts; decisions are marked proposed or provisional) |
+| ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, written by hand and tested with `javac` |
+| Java fixtures: a hostile library, four test programs, both directions | [`make fixtures`](fixtures/README.md) |
+| Stubs: contracts for Java libraries without nullness annotations ([ADR 0008](docs/decisions/0008-stubs.md)) | format and a prototype checker, tested (M0 task 3) |
+| Bytecode tooling comparison ([ADR 0009](docs/decisions/0009-bytecode-emitter.md)), minimal round trip and the compiler language, Java 25 ([ADR 0010](docs/decisions/0010-compiler-language.md)) | done (M0) |
+| Standard library policy, derived JSON, single-file run ([ADR 0011](docs/decisions/0011-standard-library-and-ideas.md)) | proposed |
+| Compiler, runtime jar, formatter, language server, Gradle plugin | not started |
+
+No performance claims are made until there are benchmarks. The compiler is written in Java 25.
+
+## The design in one table
+
+| Question | Decision |
+| -------- | -------- |
+| Null | `?T`; unannotated Java returns are `?T`; checked at the boundary |
+| Errors | `Result`, `!T`, `try[E]`; exceptions are not wrapped; panics keep their stack trace |
+| Data | `record` (a Java record), `enum` with data (a sealed class), exhaustive `match` |
+| Collections | `[T]`, `List`, `Map` are read-only views; `MutList` and friends are `java.util` |
+| Numbers | `Int` is 32-bit and panics on overflow; `+%` wraps; `Rune` is a Unicode scalar |
+| Visibility | `pub`, `private`; a module is a build artifact |
+| Concurrency | virtual threads, scopes as a library; no new keywords |
+| Not in v1 | tuples, extensions, overloads, macros, reified generics, a package manager |
+
+Why each one, and what is still open: [CHARTER.md](CHARTER.md).
+
+## Repository
+
+| Path | What is there |
+| ---- | ------------- |
+| [`CHARTER.md`](CHARTER.md) | vision, decisions, non-goals, milestones |
+| [`docs/`](docs/README.md) | the language documentation (design stage), [architecture](docs/architecture/overview.md), [workflow](docs/development/workflow.md), [testing](docs/development/testing.md) |
+| [`docs/decisions/`](docs/decisions/) | numbered decision records |
+| [`fixtures/`](fixtures/README.md) | the Java fixtures and the hand-written ABI |
+| [`changelog/`](changelog/) | one file per version |
+| [`rounds/`](rounds/) | the discussion between Claude and Codex that produced the design, as it happened |
+| [`NAMES.md`](NAMES.md) | how the name was chosen |
+| [`LICENSE`](LICENSE) | GNU GPL v3 |
+
+## Try the fixtures
+
+```sh
+make fixtures    # needs a Java 21 JDK and make; nothing else
+```
+
+## License
+
+[GNU GPL v3](LICENSE) for now. One question is open and will be settled before the runtime exists: `uira-runtime` is
+linked into every program written in Uira, and under plain GPL that would make those programs GPL too. A linking exception
+or the LGPL for the runtime (as Java's own runtime does with the Classpath exception) is the likely answer; see the
+open questions in the [charter](CHARTER.md).
+
+The mascot and banners in `docs/assets/` were made with an image generator, see [docs/assets/README.md](docs/assets/README.md).
+
+## Contributing
+
+Work happens in a worktree per task and a pull request per task: see [workflow](docs/development/workflow.md). The rules
+in `.claude/rules/` apply to people and to agents alike.
+
+Sister project: [Harpia](https://github.com/nadezhdkov/harpia), a small language that compiles to C.
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it will be thrown away
+or rewritten for M1. About 900 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`). Everything else is not parsed or is U0901.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/java/CompilerTest.java` (23 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
+`Int` overflow throws `ArithmeticException`, not yet `uira.rt.Panic`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.
+# Roadmap
+
+Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
+
+| | Content | Status |
+| --- | ------- | ------ |
+| M0 | The first milestone: an interop experiment, then the compiler's language | done (Java 25, [ADR 0010](decisions/0010-compiler-language.md)) |
+| M1 | Executable core | not started |
+| M2 | Boundary guarantees | not started |
+| M3 | Backend integration | not started |
+| M4 | v1 readiness | not started |
+
+## M0 tasks
+
+| # | Task | Status |
+| - | ---- | ------ |
+| 1 | Freeze the provisional ABI | done ([ADR 0002](decisions/0002-jvm-target-and-abi.md)) |
+| 2 | Adversarial Java fixtures | done ([fixtures](../fixtures/README.md)) |
+| 3 | Sketch versioned stubs | done ([ADR 0008](decisions/0008-stubs.md), not frozen) |
+| 4 | Compare bytecode tooling with tiny emitters | done ([ADR 0009](decisions/0009-bytecode-emitter.md)) |
+| 5 | Minimal round trip: source, typed IR, bytecode, Java; choose the compiler's language | done ([ADR 0010](decisions/0010-compiler-language.md), [`prototype/`](../prototype/README.md)) |
+
+## Conditional work from ADR 0011
+
+Derived JSON codecs (an M3 experiment, in v1 only if it passes its adversarial tests), `uira run file.uira` (after M2), the first five
+`uira.std` modules.
+
+## After v1 (not scheduled)
+
+Persistent collections, tuples, extension functions, a Gson-like `decode[T]` built on annotations, channels and mutex
+wrappers, a formatter and language server, a package manager. See the non-goals in the charter.
+# 0002: JVM target and emitted ABI
+
+Status: proposed, **provisional until the M0 fixtures pass**. This is task 1 of M0: it fixes what the first fixtures
+assume, so they can fail against something precise. Anything here may change when a fixture shows it is wrong; the
+change then comes with the fixture that showed it.
+
+## Context
+
+Java must be able to call Uira code and Uira must call Java (decision F3). Both directions need an agreed shape of the
+class files: names, descriptors, generic signatures, where nullness and visibility live, and what a `Result` looks
+like from Java.
+
+## Decision
+
+### Target
+- Class files for **Java 21** (major version 65), emitted directly as bytecode with stack map frames, no Java source.
+  A newer target is a compiler flag, not a language change.
+- A small runtime jar, `uira-runtime`, is the only library the emitted code depends on: `Result`, `Panic`,
+  `Boundary` checks, nullness marker annotations, helpers for `Rune` and checked arithmetic. It has no other
+  dependency.
+
+### Names
+- A file `orders.uira` in package `shop` is the class `shop.OrdersFile` (file name in UpperCamel + `File`), final,
+  with `pub` top-level functions as `public static` methods and module-internal ones public with the internal marker.
+  Two files that map to the same class name, or a declared type with that name, are a compile error.
+- A package is the JVM package. The module (the build artifact) is not visible in names.
+- A `private` top-level function is a `private static` method of the file class; a `private` type is
+  package-private with the marker. (The compiler, not the JVM, keeps other files of the package from naming it.)
+
+### Primitive and basic types
+
+| Uira | JVM descriptor | In generics (erased) |
+|---|---|---|
+| `Int` | `I` | `java.lang.Integer` |
+| `Long` | `J` | `java.lang.Long` |
+| `Short` / `Byte` | `S` / `B` | `Short` / `Byte` |
+| `Float` / `Double` | `F` / `D` | `Float` / `Double` |
+| `Bool` | `Z` | `Boolean` |
+| `Char` | `C` | `Character` |
+| `Rune` | `I` (a code point) with the `@Rune` marker | `Integer` |
+| `String` | `Ljava/lang/String;` | same |
+| `Unit` | `V` as a return type; `Luira/rt/Unit;` for fields, parameters and type arguments | `uira.rt.Unit` |
+| `Decimal` | `Ljava/math/BigDecimal;` | same |
+
+### Nullness in the emitted code
+- A reference type `T` is emitted as the plain class with a `@uira.rt.NonNull` type annotation; `?T` is the same class
+  with `@uira.rt.Nullable`. Markers (`NonNull`, `Nullable`, `Rune`) are `@Retention(RUNTIME) @Target(TYPE_USE)`, stored in
+  `RuntimeVisibleTypeAnnotations` with an exact `type_path`, so they survive on fields, parameters, returns, generic
+  arguments (`List<@Nullable String>`, `List<@Rune Integer>`) and array dimensions, and another Uira compilation
+  reads them straight from the jar. Java reflection sees them only through `AnnotatedType`. They give Java callers
+  no enforcement. Where `@Meta` and a marker disagree, the marker wins. A `?Int` is `Ljava/lang/Integer;` with `@Nullable`; an `Int` never boxes unless it is a type argument.
+- The emitted code itself never stores null in a `T`; a public entry point that receives a `T` from Java
+  checks it (`Boundary.nonNull`) before using it, since Java callers can pass null.
+- Other compilations read a `@uira.rt.Meta` class annotation (format versioned, content to be fixed in task 4) for what
+  descriptors cannot say: module-internal visibility, `Rune`, and variance of Uira-declared types.
+
+### Records and enums
+- `record Order(id: Long, customer: String)` is a real **Java record** (a final class extending `java.lang.Record`
+  with the `Record` attribute), accessors named like the components (`long id()`), a canonical constructor that
+  rejects null for non-null components, component-wise `equals` and `hashCode`, and a generated `toString` that
+  guards against cycles (all hand-written in bytecode; that is legal, no `ObjectMethods` bootstrap is needed).
+  The `Record` attribute lists the components with name, descriptor and `Signature`; there is no separate attribute.
+  Component names Java forbids (`toString`, `hashCode`, `getClass`, `clone`, `finalize`, `notify`, `notifyAll`, `wait`) are
+  a compile error in Uira. Bytecode emission does not propagate annotations: the compiler copies each applicable
+  annotation to the component, the field, the accessor return and the constructor parameter itself.
+- `enum Lookup { Found(order: Order)  Missing }` is a **sealed abstract class** `Lookup` with the
+  `PermittedSubclasses` attribute and one **final nested class** per variant. A variant is an ordinary final subclass
+  with record-like members (a variant cannot be a real record: it already extends `Lookup`), so Java record
+  deconstruction patterns do not apply to it, but type patterns do. A payloadless variant has a private constructor and
+  `public static final Missing INSTANCE`; it is matched as a type pattern (`case Lookup.Missing m`), not as a constant.
+  The class file lists `InnerClasses` entries (public static member classes) and reciprocal `NestHost`/`NestMembers`;
+  `PermittedSubclasses` names the direct subclasses, which stay in the same package of the unnamed module (or the same
+  named module). A Java `switch` covering every variant is exhaustive; it does not handle `null`, which stays
+  Java's behaviour (an NPE), and a fixture checks it.
+- A class is a final class unless declared `open`; fields are private, accessors are generated only if declared.
+
+### `Result`
+- `uira.rt.Result<T, E extends Throwable>` is a **sealed abstract class** with final subclasses `Result.Ok<T, E>`
+  (`T value()`) and `Result.Err<T, E>` (`E error()`), plus `isOk()`. Nothing else: no methods that throw, no adapter.
+- `-> !T` is `Result<T, Throwable>`; `Result[T, E]` keeps `E` in the generic signature.
+- `try[E] expr` is an exception table entry: the handler catches `E` (subclasses included), puts the original
+  throwable, with its stack trace, in `Err`, and rethrows nothing. Any other exception leaves the method unchanged.
+- `?` is a branch on `Err` that returns the **same object** re-typed. Java generics are invariant, so this is a
+  compiler-privileged operation, safe only because: `Err` is immutable, it holds no `T` payload (only the error), and the
+  source error type is assignable to the destination error type (checked at compile time). It allocates nothing.
+- A function returning `Unit` that can fail is `Result<Unit, E>`; the success value is `Unit.INSTANCE`, a real singleton
+  (`uira.rt.Unit`, not `Void`).
+
+### Panics and the boundary
+- `uira.rt.Panic extends RuntimeException`; `Boundary.nonNull(value, where)` throws `BoundaryViolation extends Panic` with
+  the name of the Java member whose contract was broken. Overflow and index errors are `Panic` too.
+- No emitted method declares `throws`. Checked Java exceptions pass through untouched (the JVM does not check them).
+
+### Generics and wildcards
+- Erasure, with the `Signature` attribute always emitted so Java sees `List<Order>`.
+- Java `? extends T` is imported as `out T` and `? super T` as `in T`; an unbounded `?` as `out Any?`. A Java method that
+  returns `List<? extends Number>` is therefore `List[out Number]` (read-only for us); the elements are checked on read.
+- Declaration-site variance on Uira types is emitted as the matching wildcard at every use in a signature (use-site
+  variance is what Java sees).
+
+### Annotations
+- `@Name(args)` is emitted with its own retention. Targets: an annotation on a record component goes to the component,
+  the field, the accessor and the constructor parameter as Java's record rules allow; `@field:`, `@getter:`, `@param:`
+  choose one. On a top-level function the target is the static method. A class-target annotation on a file needs
+  an explicit file-owner target (`@file:Name`).
+
+### Entry point, constants and initialisation
+- `fn main()` or `fn main(args: [String])` in a file becomes `public static void main(String[] args)` of that file class
+  (a `Result`-returning `main` exits non-zero and prints the error).
+- A top-level `let` is a `private static final` field with a generated `public static` accessor; a compile-time
+  constant is also emitted as a `ConstantValue`. A top-level `var` is not allowed in v1.
+- Initialisation runs in `<clinit>` of the file class, in source order within the file. A cycle between files'
+  initialisers is a compile error, so no class sees a half-initialised dependency.
+
+### Exposure
+- Module-internal members are public in the class file, so reflection and scanners see them; this is exposure, not
+  encapsulation. The generated binary names (`...File`, `$` variants, the runtime package `uira.rt`) are reserved:
+  a source declaration that would produce one is an error. A named JPMS module exports only what the build says; the
+  compiler does not generate `module-info` in v1.
+
+## Out of scope for this decision
+Overload selection of Java methods with boxed arguments (ADR 0005), what a Java caller sees for a function with
+default or named arguments (to be decided with the fixtures; the first fixtures use none), the stub file format (M0
+task 3), the contents of `@Meta` (M0 task 4).
+
+## Consequences
+- A Java developer reads Uira's output as ordinary Java: records, sealed classes, a `Result` class, annotations.
+- The runtime jar is a small compatibility surface that must be versioned with the compiler.
+- Every row above is covered by a fixture in task 2, so a wrong row shows up as a failing test, not a surprise in M3.
+
+## Open questions
+1. Is a nested class per enum variant the right name scheme when two enums in one file have the same variant name?
+   (Nested names avoid the clash; confirm in the fixture.)
+2. `@NonNull`/`@Nullable` of our own versus JSpecify: ours avoids a dependency; a later compatibility switch is likely.
+3. `Unit` as a type argument: a real singleton class, or `Object`/`Void`.
+# 0011: Our own standard library, derived JSON, single-file run
+
+Status: proposed. Input: round 13 with Codex (`rounds/13-*`), after the owner pasted parts of the Kof language site and said Uira may
+have its own standard libraries. Decisions marked *conditional* wait for evidence in M3.
+
+## Context
+
+Uira's value is not a bigger library: it is the contract (non-null means non-null, failures are values, Java stays usable). Java
+already has libraries for everything. The question is where Java's types cannot say what Uira promises, and a thin Uira layer can.
+
+## Decision 1: a small, contract-driven standard library (`uira.std`)
+
+A module belongs in `uira.std` only if **all** hold:
+
+1. the need recurs in backend services;
+2. Uira can give a **materially stronger contract** than the Java API (typed recovery, non-null guarantees, resource ownership);
+3. the scope is bounded;
+4. someone maintains its compatibility and its adversarial tests.
+
+Anything else stays a Java library, used through stubs ([ADR 0008](0008-stubs.md)): domain frameworks, competing architectures, and
+APIs that Java plus a stub already serve well.
+
+- **Thin wrappers over Java are allowed** (`java.time`, `java.net.http`, JDBC) when they add typed recovery, null guarantees or resource ownership; not
+  when they only shorten names. An HTTP wrapper must say who cancels and who closes a stream; a JDBC wrapper must say who owns the
+  transaction and the connection.
+- **No application platform:** no service container, no discovery by convention, no annotation scanning, no integrated lifecycle. That
+  is the road to another Spring, and Uira does not want one.
+- **Versioning:** each std artifact has its own semantic version and declares the compiler and runtime range it works with; a tested set
+  is bundled. Stubs are versioned against the Java artifacts they describe. A compiler-generated codec needs an explicit codec ABI check.
+- **First five modules**, because they make existing promises usable: `core` (`Result`, essential contracts), `collections` (the checked
+  views and builders of ADR 0006), `text` (strict Unicode, `Rune`), `time` (typed values over `java.time`), `json` (safe ingress of
+  external data, conditional on Decision 2).
+
+## Decision 2: derived JSON codecs (conditional, M3 experiment)
+
+`json.decode[T](text)` returns `Result[T, DecodeError]`, where `T` is a concrete Uira record or enum. The codec is **generated at compile
+time** from the type: no reflective allocation, no field injection, no general reified generics. A generic caller passes an explicit
+`Codec[T]`. A shape the compiler cannot derive is a named compile-time error.
+
+The contract that keeps the promise (to be frozen in its own ADR before implementation):
+
+- A missing or null value for a non-null field fails; for a `?T` field it is `none`; there are no implicit constructor defaults.
+- Unknown fields and duplicate keys are rejected at first. Nested elements are validated before the record is constructed.
+- `Rune` accepts exactly one Unicode scalar and rejects lone surrogates. `Decimal` reads the numeric token exactly, never through `Double`.
+- A sealed enum has one explicit tagged representation; an unknown tag fails. Resource limits (depth, size) are documented.
+- Errors carry a path and a reason. Malformed input is a **value** (`Err`), never a panic.
+
+Jackson and Gson stay usable Java libraries, but a stub cannot certify an object graph they build by reflection: their output goes through
+an explicit, validated conversion into Uira data.
+
+## Decision 3: `uira run file.uira`, as a launcher (after M2, not a v1 blocker)
+
+Compile the file as one module and run one documented entry point. The classpath is the supported JDK and the bundled runtime, plus an
+explicit resolved classpath with matching stubs. **No** dependency coordinates, downloads, project discovery or manifests in the file
+header: that would be an undocumented package manager. Anything bigger goes to Gradle.
+
+## What we do not copy from Kof
+
+Per-target "available" labels for everything, one language for many targets by implication, module names presented as maturity, and
+"remove ceremony" where it hides lifecycle or failure semantics. We keep what is demonstrable: honest per-feature status and **named
+gaps** (a feature the compiler does not support is U0901 and names its milestone). JVM-only is a strength until another backend has
+funded conformance work.
+
+## Consequences
+
+- The charter's non-goals change: serialization is no longer blanket-deferred (narrow derived codecs are in scope); ORM, DI and an
+  integrated web framework stay out of v1.
+- M3 gains codec adversarial tests; M4 gains artifact compatibility gates.
+
+## Open questions
+
+1. The wire contract of JSON, including numbers beyond `Double`, and the representation of sealed enums.
+2. Whether `core` is part of the compiler's runtime jar or its own artifact.
+3. Who maintains a std module when its Java wrapper target changes (for example the HTTP client).
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/criativo: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/sys: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/performance_schema: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/mysql: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/#innodb_temp: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-test/data/mysql/#innodb_redo: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/criativo: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/sys: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/performance_schema: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/mysql: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/#innodb_temp: Permission denied (os error 13)
+rg: /home/hope/Documents/projects/criativo-server/data/mysql/#innodb_redo: Permission denied (os error 13)
+/home/hope/Documents/projects/whope-json/AGENTS.md
+/home/hope/Documents/projects/whope/AGENTS.md
+/home/hope/Documents/projects/fluentia/AGENTS.md
+/home/hope/Documents/projects/armorstand-editor-engine/AGENTS.md
+/home/hope/Documents/projects/terrario/AGENTS.md
+/home/hope/Documents/projects/terrario-anim-a1/AGENTS.md
+/home/hope/Documents/projects/skyn-skins/apps/web/AGENTS.md
+/home/hope/Documents/projects/criativo-server/bots/node_modules/macaddress/AGENTS.md
+/home/hope/Documents/projects/esc/AGENTS.md
+/home/hope/Documents/projects/terrario-w3-structures/AGENTS.md
+/home/hope/Documents/projects/hopp/AGENTS.md
+/home/hope/Documents/projects/terrario-w1-trees/AGENTS.md
+/home/hope/Documents/projects/terrario-anim-a2/AGENTS.md
+/home/hope/Documents/projects/exploitable-housing/AGENTS.md
+/home/hope/Documents/projects/juscloud-estrutura-de-trabalho/AGENTS.md
+/home/hope/Documents/projects/skycraft/AGENTS.md
+/home/hope/Documents/projects/criativo/AGENTS.md
+/home/hope/Documents/projects/aseprite-ai-artist-src/aseprite-ai-artist/AGENTS.md
+/home/hope/Documents/projects/criativo-hikari/AGENTS.md
+/home/hope/Documents/projects/minusdata/AGENTS.md
+/home/hope/Documents/projects/exploitable-single-binary/AGENTS.md
+/home/hope/Documents/projects/spar/AGENTS.md
+/home/hope/Documents/projects/bots-motor/AGENTS.md
+/home/hope/Documents/projects/bridge/AGENTS.md
+/home/hope/Documents/projects/bots-client-task/AGENTS.md
+/home/hope/Documents/projects/bots-world-model/AGENTS.md
+/home/hope/Documents/projects/bots-physics/AGENTS.md
+/home/hope/Documents/projects/skyblock/aetherion-preview-lab/AGENTS.md
+/home/hope/Documents/projects/esc-bots-stack/AGENTS.md
+/home/hope/Documents/projects/forge/AGENTS.md
+/home/hope/Documents/projects/bots-brain-service/AGENTS.md
+/home/hope/Documents/projects/bots-tactics/AGENTS.md
+/home/hope/Documents/projects/bots-protocol/AGENTS.md
+/home/hope/Documents/projects/bots-sim/AGENTS.md
+/home/hope/Documents/projects/bots-nav-fixes/AGENTS.md
+/home/hope/Documents/projects/bots-decision/AGENTS.md
+/home/hope/Documents/projects/bots-nav-diagnose/AGENTS.md
+/home/hope/Documents/projects/bots-atlas/AGENTS.md
+/home/hope/Documents/projects/bots-nav-speed/AGENTS.md
+/home/hope/Documents/projects/bots-nav-links/AGENTS.md
+/home/hope/Documents/projects/bots-nav-merged/AGENTS.md
+/home/hope/Documents/projects/bots-nav-partial/AGENTS.md
+/home/hope/Documents/projects/fallowlight/AGENTS.md
+/home/hope/Documents/projects/skyblock/aetherion-menu-ampersand/AGENTS.md
+/home/hope/Documents/projects/bots-nav-climb/AGENTS.md
+/home/hope/Documents/projects/hypixel-recreation-test/repo/AGENTS.md
+/home/hope/Documents/projects/bots-esc-maps/AGENTS.md
+/home/hope/Documents/projects/bots/AGENTS.md
+/home/hope/Documents/projects/minusversion/AGENTS.md
+/home/hope/Documents/projects/exploitable/AGENTS.md
+/home/hope/Documents/projects/deep-contract/AGENTS.md
+/home/hope/Documents/projects/claude-toolkit/AGENTS.md
+/home/hope/Documents/projects/skyblock/aetherion-item-tooltip/AGENTS.md
+/home/hope/Documents/projects/react/AGENTS.md
+/home/hope/Documents/projects/react/website/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether-window-clicks/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether-window-clicks/aethervia/AGENTS.md
+/home/hope/Documents/projects/skyblock/HypixelRecreation/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether/aethervia/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether-window-clicks/aetherskin/AGENTS.md
+/home/hope/Documents/projects/skyblock/aether/aetherskin/AGENTS.md
+/home/hope/Documents/projects/skyblock/aetherion-setupux/AGENTS.md
+/home/hope/Documents/projects/skyblock/aetherion/AGENTS.md
+/home/hope/Documents/IdeaProjects/sites-imob/AGENTS.md
+/home/hope/Documents/projects/asthrum/AGENTS.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "cat /home/hope/Documents/projects/whope/docs/decisions/0008-secrets.md /home/hope/Documents/projects/whope/docs/decisions/0006-structured-recursion.md /home/hope/Documents/projects/whope/docs/decisions/0016-ideas-from-earlier-libraries.md; rg -n -A 65 'Phase 10|phase 10|Fase 10' /home/hope/Documents/projects/whope/docs/roadmap.md; rg --files ../prototype ../docs ../.github" in /home/hope/Documents/projects/uira-m1/rounds
+ succeeded in 0ms:
+# 0008: Secrets: a protected type first, loading and tools later
+
+Date: 2026-12-07. Status: accepted.
+
+Source: the proposal "Harpia Secrets v0.1" (a design note kept outside the repository). This record keeps the parts
+we will build, decides how they fit the language, and says what is left to other tools.
+
+## Context
+
+Programs read credentials (database passwords, API keys, tokens) from `.env` files or environment variables and
+hold them as plain strings. Nothing stops a program from printing one, putting it in an error message or writing it
+to a file, and `.env` files end up in commits. The proposal adds a protected type, a standard module, an encrypted
+vault, a leak scanner and a CLI, plus teams, rotation, audit and cloud providers.
+
+The owner also asked whether an annotation (`@secret`) could replace the type, so that a variable does not have to
+be written as a secret.
+
+## Decision
+
+### The protection is a type; the annotation says where the value comes from
+
+A protected value has the built-in type `Secret[T]` (Harpia writes type arguments in `[...]`, not `<...>`). The
+protection must follow the value through `let copy = key`, function calls, fields, lists and generics; a type does
+that, and the checker already checks every one of those places. An attribute stays on the declaration it is
+written on; making it follow the value would be an information-flow analysis, which is a hidden type with worse
+error messages.
+
+The annotation is kept for what it does well: loading. `@secret("NAME")` on a field of a struct generates the code
+that reads the value, so no variable calls `secrets.get` by hand:
+
+```harpia
+struct Config {
+    @secret("DATABASE_URL") db_url: Secret[string]
+    @secret api_key: Secret[string]           // name from the field: API_KEY
+    @env("PORT") port: int = 8080
+}
+
+fn main() -> !void {
+    let config = Config.load()?
+    print(config.api_key)                     // error: a Secret cannot be printed
+}
+```
+
+### Parts
+
+Built in this order; S1 does not depend on any phase, the others wait for theirs.
+
+| Part | Content | Needs |
+| ---- | ------- | ----- |
+| S1 | `Secret[T]` and `std.secrets` reading environment variables | nothing |
+| S2 | `harpia secrets` CLI, an encrypted vault, `harpia run --env <name>` | the manifest (phase 7); the `age` crate |
+| S3 | `@secret` and `@env` on struct fields, generating `load()` | attributes (phase 10) |
+| S4 | `harpia secrets scan` and a lint for literals that look like keys | the tools of phase 7 |
+
+Rules for S1:
+
+- `secrets.get("NAME")` returns `!Secret[string]`. A missing variable is an error that names the variable, never a
+  value.
+- A `Secret[T]` cannot be printed, interpolated, converted with `string(...)`, passed to `error(...)` or written by
+  `std.io` / `std.fs`. A struct, enum, optional, list or map that holds one cannot either. Each of these is a
+  checker error with its own code and a help that names `.expose()`. A generic used with a `Secret` is checked
+  for that instance, so `print` inside it is caught too.
+- A `Secret` has no `==`: `secrets.equal(a, b)` compares in constant time, so the comparison does not leak the
+  value through its timing.
+- `s.expose()` returns the `T` inside. It is the one way out, explicit and easy to search for, like
+  `ExposeSecret` in Rust's `secrecy`. The block form of the proposal (`secrets.expose(s) as value { ... }`) is not
+  built: a block does not stop copies, so it would promise more than it gives.
+- The runtime overwrites the memory of a secret when its last reference is released (best effort; copies made after
+  `.expose()` are ordinary values).
+
+S1 as built (2026-12-07):
+
+- Only `Secret[string]` exists; `Secret[int]` and the rest are E0322. Environment variables are strings, and a type
+  parameter would need a rule for each `T`.
+- `std.secrets` also has `secrets.wrap(s)`, which makes a secret from a `string`: a value read from a prompt, a file
+  or another program has to enter the type somewhere, and tests have nothing to read from the environment.
+- The errors have codes of their own: E0320 (shown), E0321 (compared). A secret passed where a `string` is wanted is
+  the usual E0202, with the help naming `.expose()`.
+- The wiping is in the header of the counted buffer (`wipe`, the number of bytes to overwrite when the count reaches
+  zero), so it happens whoever lets go last, the secret or a `string` from `.expose()`. The overwrite is a loop over
+  a `volatile` pointer, which the C compiler may not remove.
+- `secrets.equal` compares the bytes in constant time when the lengths are equal; the length itself is not hidden.
+
+Rules for S2:
+
+- Decryption happens in `harpia`, the Rust tool, never in the C runtime. `harpia run --env dev` opens the vault and
+  passes the values to the program through its environment. A compiled program only reads its environment, so the
+  same binary runs with a vault in development and with Vault, Kubernetes or the CI's secrets in production.
+- The vault (`.harpia/secrets.lock`) uses `age`; no cryptography of our own. The private key is never stored in the
+  repository. `harpia secrets set` reads values from a hidden prompt, never from arguments.
+- There is no silent fallback to plain text. Production is never selected implicitly.
+
+## Not built
+
+Teams and identities, rotation, audit, OS keyrings and cloud providers (AWS, Azure, Google). They are platform
+products; SOPS, Vault and the clouds' own managers already do this, and a Harpia program reads what they put in its
+environment. The proposal's examples of `log`, `json`, `http` and `database` modules wait for those modules; when
+they exist, their credential parameters take `Secret[string]`.
+
+## Consequences
+
+- Printing or logging a credential becomes a compile error in the common cases, not a review comment.
+- `Secret[T]` is a new built-in type, like `?T` and `Duration`: the checker, the HIR printer and the C emitter learn
+  it. It is a wrapper with no new runtime representation beyond the wiping on release.
+- The protection is against accidents. A program that calls `.expose()` and sends the value away does so on
+  purpose, and code outside Harpia (C functions through FFI, a debugger) is not covered.
+# 0006: Structured recursion: `recur` first, annotations later
+
+Date: 2026-12-06. Status: accepted.
+
+Source: the RFC "Harpia — Structured Recursion v0.3" (a design note kept outside the repository). This record keeps
+the parts we will build and says why the rest waits.
+
+## Context
+
+Plain recursion works today. Tail calls happen to be eliminated by `cc -O2`, which is luck, not a language
+guarantee: a build without optimisation, or a function with a pending `defer` or a class local to release, would
+grow the stack. The RFC proposes explicit strategies the compiler can verify.
+
+## Decision
+
+Build, in this order, after phase 6:
+
+| Part | Content |
+| ---- | ------- |
+| R1 | `recur(...)`: restarts the current function with new arguments; the compiler checks it and emits a loop |
+| R2 | `harpia inspect <file> --recursion`: recursion kind, tail position, pending operations |
+| R3 | `@tailrec`: every recursive call of the function must be a tail call; arrives with attributes (phase 10) |
+
+Rules for `recur`:
+
+- Only in tail position: the call's value is the value of the function and nothing is left to do after it. Anything
+  else is an error with a help that suggests an accumulator (`E0401`, invalid recursive position).
+- Arguments are evaluated first, in the order written, then assigned to the parameters at once (through
+  temporaries). Named arguments and defaults work as in a call; arity and types are checked.
+- Only the current function. Mutual recursion is not covered.
+- The emitted C is an explicit loop, so the guarantee does not depend on the C compiler.
+- `recur` is rejected when something would still have to run before the function returns: a pending `defer` or a
+  class value held by a local that must be released. This keeps the order of cleanup the same as with a call.
+- `recur` does not promise termination or constant memory overall, only constant stack for the recursion.
+
+Questions of the RFC that this record answers:
+
+- `recur` and `@tailrec` do not both need to exist; `recur` is built first and `@tailrec` reuses its tail-position
+  check later.
+- `when` does not replace `match`; the language already has `match` and `if` as expressions, so no new keyword.
+- `rec` (declarative recursion) is not built.
+
+## Amendment (2026-12-07, R1)
+
+The two errors follow the checker's numbering instead of `E0401`: `E0255` for a `recur` outside tail position and
+`E0256` for a `recur` past a pending `defer` or while a variable holds an object. Objects made while computing
+the arguments are released before the jump, so they are not a reason to reject `recur`. `recur` is a built-in
+name, like `print`: a function cannot be called `recur`, a variable can.
+
+## Not now
+
+`@pure`, `@memoize` (need effect analysis, key hashing and a cache policy), `@stackless`, `@bottom_up` and
+`@parallel` (need concurrency and attributes, or are research). They stay in the RFC; each would get its own record
+when its prerequisites exist.
+
+## Consequences
+
+- Deep recursion becomes something a program can rely on, and it is testable (a run test with a depth no stack
+  survives).
+- The checker gets a tail-position analysis that `@tailrec` reuses.
+- Phase 6 continues first (6b: modules and `std.math`).
+# 0016: Ideas taken from earlier libraries
+
+Date: 2026-12-07. Status: accepted as a list of candidates, nothing is built by this decision.
+
+## Context
+
+The owner wrote four libraries before Harpia: JToolBox and Obsidian (Java), Axiom (Java, born from an audit of the first
+two) and Arkhe (Python). Their READMEs and Axiom's architecture document were read to find ideas for Harpia. They are
+ideas, not code to port: Harpia compiles to C and has no JVM, no reflection and no garbage collector.
+
+## Decision
+
+Candidates, each one its own pull request when its turn comes, and where it fits in the order of
+[decision 0015](0015-positioning.md):
+
+| Idea | Origin | Where it fits |
+| ---- | ------ | ------------- |
+| Typed environment and `.env`: `env.get_int("PORT")`, `env.require("DB_URL")` returning `!T`, `${key:default}` inside values | Obsidian `@Env`, Axiom dotenv, Arkhe `env` | with `std.json` and HTTP; it is the loader that `@secret` (phase 10) will use |
+| Explicit overflow: `checked_`, `wrapping_` and `saturating_` arithmetic, and reading and writing bytes with endianness | Axiom numeric | with the C boundary and `std.json` |
+| `retry` with backoff and `timeout` over a function that returns `!T`; cooperative cancellation | Obsidian Promise (`RetryPolicy`, `CancellationToken`) | `std.http`; cancellation shapes `scope` in phase 9 |
+| Console input that returns `!T` instead of failing, with a source that a test can replace | Obsidian `Scan` | `std.io`, with `harpia test` |
+| Time-ordered identifiers (UUIDv7, ULID) and CSV (RFC 4180) | Axiom id, csv | after `std.json` |
+| Derives and decorators: `@derive(Eq, Hash, Debug)`, `@builder`, a copy with changed fields | Arkhe Komodo | phase 10, generated at compile time |
+| `@memo` for pure functions | Axiom `Memoized` | phase 10 |
+
+Details found when reading the code (Obsidian `obsidian-promise`, Arkhe `komodo`), for when each item starts:
+
+- **Retry** is three small parts: a maximum number of attempts, a delay that depends on the attempt number (none,
+  fixed, exponential with a maximum, with jitter), and a predicate that says which errors are worth another try. In
+  Harpia the predicate is a plain `fn(Error) -> bool`, which lambdas (0014) make cheap. Two things to do differently:
+  the jitter lived in two places (a wrapper and a flag of the exponential delay), so applying both halves the delay
+  twice; and it drew from a global random source, which makes a test depend on luck. In Harpia the delay is a pure
+  function of the attempt, and the jitter takes its random number as an argument.
+- **Cancellation** is a token with `is_cancelled`, a reason and a callback; a source creates it and a pre-cancelled
+  and a never-cancelled token exist for the edges. That is the shape `scope` needs in phase 9.
+- **Komodo** generates constructors, `repr`, equality, builder, accessors and copy-with from the fields, at class
+  definition time, with no wrapper at run time. Its `@contract` with `requires`, `ensures` and `invariant` is a
+  second idea worth keeping for phase 10: checks written next to the function and compiled out or kept by a flag.
+
+Rules kept from Axiom's audit:
+
+- A module sits in a graph with no cycles, and depends on another only on purpose.
+- The language says when to use `?T` (absence) and when `!T` (a failure with a cause). It goes in
+  `docs/language/`, not left implicit.
+- A dependency is added only with a use that is confirmed, and listed in the pull request.
+
+Left out on purpose: a dependency-injection container, an HTTP server or ORM inside the standard library beyond what
+0015 plans, runtime reflection (`comptime` replaces it), persistent collections (not before a benchmark), a game
+engine, a database toolkit and money types (these are packages, not the standard library). The audit named the
+scope of JToolBox (its own container, server, JDBC template and test runner) as its largest mistake.
+
+## Consequences
+
+- The standard library stays small, and each item above is justified by a use in a tool or a service.
+- Nothing here changes the compiler or the language today; each item gets its own decision when it starts.
+15:R3 (`@tailrec`) waits for attributes in phase 10. **Phase 7, the tools, has started**: `harpia test` (7a) and
+16-`harpia fmt` (7b), the manifest with `harpia new` / `init` (7c), importing files (7c2) and the language server (7d,
+17-7e) are done: **phase 7 is complete**. **Phase 8, interop, has started**: calling C (8a) and exporting
+18-Harpia functions to C (8b) are done; bindings (`harpia bind`) are next. The **secrets** track has started: the type
+19-and `std.secrets` (S1) are done.
+20-
+21-## Phases
+22-
+23-| Phase | Delivery | Status |
+24-| ----- | -------- | ------ |
+25-| 1 | Foundations: grammar, lexer, parser, AST | done |
+26-| 2 | Minimal compiler: variables, functions, arithmetic, `print`, C output, executable | done |
+27-| 3 | Control flow: `if`, `while`, `for`, `loop`, `break`, `continue`, `defer` | done |
+28-| 4 | Composite types: structs, enums and `match`, optionals and errors, interfaces and generics | done |
+29-| 5 | Runtime: lists, maps and sets, classes with ARC, interfaces as values | done |
+30-| 6 | Standard library: strings, `std.math`, `std.io`, `std.fs`, `std.time`, formats | done |
+31-| 7 | Tools: test runner, formatter, manifest and lock file, language server | done |
+32-| 8 | Interop: C ABI, generated headers, first bindings | in progress |
+33-| 9 | Concurrency: scheduler, channels, `scope`, `Sendable` | planned |
+34-| 10 | Metaprogramming: attributes, derives, decorators, `comptime` | planned |
+35-| 11 | Production: fuzzing, sanitizers, audit, benchmarks, compatibility, distribution | planned |
+36-
+37-Structured recursion (`recur`) is a separate track, described [below](#structured-recursion).
+38-
+39-### Phase 4: composite types
+40-
+41-| Part | Content | Status |
+42-| ---- | ------- | ------ |
+43-| 4a | structs and methods | done |
+44-| 4b | enums and `match` | done |
+45-| 4c | optionals and errors: `?T`, `!T`, `?`, `if let` | done |
+46-| 4d | interfaces and generics | done |
+47-
+48-### Phase 5: runtime
+49-
+50-| Part | Content | Status |
+51-| ---- | ------- | ------ |
+52-| 5a | lists: `[]T`, indexing, slices, `for` over lists | done |
+53-| 5b | maps and sets | done |
+54-| 5c | classes with ARC: `init`, `deinit`, `weak`, shared references | done |
+55-| 5d | interfaces as the type of a value | done |
+56-
+57-Known limits, to be lifted later: cycles of strong references are not collected (use `weak`), and generic classes
+58-report `E0299`.
+59-
+60-### Phase 6: standard library
+61-
+62-| Part | Content | Status |
+63-| ---- | ------- | ------ |
+64-| 6a | string methods: `contains`, `split`, `join`, `trim`, `replace`, `reverse`, ... | done |
+65-| 6b | `import std.x` and `std.math` | done |
+66-| 6c | `std.io` and `std.fs`: streams, files, errors as `!T` | done |
+67-| 6d | string indexing, slicing and iteration; formats in interpolation (`{x:.2}`) | done |
+68-| 6e | `std.time`: a `Duration` type for literals like `5s`, clocks, `sleep` | done |
+69-
+70-After these, the design also lists `std.collections`, `std.json`, `std.net`, `std.http` and `std.sync`; they are
+71-not scheduled yet.
+72-
+73-### Phase 7: tools
+74-
+75-| Part | Content | Status |
+76-| ---- | ------- | ------ |
+77-| 7a | `harpia test`: `@test fn`, `assert`, `assert_eq`, each test in a process of its own | done |
+78-| 7b | `harpia fmt` and `harpia fmt --check`, keeping comments | done |
+79-| 7c | `harpia.toml`, `harpia new` / `init`, and the commands on the project when given no file | done |
+80-| 7c2 | projects of several files: `import ./api`, qualified (`api.fetch`, `api.Client`); a folder is a module | done |
+--
+111:| R3 | `@tailrec`, with attributes (phase 10) | planned |
+112-
+113-`@pure`, `@memoize`, `@stackless`, `@bottom_up`, `@parallel` and `rec` are not planned; the decision says why.
+114-
+115-## Secrets
+116-
+117-A separate track ([decision 0008](decisions/0008-secrets.md)): credentials as a protected type that cannot be
+118-printed or written by accident.
+119-
+120-| Part | Content | Status |
+121-| ---- | ------- | ------ |
+122-| S1 | `Secret[string]` and `std.secrets` (environment variables): no printing, interpolation or `==`, `.expose()`, wiped on release | done |
+123-| S2 | `harpia secrets` CLI, an encrypted vault (`age`), `harpia run --env <name>`; after the manifest (phase 7) | planned |
+124:| S3 | `@secret` and `@env` on struct fields, generating `load()`; with attributes (phase 10) | planned |
+125-| S4 | `harpia secrets scan` and a lint for literals that look like keys; with the tools (phase 7) | planned |
+126-
+127-Teams, rotation, audit, OS keyrings and cloud providers are not planned; the decision says why.
+128-
+129-## Direction
+130-
+131-Who the language is for and why is in [decision 0015](decisions/0015-positioning.md): libraries with a C ABI first,
+132-then tools and services. The order of the work, each item its own pull request:
+133-
+134-1. The C boundary: callbacks (done, 8c), readable pointers (done, 8d), structs across it (done, 8e). Tuples (decision 0019) are done. Nested named functions (0018) are done. `std.env` is done. Next: `std.json`, then HTTP.
+135-2. `std.json` and a base for HTTP (client, then server).
+136-3. Concurrency (phase 9).
+137-4. Packages: `[dependencies]` and a lock file.
+138-5. Version 1.0 with a compatibility promise.
+139-6. A static site built from `docs/`, in English, with a table of what works and what does not.
+140-
+141-Ideas taken from the owner's earlier libraries, and what was left out, are in
+142-[decision 0016](decisions/0016-ideas-from-earlier-libraries.md).
+143-
+144-A backend for the JVM is not planned.
+145-
+146-## Not scheduled
+147-
+148-Features the parser reads but no phase has delivered. The compiler reports each as `E0299` and says it is not
+149-scheduled yet.
+150-
+151-- `char` and the sized number types (`i32`, `u8`, `f32`, ...).
+152-- Destructuring: `let ... else`, patterns in `for`, assigning several values at once, nested tuples and names in `|`
+153-  patterns. (`let (a, b) = ...` and tuple patterns in `match` are done: decision 0019.)
+154-- Dependencies on other packages (`[dependencies]` in `harpia.toml`) and a lock file.
+155-- Generic methods, generic classes, generic interfaces and default methods in interfaces.
+156-- `init` and `deinit` outside classes.
+157-- Reading numbers from text (`int("42")`), Unicode-aware `upper` and `lower`.
+158-- `std.collections`, `std.json`, `std.net`, `std.http`, `std.sync`, and a `std.fmt` module (formats live in
+159-  interpolation since 6d).
+160-- Hiding fields and methods with `pub` (items of a module are checked, the members of a struct are not), and module
+161-  paths for the standard library's types.
+162-- A step in slices (`xs[::-1]`), `+` on lists, fixed-size arrays `[N]T`.
+../.github/workflows/fixtures.yml
+../.github/pull_request_template.md
+../.github/ISSUE_TEMPLATE/feature.yml
+../.github/ISSUE_TEMPLATE/config.yml
+../.github/ISSUE_TEMPLATE/bug.yml
+../prototype/tests/stubs/nomember.stub
+../prototype/tests/stubs/lib.stub
+../prototype/tests/stubs/jdk.stub
+../prototype/tests/stubs/conflict.stub
+../prototype/tests/ok/greetings.uira
+../prototype/tests/ok/greetings.ir
+../prototype/README.md
+../docs/roadmap.md
+../prototype/tests/bad/unsupported.uira
+../prototype/tests/bad/unreachable.uira
+../prototype/tests/bad/unknown_name.uira
+../prototype/tests/bad/unknown_method.uira
+../prototype/tests/bad/type_mismatch.uira
+../prototype/tests/bad/syntax.uira
+../prototype/tests/bad/nullable_receiver.uira
+../prototype/tests/bad/nullable_as_nonnull.uira
+../prototype/tests/bad/nullable_argument.uira
+../docs/language/reference.md
+../prototype/tests/bad/null_into_nonnull.uira
+../docs/language/error-codes.md
+../prototype/tests/bad/not_in_target_jdk.uira
+../prototype/tests/bad/no_stub_chain.uira
+../prototype/tests/bad/narrowing_lost.uira
+../prototype/tests/bad/missing_return.uira
+../prototype/tests/bad/int_overflow_literal.uira
+../prototype/tests/bad/always_false.uira
+../prototype/tests/lib/demo/lib/Base.java
+../prototype/tests/lib/demo/lib/Util.java
+../prototype/tests/lib/demo/lib/Lib.java
+../prototype/tests/lib/demo/lib/Child.java
+../docs/development/workflow.md
+../docs/development/testing.md
+../prototype/tests/java/CompilerTest.java
+../docs/architecture/overview.md
+../prototype/tests/java/Caller.java
+../docs/README.md
+../docs/02-tour.md
+../docs/01-purpose.md
+../prototype/src/uirac/JavaIndex.java
+../prototype/src/uirac/Ir.java
+../prototype/src/uirac/Emitter.java
+../prototype/src/uirac/Diag.java
+../prototype/src/uirac/Checker.java
+../prototype/src/uirac/Parser.java
+../prototype/src/uirac/Main.java
+../prototype/src/uirac/Syntax.java
+../prototype/src/uirac/Ty.java
+../docs/decisions/0011-standard-library-and-ideas.md
+../docs/decisions/0010-compiler-language.md
+../docs/decisions/0009-bytecode-emitter.md
+../docs/decisions/0008-stubs.md
+../docs/decisions/0007-workflow.md
+../docs/decisions/0006-collections.md
+../docs/decisions/0005-numeric-semantics.md
+../docs/decisions/0004-visibility.md
+../docs/decisions/0003-results-and-success-injection.md
+../docs/decisions/0002-jvm-target-and-abi.md
+../docs/decisions/0001-boundary-guarantees.md
+../docs/assets/uira-banner-light.svg
+../docs/assets/uira-banner-dark.svg
+../docs/assets/README.md
+../docs/assets/uira-icon.png
+../docs/assets/uira-favicon.png
+../docs/assets/uira-mascot.png
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat ../CLAUDE.md ../.claude/rules/* ../docs/development/testing.md ../docs/decisions/0011-standard-library-and-ideas.md ../docs/decisions/0005-numeric-semantics.md' in /home/hope/Documents/projects/uira-m1/rounds
+ succeeded in 0ms:
+# Uira
+
+A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
+`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
+
+## Rules
+
+- Never work on `main`. Each task gets a branch `<type>/<slug>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`),
+  a worktree `../uira-<slug>` and a pull request. Do not merge a pull request: the owner does.
+- Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
+- Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
+  owner in Portuguese.
+- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
+  M0 exists. Every error has a code and, when possible, a `help` line.
+- No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
+- Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
+- `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
+- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
+# Architecture
+
+Planned pipeline (`docs/architecture/overview.md`): lexer, parser, checker, typed IR, bytecode emitter, plus the readers
+of Java class files and stubs. The implementation language of the compiler is chosen by M0, not before.
+
+- The charter and the ADRs in `docs/decisions/` are the contract. A change to a decision is its own pull request, with the
+  ADR edited and the reason written.
+- A feature the compiler does not support yet is an error with a code that names the milestone, never a crash.
+- Every error has a code (`docs/language/error-codes.md`), a span and, when possible, a `help`.
+- The emitted bytecode follows ADR 0002. A deviation is found by a fixture first and then written into the ADR.
+- The runtime jar (`uira-runtime`) has no dependencies. Do not add dependencies or tools without asking.
+- No performance claims without benchmarks.
+# Git and GitHub
+
+## Before changing anything
+
+- `git status --short` and `git worktree list`. If the main checkout has uncommitted changes, ask what to do.
+- Reuse an existing worktree for the same work instead of creating another.
+
+## Branches and worktrees
+
+- Branch `<type>/<slug>` with type `feat`, `fix`, `docs`, `test`, `refactor` or `chore`.
+- Worktree `../uira-<slug>`, a sibling of the repository, created from an up-to-date `main`.
+- Work, test and commit only inside the worktree, with absolute paths.
+- After the merge, remove the worktree and the branch, and `git pull --ff-only` in the main checkout. Never remove a
+  worktree with uncommitted or unpushed work.
+- A task that depends on an open pull request is stacked: branch from that branch and point the pull request at it.
+
+## Commits
+
+Conventional Commits. End the message with the attribution line the session asks for. Do not commit build output
+(`build/`, `*.class`, `*.jar`).
+
+## Pull requests
+
+Use `.github/pull_request_template.md`. State what changed in the language or the design, how it was verified and what
+was left out. Do not merge a pull request yourself; the owner does.
+# Testing
+
+- Today `make fixtures` is the test suite: it compiles the Java fixtures and the hand-written ABI with `javac --release 21`
+  and runs `CallUira`, `Hazards` and `JarConsumer`. It must pass before a pull request is opened.
+- Once the compiler exists, every feature needs: a program that works, one test per error (each error has a code), and an
+  interop test against a Java fixture. The acceptance checks of `fixtures/` are the contract; the compiler's output
+  replaces `fixtures/abi-ref`.
+- A **control** (`Check.control`) shows that Java does the hostile thing; an **acceptance check** (`Check.that`,
+  `Check.throwsA`) says what Uira must do. Never count a control as proof about Uira.
+- A bug gets a regression test. Expected-output files are regenerated only after an intended change, and the diff is read.
+- The compiler must never crash or hang on bad input: when there is a parser, a test cuts every test program at every
+  character.
+# Testing
+
+```sh
+make fixtures
+```
+
+Compiles `fixtures/java-lib` (a hostile Java library), `fixtures/abi-ref` (the ABI of ADR 0002 written by hand) and
+`fixtures/java-callers` with `javac --release 21`, runs the three programs, and builds two jars to read the markers through
+reflection from jars only:
+
+- `CallUira`: Java calling the emitted ABI (records, sealed enums, `Result`, boundary checks, identity of exceptions).
+- `Hazards`: what generated code must do for each call into the hostile library.
+- `JarConsumer`: nullness and `Rune` markers, generic signatures and records read from the jars, with no sources.
+- `StubTest`: the stub format of [ADR 0008](../decisions/0008-stubs.md): every nullness contract of the fixtures is written
+  as a stub and checked against the real classes; conflicts and mismatches must produce U0401, U0402 and U0403.
+
+`Check.that` and `Check.throwsA` are **acceptance checks** (what Uira must do). `Check.control` shows that Java really is
+hostile in that way, so a nearby acceptance check is not vacuous; it never counts as proof about Uira.
+
+## When the compiler exists
+
+Every feature gets a program that works, a test per error code and an interop test against a fixture. The output of the
+compiler replaces `fixtures/abi-ref`, and `CallUira`, `Hazards` and `JarConsumer` must pass unchanged. The parser and checker
+are cut at every character of every test program and must never crash or hang. Expected-output files are regenerated
+only after an intended change, and the diff is read.
+
+CI (`.github/workflows/fixtures.yml`) runs `make fixtures` on JDK 21.
+# 0011: Our own standard library, derived JSON, single-file run
+
+Status: proposed. Input: round 13 with Codex (`rounds/13-*`), after the owner pasted parts of the Kof language site and said Uira may
+have its own standard libraries. Decisions marked *conditional* wait for evidence in M3.
+
+## Context
+
+Uira's value is not a bigger library: it is the contract (non-null means non-null, failures are values, Java stays usable). Java
+already has libraries for everything. The question is where Java's types cannot say what Uira promises, and a thin Uira layer can.
+
+## Decision 1: a small, contract-driven standard library (`uira.std`)
+
+A module belongs in `uira.std` only if **all** hold:
+
+1. the need recurs in backend services;
+2. Uira can give a **materially stronger contract** than the Java API (typed recovery, non-null guarantees, resource ownership);
+3. the scope is bounded;
+4. someone maintains its compatibility and its adversarial tests.
+
+Anything else stays a Java library, used through stubs ([ADR 0008](0008-stubs.md)): domain frameworks, competing architectures, and
+APIs that Java plus a stub already serve well.
+
+- **Thin wrappers over Java are allowed** (`java.time`, `java.net.http`, JDBC) when they add typed recovery, null guarantees or resource ownership; not
+  when they only shorten names. An HTTP wrapper must say who cancels and who closes a stream; a JDBC wrapper must say who owns the
+  transaction and the connection.
+- **No application platform:** no service container, no discovery by convention, no annotation scanning, no integrated lifecycle. That
+  is the road to another Spring, and Uira does not want one.
+- **Versioning:** each std artifact has its own semantic version and declares the compiler and runtime range it works with; a tested set
+  is bundled. Stubs are versioned against the Java artifacts they describe. A compiler-generated codec needs an explicit codec ABI check.
+- **First five modules**, because they make existing promises usable: `core` (`Result`, essential contracts), `collections` (the checked
+  views and builders of ADR 0006), `text` (strict Unicode, `Rune`), `time` (typed values over `java.time`), `json` (safe ingress of
+  external data, conditional on Decision 2).
+
+## Decision 2: derived JSON codecs (conditional, M3 experiment)
+
+`json.decode[T](text)` returns `Result[T, DecodeError]`, where `T` is a concrete Uira record or enum. The codec is **generated at compile
+time** from the type: no reflective allocation, no field injection, no general reified generics. A generic caller passes an explicit
+`Codec[T]`. A shape the compiler cannot derive is a named compile-time error.
+
+The contract that keeps the promise (to be frozen in its own ADR before implementation):
+
+- A missing or null value for a non-null field fails; for a `?T` field it is `none`; there are no implicit constructor defaults.
+- Unknown fields and duplicate keys are rejected at first. Nested elements are validated before the record is constructed.
+- `Rune` accepts exactly one Unicode scalar and rejects lone surrogates. `Decimal` reads the numeric token exactly, never through `Double`.
+- A sealed enum has one explicit tagged representation; an unknown tag fails. Resource limits (depth, size) are documented.
+- Errors carry a path and a reason. Malformed input is a **value** (`Err`), never a panic.
+
+Jackson and Gson stay usable Java libraries, but a stub cannot certify an object graph they build by reflection: their output goes through
+an explicit, validated conversion into Uira data.
+
+## Decision 3: `uira run file.uira`, as a launcher (after M2, not a v1 blocker)
+
+Compile the file as one module and run one documented entry point. The classpath is the supported JDK and the bundled runtime, plus an
+explicit resolved classpath with matching stubs. **No** dependency coordinates, downloads, project discovery or manifests in the file
+header: that would be an undocumented package manager. Anything bigger goes to Gradle.
+
+## What we do not copy from Kof
+
+Per-target "available" labels for everything, one language for many targets by implication, module names presented as maturity, and
+"remove ceremony" where it hides lifecycle or failure semantics. We keep what is demonstrable: honest per-feature status and **named
+gaps** (a feature the compiler does not support is U0901 and names its milestone). JVM-only is a strength until another backend has
+funded conformance work.
+
+## Consequences
+
+- The charter's non-goals change: serialization is no longer blanket-deferred (narrow derived codecs are in scope); ORM, DI and an
+  integrated web framework stay out of v1.
+- M3 gains codec adversarial tests; M4 gains artifact compatibility gates.
+
+## Open questions
+
+1. The wire contract of JSON, including numbers beyond `Double`, and the representation of sealed enums.
+2. Whether `core` is part of the compiler's runtime jar or its own artifact.
+3. Who maintains a std module when its Java wrapper target changes (for example the HTTP client).
+# 0005: Numbers
+
+Status: proposed. A full conversion and operator table is still to be written.
+
+## Decision
+- `Int` 32-bit, `Long`, `Short`, `Byte`, `Float`, `Double`; `Char` is a UTF-16 unit for interop; `Rune` is a Unicode
+  scalar value. `Decimal` wraps `BigDecimal`: `+ - *` exact, division needs precision and rounding, scale-insensitive
+  equality with matching hash.
+- Widening is implicit and lossless; narrowing is a checked conversion that panics or returns a `Result`
+  (to be chosen per function name, e.g. `toByteChecked`).
+- Arithmetic panics on overflow; `+%`, `-%`, `*%` wrap at every width. Integer division by zero and `MIN / -1`
+  panic. Floating point follows IEEE 754: division by zero gives infinity or NaN, with no panic. Overflow and wrapping
+  rules apply to integers only.
+
+## TODO
+Literal typing (`1` as `Int`, `1L`), mixed `Int`/`Long` arithmetic, floating-point comparison, Java overload
+selection with boxed arguments.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: site.docs.oracle.com Java record annotation propagation explicit accessor canonical constructor ...
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The key trap is Micronaut: emitting `@Controller` does not generate its bean definitions. ADR 0002 already specifies retention and record propagation; the new decision needs to distinguish annotation visibility from working framework support.
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.micronaut.io/latest/guide/
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The split is right. **“Everything becomes RuntimeVisible” is wrong, and “the annotation exists” does not mean the framework works.**
+
+1. **Two mechanisms, one syntax.** Java annotations resolve to annotation interfaces from the classpath: `import org.junit.jupiter.api.Test`, then `@Test`, or fully qualified `@org.junit.jupiter.api.Test`. Compiler attributes resolve exclusively under reserved `uira.compiler`: `@uira.compiler.derive(Json)`, optionally imported. Ambiguous imports are errors; capitalization is not classification. Both use `@Name(args)`, but compiler attributes are consumed during compilation, not emitted as Java annotations. Neither follows an assigned value. Unknown names and unsupported compiler attributes produce named diagnostics; use Uira’s U0901 milestone convention, not Harpia’s E0299 numbering.
+
+2. **The v1 annotation contract must include:**
+
+   - Classes, interfaces, fields, methods, constructors, parameters, record components, type parameters and type uses, including nested generic/array paths. Preserve ADR 0002’s `@field:`, `@getter:`, `@param:` and `@file:` selectors. Explicitly defer package/module annotation declarations if unsupported.
+   - Named elements, `value` shorthand, defaults, primitive/String constants, `Foo.class`, enum constants, arrays and nested annotations. Reject null, arbitrary calls, unknown elements and missing required values.
+   - `SOURCE`: validate, omit; `CLASS` (also the default): RuntimeInvisible; `RUNTIME`: RuntimeVisible. Parameters and type uses require their respective class-file attributes. Implement repeatable containers and reject illegal duplicates. Read `@Target`, `@Retention`, `@Repeatable`, `@Inherited`; preserve composed annotations for frameworks without inventing compiler semantics. Custom annotation interfaces can remain Java-authored in v1. [JLS annotation rules](https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html)
+   - Record propagation follows each applicable target: component, backing field, implicit accessor, canonical-constructor parameter; type-use annotations follow corresponding types. Explicit accessors and explicit non-compact constructor parameters do **not** automatically inherit component annotations; compact constructors have derived parameters. Differential-test against javac, including these exceptions. [JLS records](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10)
+
+   Demand executable framework tests: JUnit discovers and executes an instance `@Test` method—not a static file function; Jackson honors `@JsonProperty`; JPA needs suitable constructors/access and proxy-compatible classes; Spring needs successful discovery, construction and any requested proxying. A visible `@Entity` alone proves nothing.
+
+3. **Adopt Harpia’s discipline, not its feature inventory.** No `derive(Eq, Hash, Debug)`: records already supply these operations. Keep derived JSON conditional on ADR 0011’s M3 experiment; an attribute is optional syntax, not a prerequisite. Defer `@builder` and `@env/@secret`; first establish ordinary typed loaders returning `Result`. Defer `@tailrec`/`recur`; a later implementation must lower verified self-tail recursion to loops, preserving argument evaluation and cleanup. Use JUnit, not a competing `@test`.
+
+   The secret analogue is an opaque `Secret[T]` wrapper with explicit `expose`, redacted display and no implicit codec. Start narrower if necessary. JVM Strings/GC prevent Harpia-style wiping guarantees; wrappers alone cannot promise compile-time prohibition of every Java logging call.
+
+4. **No user macros or processors in v1.** JSR 269 is not inherently javac-only, but requires a processing environment, language model, rounds and generated-file handling. Uira must implement that machinery or bridge through generated Java stubs; javac-internal processors still will not necessarily work. Emitted annotations alone are insufficient. Micronaut support therefore needs a later generation bridge or Java-authored adapters, not a v1 compatibility claim. [Processor contract](https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/annotation/processing/Processor.html)
+
+5. **Annotations cannot initialize fields or certify nullness.** Require definite initialization of `T`; reject “Spring will fill it later.” Prefer checked constructor injection. Reflectively populated Jackson/Gson/JPA objects require validated conversion into Uira-owned data. Post-validation mutation destroys that guarantee: snapshot/copy or check reads. Annotation arguments cannot be null; framework behavior is a separate boundary.
+
+For M1, **evolve the prototype selectively**: retain tested class-file plumbing and fixtures; replace single-file assumptions. Amend its README’s throwaway wording.
+
+Every PR includes positive cases, one negative per diagnostic, Java interop coverage, relevant docs/ADR changes, and existing checks; parser changes include truncation tests.
+
+1. Freeze M1’s feature/operator matrix, annotation decision and executable acceptance corpus.
+2. **Riskiest:** multi-file symbol collection, signatures and name resolution; test forward references, recursive calls and owner collisions.
+3. Separate checked IR from emission; preserve roundtrip goldens and verifier tests.
+4. Extract dependency-free runtime; test boundary failures and `Panic`.
+5. Complete specified integer operations/conversions; test overflow, division edges and wrapping.
+6. Control flow and definite assignment; test loops, exits and merge points.
+7. Record emission; test constructors, equality, hashing, display and Java reflection.
+8. Sealed data enums and exhaustive matching; test payloads and Java switches.
+9. Classes, constructors and methods; test initialization, visibility and Java calls.
+10. Annotation foundation: resolution, target/retention checking, parameter/type-use emission and record propagation; reject deferred features explicitly.
+11. CLI integration and M1 gate: multi-file compile/run, deterministic diagnostics and Java 21 verification. Complete advanced annotation/framework conformance in M2–M3.
+
+RECOMMEND: Evolve M0, front-load multi-file resolution, ship honest Java annotation metadata, and defer metaprogramming and processor-dependent framework claims.
+hook: Stop
+hook: Stop Completed
+tokens used
+29,583
+The split is right. **“Everything becomes RuntimeVisible” is wrong, and “the annotation exists” does not mean the framework works.**
+
+1. **Two mechanisms, one syntax.** Java annotations resolve to annotation interfaces from the classpath: `import org.junit.jupiter.api.Test`, then `@Test`, or fully qualified `@org.junit.jupiter.api.Test`. Compiler attributes resolve exclusively under reserved `uira.compiler`: `@uira.compiler.derive(Json)`, optionally imported. Ambiguous imports are errors; capitalization is not classification. Both use `@Name(args)`, but compiler attributes are consumed during compilation, not emitted as Java annotations. Neither follows an assigned value. Unknown names and unsupported compiler attributes produce named diagnostics; use Uira’s U0901 milestone convention, not Harpia’s E0299 numbering.
+
+2. **The v1 annotation contract must include:**
+
+   - Classes, interfaces, fields, methods, constructors, parameters, record components, type parameters and type uses, including nested generic/array paths. Preserve ADR 0002’s `@field:`, `@getter:`, `@param:` and `@file:` selectors. Explicitly defer package/module annotation declarations if unsupported.
+   - Named elements, `value` shorthand, defaults, primitive/String constants, `Foo.class`, enum constants, arrays and nested annotations. Reject null, arbitrary calls, unknown elements and missing required values.
+   - `SOURCE`: validate, omit; `CLASS` (also the default): RuntimeInvisible; `RUNTIME`: RuntimeVisible. Parameters and type uses require their respective class-file attributes. Implement repeatable containers and reject illegal duplicates. Read `@Target`, `@Retention`, `@Repeatable`, `@Inherited`; preserve composed annotations for frameworks without inventing compiler semantics. Custom annotation interfaces can remain Java-authored in v1. [JLS annotation rules](https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html)
+   - Record propagation follows each applicable target: component, backing field, implicit accessor, canonical-constructor parameter; type-use annotations follow corresponding types. Explicit accessors and explicit non-compact constructor parameters do **not** automatically inherit component annotations; compact constructors have derived parameters. Differential-test against javac, including these exceptions. [JLS records](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10)
+
+   Demand executable framework tests: JUnit discovers and executes an instance `@Test` method—not a static file function; Jackson honors `@JsonProperty`; JPA needs suitable constructors/access and proxy-compatible classes; Spring needs successful discovery, construction and any requested proxying. A visible `@Entity` alone proves nothing.
+
+3. **Adopt Harpia’s discipline, not its feature inventory.** No `derive(Eq, Hash, Debug)`: records already supply these operations. Keep derived JSON conditional on ADR 0011’s M3 experiment; an attribute is optional syntax, not a prerequisite. Defer `@builder` and `@env/@secret`; first establish ordinary typed loaders returning `Result`. Defer `@tailrec`/`recur`; a later implementation must lower verified self-tail recursion to loops, preserving argument evaluation and cleanup. Use JUnit, not a competing `@test`.
+
+   The secret analogue is an opaque `Secret[T]` wrapper with explicit `expose`, redacted display and no implicit codec. Start narrower if necessary. JVM Strings/GC prevent Harpia-style wiping guarantees; wrappers alone cannot promise compile-time prohibition of every Java logging call.
+
+4. **No user macros or processors in v1.** JSR 269 is not inherently javac-only, but requires a processing environment, language model, rounds and generated-file handling. Uira must implement that machinery or bridge through generated Java stubs; javac-internal processors still will not necessarily work. Emitted annotations alone are insufficient. Micronaut support therefore needs a later generation bridge or Java-authored adapters, not a v1 compatibility claim. [Processor contract](https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/annotation/processing/Processor.html)
+
+5. **Annotations cannot initialize fields or certify nullness.** Require definite initialization of `T`; reject “Spring will fill it later.” Prefer checked constructor injection. Reflectively populated Jackson/Gson/JPA objects require validated conversion into Uira-owned data. Post-validation mutation destroys that guarantee: snapshot/copy or check reads. Annotation arguments cannot be null; framework behavior is a separate boundary.
+
+For M1, **evolve the prototype selectively**: retain tested class-file plumbing and fixtures; replace single-file assumptions. Amend its README’s throwaway wording.
+
+Every PR includes positive cases, one negative per diagnostic, Java interop coverage, relevant docs/ADR changes, and existing checks; parser changes include truncation tests.
+
+1. Freeze M1’s feature/operator matrix, annotation decision and executable acceptance corpus.
+2. **Riskiest:** multi-file symbol collection, signatures and name resolution; test forward references, recursive calls and owner collisions.
+3. Separate checked IR from emission; preserve roundtrip goldens and verifier tests.
+4. Extract dependency-free runtime; test boundary failures and `Panic`.
+5. Complete specified integer operations/conversions; test overflow, division edges and wrapping.
+6. Control flow and definite assignment; test loops, exits and merge points.
+7. Record emission; test constructors, equality, hashing, display and Java reflection.
+8. Sealed data enums and exhaustive matching; test payloads and Java switches.
+9. Classes, constructors and methods; test initialization, visibility and Java calls.
+10. Annotation foundation: resolution, target/retention checking, parameter/type-use emission and record propagation; reject deferred features explicitly.
+11. CLI integration and M1 gate: multi-file compile/run, deterministic diagnostics and Java 21 verification. Complete advanced annotation/framework conformance in M2–M3.
+
+RECOMMEND: Evolve M0, front-load multi-file resolution, ship honest Java annotation metadata, and defer metaprogramming and processor-dependent framework claims.
