@@ -10,3 +10,5 @@ multifile
 optionals
 panic_expect
 enums_match
+interop_java
+records

@@ -441,7 +441,15 @@ public final class Parser {
             expect("]");
             return new TypeRef(p, "[]", nullable, List.of(elem));
         }
-        return new TypeRef(p, ident().text, nullable);
+        Tok name = ident();
+        if (is("[") && peek().pos.line() == lastLine()) {                  // `MutMap[K, V]`
+            i++;
+            List<TypeRef> targs = new ArrayList<>();
+            do { targs.add(type()); } while (accept(","));
+            expect("]");
+            return new TypeRef(p, name.text, nullable, targs);
+        }
+        return new TypeRef(p, name.text, nullable);
     }
 
     private List<Stmt> block() {
@@ -624,7 +632,21 @@ public final class Parser {
                     case "true" -> new BoolLit(t.pos, true);
                     case "false" -> new BoolLit(t.pos, false);
                     case "null" -> new NullLit(t.pos);
-                    default -> new Name(t.pos, t.text);
+                    default -> {
+                        Expr built = null;
+                        if (is("[") && peek().pos.line() == lastLine() && Character.isUpperCase(t.text.charAt(0))) {      // `MutList[String]()`: a type with arguments, called
+                            int save = i;
+                            try {
+                                i++;
+                                List<TypeRef> targs = new ArrayList<>();
+                                do { targs.add(type()); } while (accept(","));
+                                expect("]");
+                                if (is("(") && peek().pos.line() == lastLine()) { i++; built = new Construct(t.pos, t.text, targs, args()); }
+                            } catch (ParseError e) { /* not a type list: it was a name */ }
+                            if (built == null) i = save;
+                        }
+                        yield built != null ? built : new Name(t.pos, t.text);
+                    }
                 };
             }
             default -> {

@@ -432,20 +432,35 @@ public final class Checker {
 
     static boolean isMain(Fn fn) { return fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == null; }
 
+    /** A type argument or a list element: not `Unit`, not nullable (`[?T]` waits for M2). `Int`, `Bool` and `Long` are boxed in the collection. */
+    private Ty typeArg(TypeRef a) {
+        Ty elem = type(a);
+        if (elem == Ty.Prim.ERROR) return elem;
+        if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", a.pos(), "`Unit` cannot be a type argument or a list element")); return Ty.Prim.ERROR; }
+        if (elem.isNullableRef()) return unsupported(a.pos(), "a nullable type argument or element (`?T` inside a collection)");
+        return elem;
+    }
+
     private Ty type(TypeRef t) {
         return switch (t.name()) {
             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
             case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
             case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
             case "[]" -> {
-                Ty elem = type(t.args().get(0));
+                Ty elem = typeArg(t.args().get(0));
                 if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
-                if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", t.pos(), "a list of `Unit` has no use")); yield Ty.Prim.ERROR; }
-                if (elem.isNullableRef()) yield unsupported(t.pos(), "a list of nullable elements (`[?T]`)");
                 yield Ty.list(elem).withNullable(t.nullable());
             }
             case "Unit" -> Ty.Prim.UNIT;
             default -> {
+                Ty.MutKind mk = Ty.mutNamed(t.name());
+                if (mk != null) {                                       // `MutList[T]`, `MutMap[K, V]`, `MutSet[T]` (ADR 0006)
+                    if (t.args().size() != mk.arity()) { report(Diag.at("U0202", t.pos(), "`" + mk.name() + "` takes " + mk.arity() + " type argument" + (mk.arity() == 1 ? "" : "s") + ", not " + t.args().size())); yield Ty.Prim.ERROR; }
+                    List<Ty> targs = new ArrayList<>();
+                    for (TypeRef a : t.args()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) yield Ty.Prim.ERROR; targs.add(x); }
+                    yield new Ty.Ref(mk.iface(), t.nullable(), targs, false);
+                }
+                if (!t.args().isEmpty()) yield unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `MutList`, `MutMap` and `MutSet` take type arguments)");
                 String c = classes.get(t.name());
                 if (c == null) { report(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
                 yield new Ty.Ref(c, t.nullable());
@@ -550,8 +565,8 @@ public final class Checker {
                 case ForIn f -> {
                     Ir.Expr coll = expr(f.collection(), env);
                     if (coll.ty() == Ty.Prim.ERROR) break;
-                    if (!(coll.ty() instanceof Ty.Ref cr && cr.isList() && !cr.nullable())) {
-                        report(Diag.at("U0202", f.collection().pos(), "`for x in ...` goes over a list `[T]`, found `" + coll.ty().show() + "`", "a range works too: `for i in 0..n { ... }`"));
+                    if (!(coll.ty() instanceof Ty.Ref cr && cr.cls().equals(Ty.LIST) && cr.args().size() == 1 && !cr.nullable())) {
+                        report(Diag.at("U0202", f.collection().pos(), "`for x in ...` goes over a list `[T]` or a `MutList[T]`, found `" + coll.ty().show() + "`", "a range works too: `for i in 0..n { ... }`"));
                         break;
                     }
                     Ty elem = ((Ty.Ref) coll.ty()).args().get(0);
@@ -663,6 +678,10 @@ public final class Checker {
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
             if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.args().isEmpty() && !t.readOnly() && f.readOnly()) {          // a view cannot be written through
+                report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
+                return;
+            }
             if (f.isList() && t.args().isEmpty() && !listMayFlowTo(t.cls())) {       // a read-only list must not reach Java code that can modify it (ADR 0006)
                 report(Diag.at("U0202", at, "a list `" + from.show() + "` cannot be passed as `" + to.show() + "`: Java code could modify it", "M1 has no mutable copy yet"));
                 return;
@@ -697,6 +716,19 @@ public final class Checker {
     }
 
     private static final Ty OBJECT_NONNULL = new Ty.Ref("java/lang/Object", false);
+
+    /** `MutList[String]()`: an `ArrayList` (a `LinkedHashMap`, a `LinkedHashSet`) typed as the Java interface with its arguments (ADR 0006). */
+    private Ir.Expr construct(Construct k) {
+        Ty.MutKind mk = Ty.mutNamed(k.name());
+        if (mk == null) return unsupportedExpr(k.pos(), "`" + k.name() + "[...]()`: only `MutList`, `MutMap` and `MutSet` are built with type arguments");
+        if (k.typeArgs().size() != mk.arity()) { report(Diag.at("U0202", k.pos(), "`" + mk.name() + "` takes " + mk.arity() + " type argument" + (mk.arity() == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!k.args().isEmpty()) { report(Diag.at("U0204", k.pos(), "`" + mk.name() + "(...)` takes no arguments yet")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        List<Ty> targs = new ArrayList<>();
+        for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR); targs.add(x); }
+        return new Ir.Cast(new Ir.New(mk.impl(), "()V", List.of(), new Ty.Ref(mk.impl(), false)), new Ty.Ref(mk.iface(), false, targs, false));
+    }
+
+    private Ir.Expr unsupportedExpr(Syntax.Pos at, String what) { unsupported(at, what); return new Ir.Lit(0, Ty.Prim.ERROR); }
 
     private Ir.Expr listLit(ListLit l, Env env) {
         List<Ir.Expr> items = new ArrayList<>();
@@ -752,6 +784,7 @@ public final class Checker {
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
             case ListLit l -> { return listLit(l, env); }
+            case Construct k -> { return construct(k); }
             case IfExpr i -> { return ifExpr(i, env); }
             case Coalesce k -> { return coalesce(k, env); }
             case LongLit l -> {
@@ -1072,7 +1105,7 @@ public final class Checker {
             if (t == Ty.Prim.ERROR) { error = true; continue; }
             if (t == Ty.Prim.NULL) { sawNull = true; continue; }
             if (join == null) join = t;
-            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args())) join = a.withNullable(a.nullable() || b.nullable());
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args()) && a.readOnly() == b.readOnly()) join = a.withNullable(a.nullable() || b.nullable());
             else if (!join.equals(t)) { report(Diag.at("U0202", poss.get(k), "the " + (what.equals("if") ? "branches of an `if`" : "arms of a `match`") + " must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
         }
         if (sawNull) {
@@ -1271,8 +1304,8 @@ public final class Checker {
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
                         || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
-                if ((lt instanceof Ty.Ref la && la.isList() || rt instanceof Ty.Ref ra && ra.isList()) && lt != Ty.Prim.NULL && rt != Ty.Prim.NULL) {
-                    report(Diag.at("U0901", b.pos(), "`==` on a list is not supported yet", "compare the elements in a loop (ADR 0006 leaves list equality open)"));
+                if ((lt instanceof Ty.Ref la && !la.args().isEmpty() || rt instanceof Ty.Ref ra && !ra.args().isEmpty()) && lt != Ty.Prim.NULL && rt != Ty.Prim.NULL) {
+                    report(Diag.at("U0901", b.pos(), "`==` on a collection is not supported yet", "compare the elements in a loop (ADR 0006 leaves collection equality open)"));
                     return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
                 }
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
@@ -1429,12 +1462,13 @@ public final class Checker {
         }
         if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
         // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
+        Ty.Ref recvTy = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() ? rr : null;      // `MutMap[K, V]`: a type parameter parameter is the argument
         List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
-            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty(), false)) return false;
+            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), false)) return false;
             return true;
         }).toList();
         if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // only then the implicit widening `Int` to `Long`: `Math.abs(1)` is the `int` overload, `Math.abs(1L)` the `long` one
-            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty(), true)) return false;
+            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true)) return false;
             return true;
         }).toList();
         if (fit.size() != 1) {
@@ -1443,12 +1477,38 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         JavaIndex.Method m = fit.get(0);
-        for (int k = 0; k < args.size(); k++) { assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(m.params().get(k), args.get(k))); }
+        // A receiver with type arguments (`MutMap[K, V]`): the parameters and the result that are the class's type parameters take them.
+        Ty.Ref generic = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() && m.generic() ? rr : null;
+        if (generic != null && !m.owner().equals(owner)) {
+            report(Diag.at("U0901", c.pos(), "`" + c.name() + "` is declared by `" + m.owner().substring(m.owner().lastIndexOf('/') + 1) + "`, a generic supertype of `" + owner.substring(owner.lastIndexOf('/') + 1) + "`: not supported yet"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        for (int k = 0; k < args.size(); k++) {
+            int var = generic == null ? -1 : m.paramVars().get(k);
+            Ty want = var >= 0 ? generic.args().get(var) : m.params().get(k);
+            assign(want, args.get(k).ty(), c.args().get(k).pos());
+            args.set(k, var >= 0 ? boxed(widen(want, args.get(k))) : widen(want, args.get(k)));
+        }
         // The symbolic owner is the class the program names (Java's qualifying type), not the class that declares the method:
         // the declaring class can be package-private while the public subclass is not.
         boolean ownerIface = java.isInterface(owner);
         String kind = wantStatic ? (ownerIface ? "static-interface" : "static") : ownerIface ? "interface" : "virtual";
-        return new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+        Ir.Expr call = new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+        if (generic != null && m.retVar() >= 0) {                        // `V get(Object)`: the result is a `?V` (an unannotated Java return), or a `V` when a stub says non-null
+            Ty elem = generic.args().get(m.retVar());
+            if (elem.isInteger() || elem == Ty.Prim.BOOL) {
+                if (!m.retChecked()) return unsupportedExpr(c.pos(), "a `?" + elem.show() + "` result (`" + c.name() + "` on a collection of `" + elem.show() + "`)");
+                return fromList(call, elem);
+            }
+            return new Ir.Cast(call, ((Ty.Ref) elem).withNullable(!m.retChecked()));
+        }
+        return call;
+    }
+
+    /** The type parameter `k` of `m` has for this receiver: the type argument when it is the class's own type parameter, otherwise what Java says. */
+    private static Ty paramType(JavaIndex.Method m, int k, Ty.Ref recv, String owner) {
+        int var = recv == null || !m.owner().equals(owner) ? -1 : m.paramVars().get(k);
+        return var >= 0 && var < recv.args().size() ? recv.args().get(var) : m.params().get(k);
     }
 
     /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */

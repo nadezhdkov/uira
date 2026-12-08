@@ -2,6 +2,7 @@ package uirac;
 
 import java.io.IOException;
 import java.lang.classfile.*;
+import java.lang.classfile.attribute.SignatureAttribute;
 import java.lang.reflect.AccessFlag;
 import java.net.*;
 import java.nio.file.*;
@@ -13,7 +14,11 @@ import java.util.*;
  */
 public final class JavaIndex implements AutoCloseable {
     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
-    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked) {}
+    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
+                         List<Integer> paramVars, int retVar) {
+        /** Does any parameter or the result have the type of one of the declaring class's type parameters (`E` of `List<E>`)? */
+        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v >= 0); }
+    }
 
     /** An element of an annotation type: its name, the descriptor of its value and whether it has a default. */
     public record AnnotElement(String name, String desc, boolean hasDefault) {}
@@ -140,7 +145,7 @@ public final class JavaIndex implements AutoCloseable {
             for (MethodModel mm : m.get().methods()) {
                 if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
                 if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
-                Method jm = describe(c, iface, mm);
+                Method jm = describe(c, iface, mm, m.get());
                 // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
                 if (jm != null && out.stream().noneMatch(o -> o.desc().equals(jm.desc()))) out.add(jm);
             }
@@ -150,7 +155,12 @@ public final class JavaIndex implements AutoCloseable {
         return out;
     }
 
-    private Method describe(String owner, boolean iface, MethodModel mm) {
+    /** The class's type parameters by name (`E` for `List<E>`), from its `Signature` attribute. */
+    private static List<String> typeParams(ClassModel cm) {
+        return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
+    }
+
+    private Method describe(String owner, boolean iface, MethodModel mm, ClassModel cm) {
         String desc = mm.methodType().stringValue();
         MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
         List<Ty> params = new ArrayList<>();
@@ -163,8 +173,20 @@ public final class JavaIndex implements AutoCloseable {
         Contract rc = contracts.get(key(owner, mm.methodName().stringValue(), desc, "return"));
         Ty ret = ofDescriptor(s.ret, rc == null || rc.nullness.equals("nullable"));    // an unannotated Java reference is `?T`
         if (ret == null) return null;
+        // Which parameters and result have the type of a class type parameter, by index: `Map<K, V>.put(K, V)` is [0, 1] and `V`.
+        List<Integer> vars = new ArrayList<>();
+        for (int k = 0; k < params.size(); k++) vars.add(-1);
+        int retVar = -1;
+        List<String> tps = typeParams(cm);
+        Optional<SignatureAttribute> sig = mm.findAttribute(Attributes.signature());
+        if (!tps.isEmpty() && sig.isPresent() && !mm.flags().has(AccessFlag.STATIC)) {
+            MethodSignature ms = MethodSignature.parseFrom(sig.get().signature().stringValue());
+            if (ms.arguments().size() == params.size())
+                for (int k = 0; k < params.size(); k++) if (ms.arguments().get(k) instanceof Signature.TypeVarSig tv) vars.set(k, tps.indexOf(tv.identifier()));
+            if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
+        }
         return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
-                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref);
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar);
     }
 
     private static String key(String owner, String name, String desc, String target) { return owner + "#" + name + "#" + desc + "#" + target; }
@@ -185,11 +207,11 @@ public final class JavaIndex implements AutoCloseable {
 
     // --- stubs (the ADR 0008 format, without type paths, versions or annotations) ------------------------------------
 
-    public void addStub(Path file) throws IOException {
-        String name = file.getFileName().toString();
+    public void addStub(Path file) throws IOException { addStub(file.getFileName().toString(), Files.readAllLines(file)); }
+
+    public void addStub(String name, List<String> lines) {
         String owner = null, member = null, desc = null;
         boolean header = false;
-        List<String> lines = Files.readAllLines(file);
         for (int n = 0; n < lines.size(); n++) {
             String raw = lines.get(n);
             String line = (raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw).stripTrailing();

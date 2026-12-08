@@ -26,6 +26,8 @@ public final class Syntax {
     public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
+    /** `MutList[String]()`: a collection built with its type arguments. */
+    public record Construct(Pos pos, String name, List<TypeRef> typeArgs, List<Expr> args) implements Expr {}
     /** `if c { a } else { b }` as a value. */
     public record IfExpr(Pos pos, Expr cond, Expr then, Expr otherwise) implements Expr {}
     /** `a ?? b`: `a` when it is not null, otherwise `b`. */

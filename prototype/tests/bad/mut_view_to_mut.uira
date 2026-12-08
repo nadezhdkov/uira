@@ -1,0 +1,5 @@
+package bad
+fn f(xs: MutList[Int]) {}
+fn main() {
+    f([1, 2])
+}

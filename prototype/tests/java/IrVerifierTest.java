@@ -202,6 +202,9 @@ public final class IrVerifierTest {
         that(IrVerifier.verify(file(STR, List.of(nullableP),
                 new Ir.Return(new Ir.IfExpr(pNotNull, new Ir.LetIn("q", 1, STR, pNonNull, new Ir.Local("q", 1, STR)), new Ir.Lit("none", STR), STR)))).isEmpty(),
                 "a nullable read as non-null in the branch of its test, through a let-in, is valid");
+        Ty viewOfInt = Ty.list(INT), mutOfInt = new Ty.Ref("java/util/List", false, List.of(INT), false);
+        rejects("a read-only list stored as a MutList", "initialised with", file(UNIT, List.of(p("v", viewOfInt)), new Ir.Let("m", 1, mutOfInt, new Ir.Local("v", 0, viewOfInt))));
+        that(IrVerifier.verify(file(UNIT, List.of(p("m", mutOfInt)), new Ir.Let("v", 1, viewOfInt, new Ir.Local("m", 0, mutOfInt)))).isEmpty(), "a MutList may be seen as a read-only list");
         rejects("a Long literal holding an Integer", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit(1, Ty.Prim.LONG))));
         rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
         rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));

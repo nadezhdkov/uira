@@ -1,0 +1,3 @@
+package bad
+fn f(x: Foo[Int]) {}
+fn main() {}
