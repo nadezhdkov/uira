@@ -59,7 +59,7 @@ public final class Emitter {
 
     private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s) {
         switch (s) {
-            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.init().ty(), l.slot()); }
+            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.ty(), l.slot()); }
             case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
             case Ir.Return r -> {
                 if (r.value() == null) { c.return_(); return; }
@@ -71,7 +71,7 @@ public final class Emitter {
                 cond(c, self, i.cond(), otherwise);
                 for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t);
                 if (!i.otherwise().isEmpty()) {
-                    if (!endsInReturn(i.then())) c.goto_(end);
+                    if (!terminates(i.then())) c.goto_(end);
                     c.labelBinding(otherwise);
                     for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t);
                     c.labelBinding(end);
@@ -80,7 +80,15 @@ public final class Emitter {
         }
     }
 
-    private static boolean endsInReturn(List<Ir.Stmt> ss) { return !ss.isEmpty() && ss.get(ss.size() - 1) instanceof Ir.Return; }
+    /** True when control cannot reach the end of the block: it ends in `return`, or in an `if` whose two branches both terminate. */
+    private static boolean terminates(List<Ir.Stmt> ss) {
+        if (ss.isEmpty()) return false;
+        return switch (ss.get(ss.size() - 1)) {
+            case Ir.Return r -> true;
+            case Ir.If i -> !i.otherwise().isEmpty() && terminates(i.then()) && terminates(i.otherwise());
+            default -> false;
+        };
+    }
 
     private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else c.istore(slot); }
 
@@ -115,6 +123,7 @@ public final class Emitter {
                 MethodTypeDesc mt = MethodTypeDesc.ofDescriptor(call.desc());
                 switch (call.kind()) {
                     case "static" -> c.invokestatic(owner, call.name(), mt, false);
+                    case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
                     case "self" -> c.invokestatic(self, call.name(), mt, false);
                     case "interface" -> c.invokeinterface(owner, call.name(), mt);
                     default -> c.invokevirtual(owner, call.name(), mt);
@@ -130,14 +139,15 @@ public final class Emitter {
     /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
     private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
         if (e instanceof Ir.Bin b && List.of("<", ">", "<=", ">=", "==", "!=").contains(b.op())) {
-            boolean nullCompare = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
-            if (nullCompare) {
-                expr(c, self, b.left());
+            boolean nullOnRight = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            boolean nullOnLeft = b.left() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            if (nullOnRight || nullOnLeft) {          // `x == null` and `null == x` are the same test
+                expr(c, self, nullOnRight ? b.left() : b.right());
                 if (b.op().equals("==")) c.ifnonnull(ifFalse); else c.ifnull(ifFalse);
                 return;
             }
             expr(c, self, b.left()); expr(c, self, b.right());
-            boolean refs = b.left().ty() instanceof Ty.Ref;
+            boolean refs = b.left().ty() instanceof Ty.Ref || b.left().ty() == Ty.Prim.NULL;
             switch (b.op()) {
                 case "<" -> c.if_icmpge(ifFalse);
                 case ">" -> c.if_icmple(ifFalse);

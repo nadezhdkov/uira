@@ -6,3 +6,7 @@ class demo.lib.Lib
     return nonnull
   fn greeting (Ljava/lang/String;)Ljava/lang/String;
     return nonnull
+  fn mark (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull
+  fn join (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    return nonnull

@@ -1,5 +1,7 @@
 package demo
 import demo.lib.Lib
+import demo.lib.Util
+import demo.lib.Child
 
 // Control flow and checked Int arithmetic.
 fn clamp(x: Int, lo: Int, hi: Int) -> Int {
@@ -62,4 +64,61 @@ fn maybe(key: String) -> ?String {
 fn twice(x: Int) -> Int {
     let y = inc(x)
     return inc(y)
+}
+
+// A `?T` declared with `let` keeps its type, and `null` can be on the left.
+fn declared() -> ?String {
+    let x: ?String = null
+    return x
+}
+
+fn nullFirst(s: ?String) -> Bool {
+    return null == s
+}
+
+// Returns on every path of nested ifs, and `let` slots reused by branches with different types.
+fn nested(n: Int, s: String) -> String {
+    if n < 0 {
+        if n < 0 - 10 { return "very negative" } else { return "negative" }
+    } else {
+        let t = s
+        if n == 0 {
+            let k = n + 1
+            if k == 1 { return t }
+            return "unreachable in practice"
+        } else {
+            let msg = "positive"
+            return msg
+        }
+    }
+}
+
+// Evaluation order: receiver first, then arguments, left to right.
+fn order() -> String {
+    return Lib.join(Lib.mark("a"), Lib.mark("b"))
+}
+
+fn receiverFirst() -> ?String {
+    return Lib.mark("r").concat(Lib.mark("x"))
+}
+
+// A checked result that is thrown away is still checked.
+fn ignored(key: String) -> Unit {
+    Lib.hostile(key)
+}
+
+fn second(a: String, b: String) -> Int {
+    return a.length() + b.length()
+}
+
+fn dec(x: Int) -> Int {
+    return x - 1
+}
+
+fn one() -> Int {
+    return Util.one()
+}
+
+fn childN(c: Child) -> Int {
+    return c.n()
 }

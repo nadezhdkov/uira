@@ -42,6 +42,10 @@ public final class JavaIndex implements AutoCloseable {
 
     @Override public void close() throws IOException { for (FileSystem f : open) f.close(); }
 
+    public boolean isPublic(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.PUBLIC)).orElse(false); }
+
+    public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
+
     public Optional<ClassModel> find(String internalName) {
         return classes.computeIfAbsent(internalName, n -> {
             try {
@@ -94,6 +98,7 @@ public final class JavaIndex implements AutoCloseable {
             boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
             for (MethodModel mm : m.get().methods()) {
                 if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
+                if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
                 Method jm = describe(c, iface, mm);
                 // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
                 if (jm != null && out.stream().noneMatch(o -> o.desc().equals(jm.desc()))) out.add(jm);

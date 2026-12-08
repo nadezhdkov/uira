@@ -9,6 +9,9 @@ import uira.rt.*;
 public final class Caller {
     static int passed, failed;
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+    /** The exception thrown by `r`, or null when nothing is thrown (a check on a missing exception then fails instead of vanishing). */
+    static Throwable thrown(Runnable r) { try { r.run(); return null; } catch (Throwable t) { return t; } }
+
     static void throwsA(Class<? extends Throwable> type, Runnable r, String what) {
         try { r.run(); failed++; System.out.println("FAIL: " + what + " (nothing thrown)"); }
         catch (Throwable t) { if (t.getClass() == type) passed++; else { failed++; System.out.println("FAIL: " + what + " (threw " + t + ")"); } }
@@ -32,8 +35,27 @@ public final class Caller {
         throwsA(BoundaryViolation.class, () -> GreetingsFile.shout(null), "Java passes null to a String parameter: BoundaryViolation at entry");
         throwsA(BoundaryViolation.class, () -> GreetingsFile.greet(null), "...in every public function");
         throwsA(ArithmeticException.class, () -> GreetingsFile.inc(Integer.MAX_VALUE), "Int overflow does not wrap");
-        try { GreetingsFile.shout(null); } catch (BoundaryViolation e) { that(e.getMessage().contains("demo.GreetingsFile.shout(s)"), "the message says where: " + e.getMessage()); }
-        try { GreetingsFile.lookup("k"); } catch (BoundaryViolation e) { that(e.getMessage().contains("Lib.hostile"), "...and which Java call broke the promise: " + e.getMessage()); }
+        Throwable atEntry = thrown(() -> GreetingsFile.shout(null)), atCall = thrown(() -> GreetingsFile.lookup("k"));
+        that(atEntry instanceof BoundaryViolation && atEntry.getMessage().contains("demo.GreetingsFile.shout(s)"), "the message says where: " + atEntry);
+        that(atCall instanceof BoundaryViolation && atCall.getMessage().contains("Lib.hostile"), "...and which Java call broke the promise: " + atCall);
+        throwsA(BoundaryViolation.class, () -> GreetingsFile.second("a", null), "the entry check covers every parameter, not only the first");
+        that(GreetingsFile.second("ab", "c") == 3, "...and passes when none is null");
+        throwsA(BoundaryViolation.class, () -> GreetingsFile.ignored("k"), "a checked result that is thrown away is still checked");
+        throwsA(ArithmeticException.class, () -> GreetingsFile.dec(Integer.MIN_VALUE), "Int subtraction overflow does not wrap");
+        that(GreetingsFile.dec(5) == 4, "subtraction");
+
+        that(GreetingsFile.declared() == null, "`let x: ?String = null` keeps its declared type (a reference slot)");
+        that(GreetingsFile.nullFirst(null) && !GreetingsFile.nullFirst("a"), "`null == s` is the same test as `s == null`");
+        that(GreetingsFile.nested(-20, "t").equals("very negative") && GreetingsFile.nested(-1, "t").equals("negative") && GreetingsFile.nested(0, "t").equals("t") && GreetingsFile.nested(3, "t").equals("positive"),
+                "returns on every path of nested ifs, with branch-local lets of different types");
+        demo.lib.Lib.TRACE.setLength(0);
+        GreetingsFile.order();
+        that(demo.lib.Lib.TRACE.toString().equals("ab"), "arguments are evaluated left to right: " + demo.lib.Lib.TRACE);
+        demo.lib.Lib.TRACE.setLength(0);
+        GreetingsFile.receiverFirst();
+        that(demo.lib.Lib.TRACE.toString().equals("rx"), "the receiver is evaluated before the arguments: " + demo.lib.Lib.TRACE);
+        that(GreetingsFile.one() == 1, "a static method of an interface is invoked as an interface method");
+        that(GreetingsFile.childN(new demo.lib.Child()) == 7, "a method declared in a package-private base is called through the public subclass");
 
         // The ABI of ADR 0002 as Java reflection sees it.
         Class<?> c = GreetingsFile.class;

@@ -89,7 +89,7 @@ public final class Checker {
                     int slot = env.next++;
                     env.types.put(l.name(), ty);
                     env.slots.put(l.name(), slot);
-                    out.add(new Ir.Let(l.name(), slot, init));
+                    out.add(new Ir.Let(l.name(), slot, ty, init));
                 }
                 case Return r -> {
                     if (r.value() == null) {
@@ -236,6 +236,7 @@ public final class Checker {
 
     private Ir.Expr member(Call c, String owner, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, boolean wantStatic) {
         if (java.find(owner).isEmpty()) { diags.add(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!java.isPublic(owner)) { diags.add(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         List<JavaIndex.Method> candidates = new ArrayList<>();
         for (JavaIndex.Method m : java.methods(owner, c.name()))
             if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
@@ -256,8 +257,11 @@ public final class Checker {
         }
         JavaIndex.Method m = fit.get(0);
         for (int k = 0; k < args.size(); k++) assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos());
-        String kind = wantStatic ? "static" : m.ownerIsInterface() ? "interface" : "virtual";
-        return new Ir.Call(kind, m.owner(), m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+        // The symbolic owner is the class the program names (Java's qualifying type), not the class that declares the method:
+        // the declaring class can be package-private while the public subclass is not.
+        boolean ownerIface = java.isInterface(owner);
+        String kind = wantStatic ? (ownerIface ? "static-interface" : "static") : ownerIface ? "interface" : "virtual";
+        return new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
     }
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */

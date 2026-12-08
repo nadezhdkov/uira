@@ -29,8 +29,8 @@ methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`). Everyt
 
 ## Tests
 
-`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 25 checks.
-`tests/java/CompilerTest.java` (21 checks) compiles the 15 programs in `tests/bad/`, each of which must produce exactly one error with a given
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/java/CompilerTest.java` (23 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
 code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
 
 ## Known shortcuts

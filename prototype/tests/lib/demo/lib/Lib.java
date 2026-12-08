@@ -9,4 +9,11 @@ public final class Lib {
     public static String greeting(String name) { return "hello " + name; }
 
     public static String maybe(String key) { return key.isEmpty() ? null : key; }
+
+    /** The order in which Uira evaluates receivers and arguments is visible here. */
+    public static final StringBuilder TRACE = new StringBuilder();
+
+    public static String mark(String s) { TRACE.append(s); return s; }
+
+    public static String join(String a, String b) { return a + b; }
 }

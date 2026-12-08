@@ -58,6 +58,8 @@ public final class CompilerTest {
         rejects("syntax", "U0101", 2);
         rejects("unsupported", "U0901", 2);
         rejects("unreachable", "U0211", 4);
+        // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
+        rejects("not_in_target_jdk", "U0203", 3);
         // The same program that failed for lack of a stub passes with it.
         var chain = compile("bad/no_stub_chain.uira", "stubs/jdk.stub");
         that(chain.getKey() == 0, "no_stub_chain compiles once the stub says trim() is non-null: " + chain.getValue());
@@ -73,12 +75,14 @@ public final class CompilerTest {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setOut(new PrintStream(buf, true));
-        try { Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
+        int exit;
+        try { exit = Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
                 List.of(tests.resolve("stubs/jdk.stub"), tests.resolve("stubs/lib.stub")), true); }
         finally { System.setOut(old); }
         Path golden = tests.resolve("ok/greetings.ir");
-        if (System.getenv("UIRA_BLESS") != null) Files.writeString(golden, buf.toString());
-        that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
+        that(exit == 0 && !buf.toString().isEmpty(), "--ir compiles and prints");
+        if ("1".equals(System.getenv("UIRA_BLESS"))) { Files.writeString(golden, buf.toString()); System.out.println("blessed " + golden + ": read `git diff`"); }
+        else that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
 
         System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);

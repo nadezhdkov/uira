@@ -17,7 +17,7 @@ public final class Ir {
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
     public sealed interface Stmt {}
-    public record Let(String name, int slot, Expr init) implements Stmt {}
+    public record Let(String name, int slot, Ty ty, Expr init) implements Stmt {}
     public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
     public record Return(Expr value) implements Stmt {}
     public record Do(Expr expr) implements Stmt {}
@@ -43,7 +43,7 @@ public final class Ir {
         String pad = "  ".repeat(depth);
         for (Stmt s : ss) {
             switch (s) {
-                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.init.ty().show()).append(" = ").append(show(l.init)).append("\n");
+                case Let l -> b.append(pad).append("let ").append(l.name).append("#").append(l.slot).append(" : ").append(l.ty.show()).append(" = ").append(show(l.init)).append("\n");
                 case Return r -> b.append(pad).append("return").append(r.value == null ? "" : " " + show(r.value)).append("\n");
                 case Do d -> b.append(pad).append(show(d.expr)).append("\n");
                 case If i -> {
