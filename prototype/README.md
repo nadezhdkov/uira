@@ -15,7 +15,7 @@ Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/ja
 
 `package`, `import`, `pub`/`private fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
 `return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
-methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`). Everything else is not parsed or is U0901.
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`), the prelude `print`/`println` (Int, Bool, String) and `fn main()`. Everything else is not parsed or is U0901.
 
 ## Several files
 
@@ -50,6 +50,6 @@ code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLE
 ## Known shortcuts
 
 Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
-`Int` overflow throws `ArithmeticException`, not yet `uira.rt.Panic`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+`Int` overflow is a `uira.rt.Panic` through `uira.rt.Ints` (`+` and `-` only so far). No generics, records, enums, `Result`, lambdas, `long`, `double`
 or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
 hand-written runtime of ADR 0002.

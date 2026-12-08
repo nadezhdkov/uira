@@ -1,0 +1,12 @@
+package print_types
+
+fn main() {
+    println(42)
+    println(true)
+    println("s")
+    print(7)
+    print(false)
+    println("")
+    let n: ?String = null
+    println(n)
+}

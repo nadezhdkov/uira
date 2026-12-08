@@ -1,0 +1,5 @@
+package bad
+fn f() {}
+fn main() {
+    println(f())
+}

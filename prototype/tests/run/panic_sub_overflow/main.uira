@@ -1,0 +1,6 @@
+package panic_sub_overflow
+
+fn main() {
+    println(0 - 2147483647)
+    println(0 - 2147483647 - 2)
+}

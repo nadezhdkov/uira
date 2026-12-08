@@ -1,0 +1,11 @@
+package panic_overflow
+
+fn big() -> Int {
+    return 2147483647
+}
+
+fn main() {
+    println("before")
+    println(big() + 1)
+    println("after")
+}

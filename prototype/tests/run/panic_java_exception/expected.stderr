@@ -1,0 +1,2 @@
+panic: java.lang.NumberFormatException
+at panic_java_exception.MainFile.main

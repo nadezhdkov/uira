@@ -27,7 +27,9 @@ public final class IrVerifier {
         for (int k = 0; k < fn.params().size(); k++) slots.put(k, fn.params().get(k).ty());
         for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
         if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
-        boolean ends = block(fn.body(), slots, new HashSet<>(), fn.ret(), fn.params().size());
+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+        // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
+        boolean ends = block(fn.body(), slots, new HashSet<>(), fn.ret(), isMain ? 1 : fn.params().size());
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
 
@@ -71,7 +73,7 @@ public final class IrVerifier {
                     }
                     Set<Integer> thenSet = new HashSet<>(narrowed), elseSet = new HashSet<>(narrowed);
                     if (nullTest >= 0) (nonNullWhenTrue ? thenSet : elseSet).add(nullTest);
-                    boolean a = block(i.then(), slots, thenSet, ret, 0), b = block(i.otherwise(), slots, elseSet, ret, 0);
+                    boolean a = block(i.then(), slots, thenSet, ret, firstLet), b = block(i.otherwise(), slots, elseSet, ret, firstLet);
                     this.proven = narrowed;
                     if (nullTest >= 0 && (nonNullWhenTrue ? b : a)) narrowed.add(nullTest);
                     ends |= !i.otherwise().isEmpty() && a && b;
@@ -104,6 +106,11 @@ public final class IrVerifier {
                 else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
                     bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
                 return l.ty();
+            }
+            case Ir.Print p -> {
+                Ty t = expr(p.arg(), slots);
+                if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("print of " + t.show());
+                return Ty.Prim.UNIT;
             }
             case Ir.Bin b -> {
                 Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
