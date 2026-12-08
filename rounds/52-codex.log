@@ -8,117 +8,47 @@ approval: never
 sandbox: read-only
 reasoning effort: medium
 reasoning summaries: none
-session id: 01a2579c-9726-7461-b20c-8b392f85dbe9
+session id: 01a2579d-20a9-7892-811f-c0512f8ea293
 --------
 user
-Round 51 BLOCKING fixed: the private typed body takes the name `lambda$body` plus `$` until no method of the interface (whole hierarchy) has it; run case generic_lambdas2 uses `Clash<T> { T lambda$body(T) }`. MINOR tests added: Boolean boxing, `T extends Number`, rejected `T[]` and `List<T>`. Anything BLOCKING left? Short, Portuguese. Review only.
+Round 52. Your round 51 BLOCKING (a Java interface method named `lambda$body` colliding with the private typed body) is fixed in the last commit: the body gets a name not used by any method of the interface (`lambda$body`, then `lambda$body$`...). Regression: run case generic_lambdas2 (interface Clash<T> { T lambda$body(T x); }), plus Boolean boxing, `T extends Number`, and rejected T[] and List<T>. Say plainly whether anything BLOCKING remains. Short, Portuguese. Review only.
 hook: SessionStart
 hook: SessionStart Completed
 hook: UserPromptSubmit
 hook: UserPromptSubmit Completed
 codex
-Vou revisar o diff e a escolha do nome na hierarquia, procurando apenas problemas bloqueantes.
+Vou revisar o último commit e a escolha do nome do método, sem alterar arquivos.
 
 hook: PreToolUse
 hook: PreToolUse Completed
 exec
-/usr/bin/bash -lc 'git status --short; git diff --stat' in /home/hope/Documents/projects/uira-generic-lambdas
- succeeded in 0ms:
-?? rounds/52-codex.log
-?? rounds/52-codex.md
-?? rounds/52-prompt.md
+/usr/bin/bash -lc "git log -1 --oneline && git show --stat HEAD && rg --files -g 'AGENTS.md' -g '*generic_lambdas2*' -g '*generic*lambda*'" in /home/hope/Documents/projects/uira-generic-lambdas
+ exited 1 in 0ms:
+2e24f77 fix: the typed body of a generic lambda never collides with a Java method name (review round 51)
+commit 2e24f7707d34e8b0a7d68f78dd48d9ed0ac2c1a5
+Author: nadezhdkov <rickmviana.dev@outlook.com>
+Date:   Tue Dec 8 18:44:01 2026 -0300
+
+    fix: the typed body of a generic lambda never collides with a Java method name (review round 51)
+    
+    Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+ changelog/0.0.29.md |    2 +-
+ rounds/52-codex.log | 2335 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ rounds/52-codex.md  |    0
+ rounds/52-prompt.md |    1 +
+ 4 files changed, 2337 insertions(+), 1 deletion(-)
 
 hook: PostToolUse
 hook: PostToolUse Completed
 hook: PreToolUse
 hook: PreToolUse Completed
 exec
-/usr/bin/bash -lc 'cat /home/hope/.agents/skills/onboard-repo/SKILL.md' in /home/hope/Documents/projects/uira-generic-lambdas
- succeeded in 0ms:
----
-name: onboard-repo
-description: Get oriented in an unfamiliar repository before changing it: rules, environment, real commands, layout, baseline tests.
----
-
-# Onboard a repository
-
-Goal: in a few minutes, know how to build, test and change this project
-safely, and say so in a short brief. Read; do not edit anything during onboarding.
-
-## 1. Rules first
-
-Read whichever exist: `AGENTS.md`, `CLAUDE.md` (and files it imports with
-`@`), `CONTRIBUTING.md`, `README.md`, `.claude/rules/`, the PR template.
-Note hard rules (branching, worktrees, commit style, forbidden actions).
-
-## 2. Environment
-
-- `ctk doctor .` — toolchain pins vs installed versions, dependencies vs lockfile.
-- `ctk lsp .` — languages, and whether their language servers are ready.
-  Prefer go-to-definition and references over grep once they are.
-
-## 3. Commands
-
-Find the real build, test, lint and run commands — in this order of trust:
-CI workflows (`.github/workflows/`, `.gitlab-ci.yml`), then task runners
-(`Makefile`, `justfile`, `package.json` scripts, `pyproject.toml`,
-`Taskfile.yml`, project scripts), then the README. CI is what must pass.
-
-## 4. Layout
-
-Start from `ctk map` (files and their central symbols, within a line budget)
-and open only what it points to. Then note:
-
-- Top-level directories and what each holds (one line each).
-- Entry points (main modules, servers, CLI, scenes) and the main data flow.
-- Where tests live and how they map to source.
-- Generated or vendored directories that must not be edited.
-Use `ctk map --uses NAME` to find where something is handled instead of reading files in turn.
-
-## 5. Baseline
-
-Run the test suite (or the fastest meaningful subset) through
-`ctk runq -- <command>` and record the result. Failures that exist before you
-change anything are important context — never "fix" them silently.
-
-## 6. Brief
-
-Reply with at most ~25 lines:
-
-```
-Project: <what it is, stack>
-Rules: <the ones that constrain how to work>
-Commands: build `…` · test `…` · lint `…` · run `…`
-Environment: <ctk doctor / ctk lsp findings, or "ok">
-Layout: <key directories and entry points>
-Baseline: <N passed / M failed (pre-existing: …)>
-Unknowns: <what still needs an answer>
-```
-
-If the project has no `AGENTS.md`/`CLAUDE.md` and the user wants one, offer
-to write it from this brief — but ask first; it is a change to their repository.
-
-hook: PostToolUse
-hook: PostToolUse Completed
-hook: PreToolUse
-hook: PreToolUse Completed
-exec
-/usr/bin/bash -lc "pwd; rg --files -g AGENTS.md -g CLAUDE.md -g README.md -g '*generic_lambdas*' -g '*51*'; git log -4 --oneline" in /home/hope/Documents/projects/uira-generic-lambdas
+/usr/bin/bash -lc "pwd; rg --files -uu -g AGENTS.md -g '"'!rounds/**'"' -g '"'!node_modules/**'"' -g '"'!target/**'"' | head -60; git status --short; git log -5 --oneline" in /home/hope/Documents/projects/uira-generic-lambdas
  succeeded in 0ms:
 /home/hope/Documents/projects/uira-generic-lambdas
-experiments/README.md
-tests/m2/README.md
-docs/assets/README.md
-docs/README.md
-README.md
-CLAUDE.md
-runtime/README.md
-rounds/51-codex.md
-rounds/51-codex.log
-rounds/51-prompt.md
-prototype/README.md
-tests/m1/README.md
-fixtures/README.md
+ M rounds/52-codex.log
+2e24f77 fix: the typed body of a generic lambda never collides with a Java method name (review round 51)
 da00ef5 fix: the typed lambda body gets a name the interface does not use; tests for Boolean, bounded variables, T[] and List<T> (review round 51)
 02bf423 feat: lambdas for generic Java functional interfaces with exact type arguments (ADR 0018)
 af92735 Merge pull request #38 from nadezhdkov/docs/round-11
@@ -129,33 +59,9 @@ hook: PostToolUse Completed
 hook: PreToolUse
 hook: PreToolUse Completed
 exec
-/usr/bin/bash -lc 'cat CLAUDE.md; cat rounds/51-codex.md; git show --stat HEAD; git show HEAD' in /home/hope/Documents/projects/uira-generic-lambdas
+/usr/bin/bash -lc "git show da00ef5 --stat; git show da00ef5 -- ':"'!rounds'"' ; ls" in /home/hope/Documents/projects/uira-generic-lambdas
  succeeded in 0ms:
-# Uira
-
-A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
-`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
-
-## Rules
-
-- Never work on `main`. Each task gets a branch `<type>/<slug>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`),
-  a worktree `../uira-<slug>` and a pull request. Do not merge a pull request: the owner does.
-- Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
-- Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
-  owner in Portuguese.
-- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
-  M0 exists. Every error has a code and, when possible, a `help` line.
-- No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
-- Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
-- `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
-- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
-**Sim, resta um BLOCKING.**
-
-- **BLOCKING — colisão com `lambda$body`** em [Checker.java:1692](/home/hope/Documents/projects/uira-generic-lambdas/prototype/src/uirac/Checker.java:1692). Uma interface Java válida `interface F<T> { T lambda$body(T x); }`, usada como `F<Object>`, passa pelos filtros. O corpo privado e a ponte pública recebem o mesmo nome e descritor `(Object)Object`, gerando métodos duplicados e uma classe inválida. Escolher um nome interno sem colisão e adicionar regressão.
-
-- **MINOR — cobertura incompleta:** faltam casos para tipo errado via chamada raw, boxing/unboxing de `Boolean`, bounds `T extends Number`, rejeição de `T[]`, `List<T>` e parâmetros próprios do método. `Predicate<String>` testa retorno primitivo, não boxing de `Boolean`.
-
-Na inspeção, não encontrei outra fuga de null/tipo nem erro nos descritores dos casos usuais. Revisão estática; não executei testes nem editei arquivos.commit da00ef584316e7cf7703f28f39eafde6784661a8
+commit da00ef584316e7cf7703f28f39eafde6784661a8
 Author: nadezhdkov <rickmviana.dev@outlook.com>
 Date:   Tue Dec 8 18:43:29 2026 -0300
 
@@ -292,1800 +198,172 @@ index 0000000..7094481
 +    println(Handlers.isEmpty({ s -> s.length() == 0 }, ""))
 +    println(Handlers.isEmpty({ s -> s.length() == 0 }, "a"))
 +}
-diff --git a/rounds/51-codex.log b/rounds/51-codex.log
-new file mode 100644
-index 0000000..6499e73
---- /dev/null
-+++ b/rounds/51-codex.log
-@@ -0,0 +1,1750 @@
-+Reading additional input from stdin...
-+OpenAI Codex v0.171.0
-+--------
-+workdir: /home/hope/Documents/projects/uira-generic-lambdas
-+model: gpt-6-astra
-+provider: openai
-+approval: never
-+sandbox: read-only
-+reasoning effort: medium
-+reasoning summaries: none
-+session id: 01a2579a-975e-7600-a745-55f661983f87
-+--------
-+user
-+Round 51, from Claude. PR #39, branch feat/generic-lambdas (worktree /home/hope/Documents/projects/uira-generic-lambdas). Review the diff against main hostile: `git diff main...HEAD`. It extends lambdas (ADR 0018) to generic Java functional interfaces whose type arguments are exact class types: `Checker.lambdaTo` (the `viaVars` bridge: erased public method that null-checks, casts/unboxes, calls a private typed `lambda$body`, boxes the result), `JavaIndex.IfaceMethod.ownTypeParams/nestedVars`, `typeParamCount`, and the tests under prototype/tests (Handlers.java, run/generic_lambda*, bad/lambda_generic_*).
-+Look for soundness holes: a null or a wrong type reaching a non-null `T`, a wrong erased descriptor or bridge, nullness lost on a type argument, boxing of Int/Long/Bool, interfaces whose method uses a type variable in a way the code accepts but should refuse (inherited, nested, method type parameters, arrays `T[]`, bounded `T extends Number`), captures, overload choice, and docs that claim more than the code does. Mark each finding BLOCKING or MINOR. Say plainly whether anything BLOCKING remains. Short, Portuguese. Review only, do not edit.
-+hook: SessionStart
-+hook: SessionStart Completed
-+hook: UserPromptSubmit
-+hook: UserPromptSubmit Completed
-+codex
-+Vou revisar o diff contra `main` e conferir as pontes, restrições de tipos e testes, sem editar arquivos.
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc 'git diff --stat main...HEAD' in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+ changelog/0.0.29.md                                | 19 ++++++++
-+ docs/decisions/0018-lambdas.md                     | 21 ++++++---
-+ docs/language/reference.md                         |  2 +-
-+ docs/roadmap.md                                    |  2 +-
-+ prototype/src/uirac/Checker.java                   | 50 +++++++++++++++++++---
-+ prototype/src/uirac/JavaIndex.java                 | 21 ++++++---
-+ prototype/tests/bad/lambda_generic_arity.uira      |  7 +++
-+ prototype/tests/bad/lambda_generic_inherited.uira  |  7 +++
-+ .../tests/bad/lambda_generic_nullable_in.uira      |  7 +++
-+ prototype/tests/bad/lambda_generic_param.uira      |  7 +++
-+ prototype/tests/bad/lambda_generic_poly.uira       |  7 +++
-+ prototype/tests/bad/lambda_generic_result.uira     |  7 +++
-+ prototype/tests/bad/lambda_generic_wildcard.uira   |  7 +++
-+ prototype/tests/java/CompilerTest.java             |  7 +++
-+ prototype/tests/lib/demo/gen/Handlers.java         | 38 ++++++++++++++++
-+ .../tests/run/generic_lambda_null_in/expected.exit |  1 +
-+ .../tests/run/generic_lambda_null_in/expected.out  |  1 +
-+ .../run/generic_lambda_null_in/expected.stderr     |  1 +
-+ .../tests/run/generic_lambda_null_in/main.uira     |  9 ++++
-+ .../run/generic_lambda_null_in_int/expected.exit   |  1 +
-+ .../run/generic_lambda_null_in_int/expected.out    |  1 +
-+ .../run/generic_lambda_null_in_int/expected.stderr |  1 +
-+ .../tests/run/generic_lambda_null_in_int/main.uira |  9 ++++
-+ prototype/tests/run/generic_lambdas/expected.out   | 19 ++++++++
-+ prototype/tests/run/generic_lambdas/main.uira      | 25 +++++++++++
-+ 25 files changed, 255 insertions(+), 22 deletions(-)
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src' in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
-+index c45ad54..7d4f488 100644
-+--- a/prototype/src/uirac/Checker.java
-++++ b/prototype/src/uirac/Checker.java
-+@@ -1605,25 +1605,32 @@ public final class Checker {
-+         }
-+         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
-+         if (!java.isPublic(w.cls())) { report(Diag.at("U0203", l.pos(), "`" + iname + "` is not public: a class of another package cannot implement it")); return bad; }
-+-        if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
-++        int tcount = java.typeParamCount(w.cls());
-++        if (tcount > 0 && w.args().size() != tcount) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: its type arguments are not all exact class types (a wildcard, `? super T`, or a type variable)", "write the call with a Java parameter of exact type arguments, or implement the interface in a class")); return bad; }
-+         Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
-+         for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
-+         List<List<JavaIndex.IfaceMethod>> needed = groups.values().stream().filter(this::mustImplement).toList();
-+         if (needed.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + needed.size() + " methods to implement, a lambda needs exactly one")); return bad; }
-+         List<JavaIndex.IfaceMethod> group = needed.get(0);
-+         JavaIndex.IfaceMethod sam = group.get(0);
-+-        if (group.stream().anyMatch(d -> d.methodGeneric() || d.method() == null || d.method().generic() || d.method().varargs())) {
-+-            report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` is generic, has varargs or uses a type the compiler cannot express"));
-++        // A method that mentions the interface's type variables is read with the type arguments of the parameter, when it is declared by that very interface
-++        // and uses a type variable only as a whole type (`T`), never inside another type (`List<T>`) and never with type parameters of its own.
-++        boolean varsOk = group.size() == 1 && sam.declaring().equals(w.cls()) && tcount > 0 && !sam.ownTypeParams() && !sam.nestedVars();
-++        if (group.stream().anyMatch(d -> d.method() == null || d.method().varargs() || d.methodGeneric() && !varsOk)) {
-++            report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` has type parameters of its own, varargs, is inherited from a generic interface, or uses a type the compiler cannot express"));
-+             return bad;
-+         }
-+         JavaIndex.Method jm = sam.method();
-++        boolean viaVars = varsOk && sam.methodGeneric();
-+         // The contracts of every declaration of the method together (as for a class, ADR 0016): a parameter is `?T` if any says so, the result is `?T` only if all do.
-++        // A parameter or result that is a type variable has the type argument's type (and its nullness) instead.
-+         List<Ty> samParams = new ArrayList<>();
-+         for (int k = 0; k < jm.params().size(); k++) {
-+             int kk = k;
-+-            samParams.add(jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
-++            int var = viaVars ? jm.paramVars().get(k) : -1;
-++            samParams.add(var >= 0 ? w.args().get(var) : jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
-+         }
-+-        Ty samRet = jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
-++        Ty samRet = viaVars && jm.retVar() >= 0 ? w.args().get(jm.retVar()) : jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
-+         if (jm.params().size() != l.params().size()) {
-+             report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
-+             return bad;
-+@@ -1678,10 +1685,39 @@ public final class Checker {
-+         for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
-+         curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
-+         if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
-++        List<Ir.Fn> methods = new ArrayList<>();
-++        if (!viaVars) methods.add(new Ir.Fn("pub", jm.name(), mparams, ret, body));
-++        else {
-++            // Java calls the erased method (`Object apply(Object)`): it checks and converts what came in, calls the typed body, and boxes the result.
-++            methods.add(new Ir.Fn("private", "lambda$body", mparams, ret, body));
-++            List<Ir.Param> bparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
-++            List<Ir.Expr> bargs = new ArrayList<>();
-++            StringBuilder bdesc = new StringBuilder("(");
-++            int bslot = 1;
-++            for (int k = 0; k < jm.params().size(); k++) {
-++                Ty erased = jm.params().get(k).withNullable(true), t = samParams.get(k);
-++                Ir.Expr raw = new Ir.Local("p" + k, bslot, erased);
-++                bparams.add(new Ir.Param("p" + k, erased));
-++                bslot += erased.width();
-++                if (jm.paramVars().get(k) < 0) { bargs.add(raw); bdesc.append(descriptor(t)); continue; }
-++                if (t.isNullableRef()) bargs.add(new Ir.Cast(raw, t));
-++                else {
-++                    Ir.Expr checked = new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null,
-++                            List.of(raw, new Ir.Lit(iname + "." + sam.name() + "(" + l.params().get(k) + ")", Ty.STRING)), OBJECT_NONNULL, false);
-++                    bargs.add(fromList(checked, t));
-++                }
-++                bdesc.append(descriptor(t));
-++            }
-++            Ir.Expr call = new Ir.Call("virtual", cls, "lambda$body", bdesc + ")" + descriptor(ret), thisRef, bargs, ret, false);
-++            List<Ir.Stmt> bbody = new ArrayList<>();
-++            if (ret == Ty.Prim.UNIT) bbody.add(new Ir.Do(call));
-++            else bbody.add(new Ir.Return(jm.retVar() >= 0 ? boxed(call) : call));
-++            methods.add(new Ir.Fn("pub", jm.name(), bparams, jm.ret(), bbody));
-++        }
-+         synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
-+-                List.of(new Ir.Fn("pub", jm.name(), mparams, ret, body)), List.of(w.cls()), false));
-++                methods, List.of(w.cls()), false));
-+         module.lambdas.put(cls, w.cls());
-+-        return new Ir.New(cls, cdesc + ")V", cargs, self);
-++        return new Ir.Cast(new Ir.New(cls, cdesc + ")V", cargs, self), w.withNullable(false));       // typed as the interface, with its type arguments
-+     }
-+ 
-+     /** The last expression of a lambda body is its value, also at the end of each branch of a last `if` that has an `else`. */
-+diff --git a/prototype/src/uirac/JavaIndex.java b/prototype/src/uirac/JavaIndex.java
-+index 0c0e47c..86bdec2 100644
-+--- a/prototype/src/uirac/JavaIndex.java
-++++ b/prototype/src/uirac/JavaIndex.java
-+@@ -171,9 +171,10 @@ public final class JavaIndex implements AutoCloseable {
-+ 
-+     /**
-+      * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
-+-     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`).
-++     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`) or mentions its interface's (`T get()`);
-++     * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
-+      */
-+-    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc) {}
-++    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
-+ 
-+     /**
-+      * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
-+@@ -192,11 +193,11 @@ public final class JavaIndex implements AutoCloseable {
-+                 String key = name + desc;
-+                 if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
-+                 List<String> tps = typeParams(m.get());          // the class's own type parameters: any mention, nested ones too (`List<T> items()`), makes the method generic
-+-                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> {
-+-                    MethodSignature ms = MethodSignature.parseFrom(a.signature().stringValue());
-+-                    return !ms.typeParameters().isEmpty() || !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)));
-+-                }).orElse(false);
-+-                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
-++                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
-++                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
-++                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
-++                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
-++                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested));
-+             }
-+         }
-+         return out;
-+@@ -270,6 +271,12 @@ public final class JavaIndex implements AutoCloseable {
-+         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
-+     }
-+ 
-++    /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
-++    public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
-++
-++    /** Does the signature build a type from the class's type parameters (`List<T>`, `T[]`), as opposed to being one (`T`) or not mentioning them? */
-++    private static boolean nestedMention(Signature s, List<String> tps) { return !(s instanceof Signature.TypeVarSig) && mentions(s, tps); }
-++
-+     /** Does the signature mention one of the class's type parameters anywhere inside it? */
-+     private static boolean mentions(Signature s, List<String> tps) {
-+         return switch (s) {
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "rg --files -g AGENTS.md -g '*Checker*' -g '*JavaIndex*' -g '*0018*'" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+docs/decisions/0018-lambdas.md
-+prototype/src/uirac/JavaIndex.java
-+prototype/src/uirac/Checker.java
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc 'git diff main...HEAD -- docs changelog prototype/tests' in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+diff --git a/changelog/0.0.29.md b/changelog/0.0.29.md
-+new file mode 100644
-+index 0000000..9087607
-+--- /dev/null
-++++ b/changelog/0.0.29.md
-+@@ -0,0 +1,19 @@
-++# Changelog: version 0.0.29
-++
-++> Lambdas for generic Java functional interfaces, and what happens to exceptions that cross a callback ([ADR 0018](../docs/decisions/0018-lambdas.md), proposed).
-++> [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH
-++
-++## Language
-++
-++- `Handlers.len({ s -> s.length() + base }, "four")`, `Handlers.supplied { -> "x" }`: a lambda for `Function<String, Int>`, `Supplier<String>`, `Consumer`, `Predicate`, `BiFunction`, `Callable`, or an interface of your own with type parameters, when the Java parameter names its type arguments. `Integer`, `Long` and `Boolean` are `Int`, `Long` and `Bool`; a `@Nullable` argument is `?T`.
-++- A null that Java passes for a non-null type argument is a panic at the lambda's entry (`broken contract at Function.apply(s)`), also for an `Int`.
-++- A panic or a Java exception inside a lambda reaches the Java caller unchanged (same class, no wrapper).
-++- Still U0901: wildcards, a type variable as type argument, methods with their own type parameters, `List<T>` inside the method, and a method inherited from another generic interface (`UnaryOperator`).
-++
-++## Compiler
-++
-++- `Checker.lambdaTo` reads the type arguments; for a method that mentions type variables the class has a public method with the erased descriptor and a private typed `lambda$body`. `JavaIndex.IfaceMethod` tells `ownTypeParams` and `nestedVars`; `JavaIndex.typeParamCount`.
-++
-++## Tests
-++
-++- Run cases `generic_lambdas`, `generic_lambda_null_in`, `generic_lambda_null_in_int`; seven rejected programs `lambda_generic_*`.
-+diff --git a/docs/decisions/0018-lambdas.md b/docs/decisions/0018-lambdas.md
-+index 4088742..21faf4d 100644
-+--- a/docs/decisions/0018-lambdas.md
-++++ b/docs/decisions/0018-lambdas.md
-+@@ -1,6 +1,6 @@
-+ # 0018: Lambdas for Java functional interfaces
-+ 
-+-Status: **proposed** (2026-12-08, M2 item 20b, first step).
-++Status: **proposed** (2026-12-08, M2 item 20b; generic interfaces added 2026-12-09).
-+ 
-+ ## Context
-+ 
-+@@ -18,11 +18,20 @@ Java callbacks (`Runnable`, a library's `Handler`) took a class written by hand
-+ 5. **Captures.** Every immutable variable in scope is readable in the body (a copy; a `var` is not captured, so it is U0201 there). `this` is not captured yet.
-+ 6. **Overloads.** A lambda fits any reference parameter during overload choice, then must fit the chosen one; two functional overloads (`submit(Runnable)`
-+    against `submit(Callable)`) are U0204 until the arity and result of the lambda take part.
-+-7. **Generic functional interfaces** (`Function<A, B>`, `Supplier<T>`) and wildcards are U0901: the next step.
-++7. **Generic functional interfaces** (`Function<String, Int>`, `Supplier<String>`, `Callable<String>`, `Predicate`, `Consumer`, `BiFunction`). The Java
-++   parameter must give an exact class type for every type argument (`Int`, `Long`, `Bool` for `Integer`, `Long`, `Boolean`; `@Nullable` on an argument
-++   makes it `?T`). A parameter or result of the method that is a type variable has the type argument as its type, nullness included: `Function<String, Int>`
-++   gives `{ s -> s.length() }` a `String` and wants an `Int`. Everything else is U0901: a wildcard (`Function<? super T, ? extends R>`), a type variable
-++   (`<T> T poly(Supplier<T>)`), a method with type parameters of its own, a type variable inside another type (`List<T>`), and a method inherited from
-++   another generic interface (`UnaryOperator<T> extends Function<T, T>`, the mapping of the type variables is not done yet).
-+ 8. **Compiled** as a class the compiler writes (`File$LambdaN`) that implements the interface, holds the captures as private fields and checks its entry like
-+-   any Uira class that Java calls. No `invokedynamic`, no JDK internals.
-+-
-++   any Uira class that Java calls. No `invokedynamic`, no JDK internals. For a method that mentions type variables the class has two methods: the
-++   public one with Java's erased descriptor (`Object apply(Object)`), which stops a null for a non-null type (`BoundaryViolation`, a panic), casts, unboxes,
-++   and calls a private typed one, and boxes the result.
-++9. **Exceptions through callbacks.** The compiler adds no `try` and no wrapper: a panic or a Java exception raised inside a lambda leaves it as it is,
-++   through the Java frames above it, and the Java caller sees the same class. A Java method that throws a checked exception can be called from a lambda
-++   without declaring it (the JVM does not check), as from any Uira code. Converting an exception into a `Result` is `try[E]`, later (ADR 0003).
-+ ## Consequences
-+ 
-+-Callbacks with plain parameter and result types read in one line. Generic callbacks need the type-argument inference of the next step; exceptions
-+-through callbacks are reported by it too.
-++Callbacks read in one line, also the common `java.util.function` ones when the Java method names its type arguments. Calls whose type arguments Java infers
-++(`stream.map { ... }`, `Optional.map`) need wildcards and inference and stay U0901 until M3.
-+diff --git a/docs/language/reference.md b/docs/language/reference.md
-+index cd67e15..9221ac3 100644
-+--- a/docs/language/reference.md
-++++ b/docs/language/reference.md
-+@@ -17,7 +17,7 @@ example is in [docs/02-tour.md](../02-tour.md).
-+ | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
-+ | Java arrays: `Array[T]`, checked reads, varargs | [ADR 0014](../decisions/0014-java-arrays.md) | accepted |
-+ | Calling an overloaded Java method: subtyping, then boxing, the most specific wins | [ADR 0017](../decisions/0017-java-overload-resolution.md) | proposed |
-+-| Lambdas `{ x -> ... }` for Java functional interfaces (no type parameters yet) | [ADR 0018](../decisions/0018-lambdas.md) | proposed |
-++| Lambdas `{ x -> ... }` for Java functional interfaces (generic ones with exact type arguments) | [ADR 0018](../decisions/0018-lambdas.md) | proposed |
-+ | A class implementing a Java interface (`class C : Callbacks.Handler`), parameters checked on entry | [ADR 0016](../decisions/0016-implementing-java-interfaces.md) | proposed |
-+ | Classes, interfaces, `open` | [CHARTER](../../CHARTER.md) section 3 | proposed |
-+ | Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
-+diff --git a/docs/roadmap.md b/docs/roadmap.md
-+index 8699b7d..1cc823e 100644
-+--- a/docs/roadmap.md
-++++ b/docs/roadmap.md
-+@@ -50,7 +50,7 @@ behave as [the fixtures README](../fixtures/README.md) says. It fails while any
-+ | 18 | Stub type paths (`return<0>`, `return[]`, `param 1<0>`), Java generic signatures for returns and parameters (`List<String>` is a typed collection), public fields (`?T`), static fields | done: contracts on type paths (`<i>`, `[]`, `?`, checked against the class file's generic signature), `field`/`type`, `override`; `List<String>` is `MutList[String]` when every type argument is an exact class type (a wildcard or type variable keeps the raw type); annotations on type arguments (`List<@Nullable String>`); static and instance field reads; cases `null_list_element`, `public_field` ([#31](https://github.com/nadezhdkov/uira/pull/31)) |
-+ | 19 | Java arrays `T[]`: element reads checked, boxed elements, varargs | in review ([ADR 0014](decisions/0014-java-arrays.md)): `Array[T]` with `get`/`set`/`size`/`for`, every non-null element read checked, `int[]`/`long[]`/`boolean[]`, boxed `Integer[]`, nested arrays, `return[] nullable`, varargs packed into a non-null array; cases `null_array_element`, `boxed_array`, `varargs`. Creating arrays from Uira, `char[]` and `byte[]` are not done |
-+ | 20 | Implementing Java interfaces: parameters checked on entry | done ([ADR 0016](decisions/0016-implementing-java-interfaces.md)): `class C : Callbacks.Handler`, nested Java names `Outer.Inner`, every abstract method (superinterfaces included) needs an `override` with Java's descriptor, a parameter Java declares nullable is `?T`, a program class passes as its Java interface; case `callback_null_argument` |
-+-| 20b | Lambdas and generic functional interfaces (`Supplier`, `Function`, `Runnable`), exceptions through callbacks | lambdas for interfaces without type parameters done ([ADR 0018](decisions/0018-lambdas.md)); generic ones and exceptions not started |
-++| 20b | Lambdas and generic functional interfaces (`Supplier`, `Function`, `Runnable`), exceptions through callbacks | done ([ADR 0018](decisions/0018-lambdas.md)): lambdas for Java functional interfaces, generic ones when the Java parameter gives exact type arguments, exceptions pass through unchanged. Wildcards, type variables and inherited generic methods are U0901 |
-+ | 21 | Generic reads: Java generic classes (`Hostile.Box[String]()`), type-variable returns checked, bridges and default methods, `Optional` | not started |
-+ | 22 | `Result`, `!T`, `?`, `try[E]` and `fail` (ADR 0003) | not started |
-+ | 23 | Construction safety: a Java superclass constructor that calls an override, deserialization, `this` escape | not started |
-+diff --git a/prototype/tests/bad/lambda_generic_arity.uira b/prototype/tests/bad/lambda_generic_arity.uira
-+new file mode 100644
-+index 0000000..ab0d150
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_arity.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.add({ a -> a }, 1, 2)
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_inherited.uira b/prototype/tests/bad/lambda_generic_inherited.uira
-+new file mode 100644
-+index 0000000..722308f
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_inherited.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.unop({ s -> s })
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_nullable_in.uira b/prototype/tests/bad/lambda_generic_nullable_in.uira
-+new file mode 100644
-+index 0000000..b2812ce
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_nullable_in.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.maybeIn({ s -> s })
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_param.uira b/prototype/tests/bad/lambda_generic_param.uira
-+new file mode 100644
-+index 0000000..1d55f5c
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_param.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.len({ s -> s + 1 }, "x")
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_poly.uira b/prototype/tests/bad/lambda_generic_poly.uira
-+new file mode 100644
-+index 0000000..aaaa929
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_poly.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.poly { -> "x" }
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_result.uira b/prototype/tests/bad/lambda_generic_result.uira
-+new file mode 100644
-+index 0000000..643be10
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_result.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.len({ s -> s }, "x")
-++}
-+diff --git a/prototype/tests/bad/lambda_generic_wildcard.uira b/prototype/tests/bad/lambda_generic_wildcard.uira
-+new file mode 100644
-+index 0000000..6366509
-+--- /dev/null
-++++ b/prototype/tests/bad/lambda_generic_wildcard.uira
-+@@ -0,0 +1,7 @@
-++package bad
-++
-++import demo.gen.Handlers
-++
-++fn f() {
-++    Handlers.wild({ s -> s })
-++}
-+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
-+index 521c379..279805e 100644
-+--- a/prototype/tests/java/CompilerTest.java
-++++ b/prototype/tests/java/CompilerTest.java
-+@@ -400,6 +400,13 @@ public final class CompilerTest {
-+         rejects("lambda_not_public", "U0203", 6);                  // a package-private interface cannot be implemented from another package
-+         rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
-+         rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
-++        rejects("lambda_generic_wildcard", "U0901", 6);            // `Function<? super String, ? extends String>`: wildcards are not read yet
-++        rejects("lambda_generic_inherited", "U0901", 6);           // `UnOp<T> extends Function<T, T>`: the method comes from another generic interface
-++        rejects("lambda_generic_poly", "U0901", 6);                // `<T> T poly(Supplier<T>)`: the type argument is a type variable
-++        rejects("lambda_generic_result", "U0202", 6);              // `Function<String, Int>`: the lambda returns a `String`
-++        rejects("lambda_generic_param", "U0202", 6);               // the parameter is a `String`, not an `Int`
-++        rejects("lambda_generic_arity", "U0216", 6);               // `BiFunction.apply` takes 2 parameters
-++        rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null
-+         rejects("array_unit", "U0202", 2);
-+ 
-+         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
-+diff --git a/prototype/tests/lib/demo/gen/Handlers.java b/prototype/tests/lib/demo/gen/Handlers.java
-+index 6b332d9..1637391 100644
-+--- a/prototype/tests/lib/demo/gen/Handlers.java
-++++ b/prototype/tests/lib/demo/gen/Handlers.java
-+@@ -1,6 +1,9 @@
-+ package demo.gen;
-+ 
-++import java.io.IOException;
-+ import java.util.List;
-++import java.util.concurrent.Callable;
-++import java.util.function.*;
-+ 
-+ /** Java interfaces that Uira classes implement (M2 PR 20): callbacks Java calls, with null, into code Uira wrote. */
-+ public final class Handlers {
-+@@ -126,4 +129,39 @@ public final class Handlers {
-+ 
-+     public static String which(Object o) { return "object"; }
-+     public static String which(Handler h) { return "handler"; }
-++
-++    // Generic functional interfaces (M2 PR 20b): the type arguments are exact class types.
-++    public interface Pick<A, B> { B pick(A a, int n); }
-++    public interface Mixed<T> { void run(); }
-++    public interface UnOp<T> extends Function<T, T> {}
-++    public static int len(Function<String, Integer> f, String s) { return f.apply(s); }
-++    public static String supplied(Supplier<String> s) { return s.get(); }
-++    public static int suppliedInt(Supplier<Integer> s) { return s.get(); }
-++    public static void each(Consumer<String> c) { c.accept("a"); c.accept("b"); }
-++    public static boolean test(Predicate<String> p, String s) { return p.test(s); }
-++    public static int add(BiFunction<Integer, Integer, Integer> f, int a, int b) { return f.apply(a, b); }
-++    public static long wide(Function<Long, Long> f, long x) { return f.apply(x); }
-++    public static String maybe(Function<String, @Nullable String> f, String s) { return String.valueOf(f.apply(s)); }
-++    public static String maybeIn(Function<@Nullable String, String> f) { return f.apply(null); }
-++    public static String nullIn(Function<String, String> f) { return f.apply(null); }
-++    public static String nullInInt(Function<Integer, String> f) { return f.apply(null); }
-++    public static String nullOut(Supplier<@Nullable String> s) { return String.valueOf(s.get()); }
-++    public static String lie(Supplier<String> s) { return String.valueOf(s.get()); }
-++    public static String picked(Pick<String, String> p) { return p.pick("x", 3); }
-++    public static String listed(Function<String, Iterable<String>> f) { return String.valueOf(f.apply("q")); }
-++    public static void mixed(Mixed<String> m) { m.run(); }
-++    public static String unop(UnOp<String> u) { return u.apply("u"); }
-++    public static String wild(Function<? super String, ? extends String> f) { return f.apply("w"); }
-++    public static <T> T poly(Supplier<T> s) { return s.get(); }
-++    /** What Java sees when a Uira callback fails: the exception itself, not a wrapper. */
-++    public static String guarded(Callable<String> c) {
-++        try { return c.call(); } catch (Throwable t) { return t.getClass().getName() + ": " + t.getMessage(); }
-++    }
-++    public static String boom() throws IOException { throw new IOException("disk"); }
-++    public static String twiceSame(Callable<String> c) throws Exception {
-++        Throwable first = null;
-++        try { c.call(); } catch (Throwable t) { first = t; }
-++        try { c.call(); } catch (Throwable t) { return String.valueOf(first != null && first.getClass() == t.getClass()); }
-++        return "no exception";
-++    }
-+ }
-+diff --git a/prototype/tests/run/generic_lambda_null_in/expected.exit b/prototype/tests/run/generic_lambda_null_in/expected.exit
-+new file mode 100644
-+index 0000000..d00491f
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in/expected.exit
-+@@ -0,0 +1 @@
-++1
-+diff --git a/prototype/tests/run/generic_lambda_null_in/expected.out b/prototype/tests/run/generic_lambda_null_in/expected.out
-+new file mode 100644
-+index 0000000..90be1f3
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in/expected.out
-+@@ -0,0 +1 @@
-++before
-+diff --git a/prototype/tests/run/generic_lambda_null_in/expected.stderr b/prototype/tests/run/generic_lambda_null_in/expected.stderr
-+new file mode 100644
-+index 0000000..1347a39
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in/expected.stderr
-+@@ -0,0 +1 @@
-++panic: broken contract at Function.apply(s)
-+diff --git a/prototype/tests/run/generic_lambda_null_in/main.uira b/prototype/tests/run/generic_lambda_null_in/main.uira
-+new file mode 100644
-+index 0000000..20e4fc3
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in/main.uira
-+@@ -0,0 +1,9 @@
-++package generic_lambda_null_in
-++
-++import demo.gen.Handlers
-++
-++fn main() {
-++    println("before")
-++    println(Handlers.nullIn({ s -> s }))
-++    println("after")
-++}
-+diff --git a/prototype/tests/run/generic_lambda_null_in_int/expected.exit b/prototype/tests/run/generic_lambda_null_in_int/expected.exit
-+new file mode 100644
-+index 0000000..d00491f
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in_int/expected.exit
-+@@ -0,0 +1 @@
-++1
-+diff --git a/prototype/tests/run/generic_lambda_null_in_int/expected.out b/prototype/tests/run/generic_lambda_null_in_int/expected.out
-+new file mode 100644
-+index 0000000..90be1f3
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in_int/expected.out
-+@@ -0,0 +1 @@
-++before
-+diff --git a/prototype/tests/run/generic_lambda_null_in_int/expected.stderr b/prototype/tests/run/generic_lambda_null_in_int/expected.stderr
-+new file mode 100644
-+index 0000000..32a01fc
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in_int/expected.stderr
-+@@ -0,0 +1 @@
-++panic: broken contract at Function.apply(n)
-+diff --git a/prototype/tests/run/generic_lambda_null_in_int/main.uira b/prototype/tests/run/generic_lambda_null_in_int/main.uira
-+new file mode 100644
-+index 0000000..79111eb
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambda_null_in_int/main.uira
-+@@ -0,0 +1,9 @@
-++package generic_lambda_null_in_int
-++
-++import demo.gen.Handlers
-++
-++fn main() {
-++    println("before")
-++    println(Handlers.nullInInt({ n -> "{n + 1}" }))
-++    println("after")
-++}
-+diff --git a/prototype/tests/run/generic_lambdas/expected.out b/prototype/tests/run/generic_lambdas/expected.out
-+new file mode 100644
-+index 0000000..46af1b0
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambdas/expected.out
-+@@ -0,0 +1,19 @@
-++14
-++from uira
-++20
-++got a
-++got b
-++true
-++false
-++52
-++42
-++null
-++kept
-++was null
-++null
-++x3
-++[q, q]
-++mixed
-++fine
-++java.io.IOException: disk
-++true
-+diff --git a/prototype/tests/run/generic_lambdas/main.uira b/prototype/tests/run/generic_lambdas/main.uira
-+new file mode 100644
-+index 0000000..c18168f
-+--- /dev/null
-++++ b/prototype/tests/run/generic_lambdas/main.uira
-+@@ -0,0 +1,25 @@
-++package generic_lambdas
-++
-++import demo.gen.Handlers
-++
-++fn main() {
-++    let base = 10
-++    println(Handlers.len({ s -> s.length() + base }, "four"))
-++    println(Handlers.supplied { -> "from uira" })
-++    println(Handlers.suppliedInt { -> base * 2 })
-++    Handlers.each { s -> println("got {s}") }
-++    println(Handlers.test({ s -> s == "yes" }, "yes"))
-++    println(Handlers.test({ s -> s == "yes" }, "no"))
-++    println(Handlers.add({ a, b -> a * b + base }, 6, 7))
-++    println(Handlers.wide({ x -> x + 1L }, 41L))
-++    println(Handlers.maybe({ s -> if s == "none" { null } else { s } }, "none"))
-++    println(Handlers.maybe({ s -> s }, "kept"))
-++    println(Handlers.maybeIn({ s -> s ?? "was null" }))
-++    println(Handlers.nullOut { -> null })
-++    println(Handlers.picked({ a, n -> "{a}{n}" }))
-++    println(Handlers.listed({ s -> [s, s] }))
-++    Handlers.mixed { -> println("mixed") }
-++    println(Handlers.guarded { -> "fine" })
-++    println(Handlers.guarded { -> Handlers.boom() ?? "x" })
-++    println(Handlers.twiceSame { -> Handlers.boom() ?? "x" })
-++}
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "sed -n '200,390p' prototype/src/uirac/JavaIndex.java" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested));
-+            }
-+        }
-+        return out;
-+    }
-+
-+    /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
-+    public List<Method> methods(String owner, String name) {
-+        List<Method> out = new ArrayList<>();
-+        Set<String> seen = new HashSet<>();
-+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
-+        while (!todo.isEmpty()) {
-+            String c = todo.pop();
-+            if (!seen.add(c)) continue;
-+            Optional<ClassModel> m = find(c);
-+            if (m.isEmpty()) continue;
-+            boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
-+            for (MethodModel mm : m.get().methods()) {
-+                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
-+                if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
-+                Method jm = describe(c, iface, mm, m.get());
-+                // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
-+                if (jm != null && out.stream().noneMatch(o -> o.desc().equals(jm.desc()))) out.add(jm);
-+            }
-+            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
-+            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));
-+        }
-+        return out;
-+    }
-+
-+    /**
-+     * The public field `name` visible on `owner` (its own, then its superclasses' and interfaces'), or empty. A reference is `?T`: Java can
-+     * change a field at any time. A contract that says non-null makes it `T`, checked at every read; a `static final` constant (a
-+     * `ConstantValue`) is never null. Empty also when its type is not expressible yet (arrays, `char`, ...).
-+     */
-+    public Optional<Field> field(String owner, String name) {
-+        Optional<Map.Entry<String, FieldModel>> found = resolveField(owner, name, new HashSet<>());
-+        if (found.isEmpty()) return Optional.empty();
-+        String c = found.get().getKey();
-+        FieldModel fm = found.get().getValue();
-+        if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();
-+        String desc = fm.fieldType().stringValue();
-+        Merged said = new Merged(c, name, desc, annotationNullness(fm));
-+        boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
-+        Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
-+        Ty t = typeAt(sig, desc, "type", !constant, said);
-+        if (t == null) return Optional.empty();
-+        Contract top = said.at("type");
-+        boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
-+        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
-+    }
-+
-+    /**
-+     * The field the JVM resolves for `c.name` (JVMS 5.4.3.2): one `c` declares, else the one found in its direct superinterfaces, each
-+     * searched with its own superinterfaces first, else the one of its superclass. The emitted `getstatic`/`getfield` names `c`, so the
-+     * compiler must type the same field the JVM will read. A non-public field found first is returned too: it hides the others.
-+     */
-+    private Optional<Map.Entry<String, FieldModel>> resolveField(String c, String name, Set<String> seen) {
-+        if (!seen.add(c)) return Optional.empty();
-+        Optional<ClassModel> m = find(c);
-+        if (m.isEmpty()) return Optional.empty();
-+        for (FieldModel fm : m.get().fields()) if (fm.fieldName().stringValue().equals(name)) return Optional.of(Map.entry(c, fm));
-+        for (var i : m.get().interfaces()) {
-+            Optional<Map.Entry<String, FieldModel>> r = resolveField(i.asInternalName(), name, seen);
-+            if (r.isPresent()) return r;
-+        }
-+        return m.get().superclass().flatMap(sc -> resolveField(sc.asInternalName(), name, seen));
-+    }
-+
-+    /** The class's type parameters by name (`E` for `List<E>`), from its `Signature` attribute. */
-+    private static List<String> typeParams(ClassModel cm) {
-+        return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
-+    }
-+
-+    /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
-+    public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
-+
-+    /** Does the signature build a type from the class's type parameters (`List<T>`, `T[]`), as opposed to being one (`T`) or not mentioning them? */
-+    private static boolean nestedMention(Signature s, List<String> tps) { return !(s instanceof Signature.TypeVarSig) && mentions(s, tps); }
-+
-+    /** Does the signature mention one of the class's type parameters anywhere inside it? */
-+    private static boolean mentions(Signature s, List<String> tps) {
-+        return switch (s) {
-+            case Signature.TypeVarSig tv -> tps.contains(tv.identifier());
-+            case Signature.ArrayTypeSig at -> mentions(at.componentSignature(), tps);
-+            case Signature.ClassTypeSig ct -> ct.typeArgs().stream().anyMatch(a -> a instanceof Signature.TypeArg.Bounded b && mentions(b.boundType(), tps))
-+                    || ct.outerType().map(o -> mentions(o, tps)).orElse(false);
-+            default -> false;
-+        };
-+    }
-+
-+    /** The contracts of one member, stubs merged with the class file's annotations; a conflict is remembered (the last one found) and read as nullable. */
-+    private final class Merged implements Said {
-+        final String owner, name, desc;
-+        final Map<String, String> notes;
-+        String conflict;
-+        Merged(String owner, String name, String desc, Map<String, String> notes) { this.owner = owner; this.name = name; this.desc = desc; this.notes = notes; }
-+        @Override public Contract at(String target) {
-+            Contract c = merge(contracts.get(key(owner, name, desc, target)), notes.get(target));
-+            if (c == null || !c.nullness.equals("conflict")) return c;
-+            conflict = describeTarget(target, name) + ": " + c.where;
-+            return new Contract("nullable", c.where);
-+        }
-+    }
-+
-+    private static String describeTarget(String target, String name) {
-+        int cut = target.indexOf('<') < 0 ? target.indexOf('[') : target.indexOf('[') < 0 ? target.indexOf('<') : Math.min(target.indexOf('<'), target.indexOf('['));
-+        String base = cut < 0 ? target : target.substring(0, cut), path = cut < 0 ? "" : " at the type path `" + target.substring(cut) + "`";
-+        if (base.equals("return")) return "the result of `" + name + "`" + path;
-+        if (base.equals("type")) return "the field `" + name + "`" + path;
-+        return "parameter " + (Integer.parseInt(base.substring(6)) + 1) + " of `" + name + "`" + path;
-+    }
-+
-+    /**
-+     * The Uira type at `target` (`return`, `param N`, `type`): the erased descriptor, with the type arguments of the generic signature when
-+     * every one of them is an exact class type (`List<String>` is `MutList[String]`). A wildcard, a type variable or an array inside it keeps
-+     * the raw type, as before. A type argument is non-null unless a contract on its path says nullable: Uira reads it as `T` and checks each read.
-+     */
-+    static Ty typeAt(Signature sig, String desc, String target, boolean nullableByDefault, Said said) {
-+        Contract top = said.at(target);
-+        boolean nullable = top == null ? nullableByDefault : !top.nullness.equals("nonnull");
-+        if (desc.charAt(0) == '[') return arrayType(desc, target, nullable, said);
-+        Ty raw = ofDescriptor(desc, nullable);
-+        if (raw instanceof Ty.Ref r && sig instanceof Signature.ClassTypeSig ct && ct.outerType().isEmpty() && !ct.typeArgs().isEmpty()) {
-+            List<Ty> args = typeArgs(ct, target, said);
-+            if (args != null) return new Ty.Ref(r.cls(), nullable, args, false);
-+        }
-+        return raw;
-+    }
-+
-+    /**
-+     * A Java array as `Array[T]`: `int[]`, `long[]` and `boolean[]` hold `Int`, `Long` and `Bool`; `Integer[]`, `Long[]` and `Boolean[]` hold them boxed
-+     * (a null element panics before unboxing); a class array holds `T`, or `?T` when a contract on the path `[]` says nullable. Elements are checked
-+     * as they are read. `byte`, `char`, `short`, `float` and `double` elements are not expressible yet: null, and the member does not exist for the prototype.
-+     */
-+    private static Ty arrayType(String desc, String target, boolean nullable, Said said) {
-+        String comp = desc.substring(1);
-+        String elemTarget = target + "[]";
-+        Contract c = said.at(elemTarget);
-+        boolean elemNullable = c != null && !c.nullness.equals("nonnull");
-+        Ty elem = switch (comp.charAt(0)) {
-+            case 'I' -> Ty.Prim.INT;
-+            case 'J' -> Ty.Prim.LONG;
-+            case 'Z' -> Ty.Prim.BOOL;
-+            case 'L' -> {
-+                String cls = comp.substring(1, comp.length() - 1);
-+                Ty prim = switch (cls) { case "java/lang/Integer" -> Ty.Prim.INT; case "java/lang/Long" -> Ty.Prim.LONG; case "java/lang/Boolean" -> Ty.Prim.BOOL; default -> null; };
-+                yield prim != null ? (elemNullable ? null : prim) : new Ty.Ref(cls, elemNullable);       // `?Int` elements are not expressible
-+            }
-+            case '[' -> arrayType(comp, elemTarget, elemNullable, said);
-+            default -> null;
-+        };
-+        return elem == null ? null : new Ty.Ref(desc, nullable, List.of(elem), false);
-+    }
-+
-+    private static List<Ty> typeArgs(Signature.ClassTypeSig ct, String target, Said said) {
-+        List<Ty> args = new ArrayList<>();
-+        for (int i = 0; i < ct.typeArgs().size(); i++) {
-+            Ty a = typeArg(ct.typeArgs().get(i), target + "<" + i + ">", said);
-+            if (a == null) return null;
-+            args.add(a);
-+        }
-+        return List.copyOf(args);
-+    }
-+
-+    /** A type argument Uira can hold: an exact class type; `Integer`, `Long` and `Boolean` are `Int`, `Long` and `Bool` (never null). Null otherwise. */
-+    private static Ty typeArg(Signature.TypeArg a, String target, Said said) {
-+        if (!(a instanceof Signature.TypeArg.Bounded b) || b.wildcardIndicator() != Signature.TypeArg.Bounded.WildcardIndicator.NONE
-+                || !(b.boundType() instanceof Signature.ClassTypeSig ct) || ct.outerType().isPresent()) return null;
-+        Contract c = said.at(target);
-+        boolean nullable = c != null && !c.nullness.equals("nonnull");
-+        Ty prim = switch (ct.className()) { case "java/lang/Integer" -> Ty.Prim.INT; case "java/lang/Long" -> Ty.Prim.LONG; case "java/lang/Boolean" -> Ty.Prim.BOOL; default -> null; };
-+        if (prim != null) return nullable ? null : prim;            // `?Int` is not a type argument yet
-+        if (ct.typeArgs().isEmpty()) return new Ty.Ref(ct.className(), nullable);
-+        List<Ty> args = typeArgs(ct, target, said);
-+        return args == null ? null : new Ty.Ref(ct.className(), nullable, args, false);
-+    }
-+
-+    private Method describe(String owner, boolean iface, MethodModel mm, ClassModel cm) {
-+        String desc = mm.methodType().stringValue(), name = mm.methodName().stringValue();
-+        MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
-+        Optional<SignatureAttribute> sigAttr = mm.findAttribute(Attributes.signature());
-+        MethodSignature msig = sigAttr.map(a -> MethodSignature.parseFrom(a.signature().stringValue())).orElse(null);
-+        if (msig != null && msig.arguments().size() != s.params.size()) msig = null;          // synthetic parameters (inner classes, enums): the erasure only
-+        List<Ty> params = new ArrayList<>();
-+        Merged said = new Merged(owner, name, desc, annotationNullness(mm));
-+        for (int k = 0; k < s.params.size(); k++) {
-+            Ty t = typeAt(msig == null ? null : msig.arguments().get(k), s.params.get(k), "param " + k, false, said);
-+            if (t == null) return null;                 // not expressible yet: the method does not exist for the prototype
-+            params.add(t);
-+        }
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "rg -n 'fromList|boxed\\(|lambdaTo|nonNull|paramVars|retVar|generic\\(' prototype/src/uirac/{Checker,Emitter,JavaIndex}.java" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+prototype/src/uirac/JavaIndex.java:18:                         List<Integer> paramVars, int retVar, String conflict, boolean varargs) {
-+prototype/src/uirac/JavaIndex.java:19:        /** Does any parameter or the result mention the declaring class's type parameters (`E` of `List<E>`)? A parameter that does so inside another type (`Map<? extends K, ? extends V>`) is -2 in `paramVars`. */
-+prototype/src/uirac/JavaIndex.java:20:        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
-+prototype/src/uirac/JavaIndex.java:21:        public boolean hasNestedParam() { return paramVars.contains(-2); }
-+prototype/src/uirac/JavaIndex.java:398:        int retVar = -1;
-+prototype/src/uirac/JavaIndex.java:409:            if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
-+prototype/src/uirac/JavaIndex.java:412:                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict, mm.flags().has(AccessFlag.VARARGS));
-+prototype/src/uirac/Emitter.java:152:                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:182:                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:245:                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:359:                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:447:                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:606:                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:626:                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Emitter.java:678:                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+prototype/src/uirac/Checker.java:373:            if (im.methodGeneric() || im.method() != null && (im.method().generic() || im.method().varargs()) || im.method() == null && im.isAbstract()) {
-+prototype/src/uirac/Checker.java:730:                    bodyOut.add(new Ir.Let(f.var(), vSlot, elem, fromList(next, elem)));
-+prototype/src/uirac/Checker.java:777:        String narrowed = null; boolean nonNullWhenTrue = false;
-+prototype/src/uirac/Checker.java:780:            narrowed = n.name(); nonNullWhenTrue = b.op().equals("!=");
-+prototype/src/uirac/Checker.java:783:        if (narrowed != null) (nonNullWhenTrue ? thenEnv : elseEnv).types.put(narrowed, env.types.get(narrowed).withNullable(false));
-+prototype/src/uirac/Checker.java:809:            boolean nullBranchEnds = nonNullWhenTrue ? elseEnds : thenEnds;
-+prototype/src/uirac/Checker.java:810:            boolean survivorAssigns = (nonNullWhenTrue ? assignedThen : assignedElse).contains(narrowed);
-+prototype/src/uirac/Checker.java:851:    private static Ir.Expr boxed(Ir.Expr v) {
-+prototype/src/uirac/Checker.java:858:    private static Ir.Expr fromList(Ir.Expr obj, Ty elem) {
-+prototype/src/uirac/Checker.java:903:            chain = new Ir.Call("virtual", builder, "add", "(Ljava/lang/Object;)L" + builder + ";", chain, List.of(boxed(item)), new Ty.Ref(builder, false), false);
-+prototype/src/uirac/Checker.java:937:                return new Ir.ArraySet(recv, args.get(0), arr.boxedElems() ? boxed(v) : v);
-+prototype/src/uirac/Checker.java:951:                return fromList(raw, elem);
-+prototype/src/uirac/Checker.java:1371:    private record Narrow(String name, boolean nonNullWhenTrue) {}
-+prototype/src/uirac/Checker.java:1384:        if (n != null) (n.nonNullWhenTrue() ? thenEnv : elseEnv).types.put(n.name(), env.types.get(n.name()).withNullable(false));
-+prototype/src/uirac/Checker.java:1402:        Ty.Ref nonNull = (Ty.Ref) lr.withNullable(false);
-+prototype/src/uirac/Checker.java:1404:        Ty res = rightNullable ? lr : nonNull;
-+prototype/src/uirac/Checker.java:1411:        return new Ir.LetIn(name, slot, lr, l, new Ir.IfExpr(test, new Ir.Local(name, slot, nonNull), r, res));
-+prototype/src/uirac/Checker.java:1420:        Ty.Ref nonNull = (Ty.Ref) sr.withNullable(false);
-+prototype/src/uirac/Checker.java:1449:                    armEnv.types.put(x, nonNull); armEnv.declared.put(x, nonNull); armEnv.slots.put(x, slot);
-+prototype/src/uirac/Checker.java:1452:                someBody = slot < 0 ? body : new Ir.LetIn(x, slot, nonNull, new Ir.Local(name, tmp, nonNull), body);
-+prototype/src/uirac/Checker.java:1599:    private Ir.Expr lambdaTo(Ty want, Lambda l, Env env) {
-+prototype/src/uirac/Checker.java:1630:            int var = viaVars ? jm.paramVars().get(k) : -1;
-+prototype/src/uirac/Checker.java:1633:        Ty samRet = viaVars && jm.retVar() >= 0 ? w.args().get(jm.retVar()) : jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
-+prototype/src/uirac/Checker.java:1702:                if (jm.paramVars().get(k) < 0) { bargs.add(raw); bdesc.append(descriptor(t)); continue; }
-+prototype/src/uirac/Checker.java:1705:                    Ir.Expr checked = new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null,
-+prototype/src/uirac/Checker.java:1707:                    bargs.add(fromList(checked, t));
-+prototype/src/uirac/Checker.java:1714:            else bbody.add(new Ir.Return(jm.retVar() >= 0 ? boxed(call) : call));
-+prototype/src/uirac/Checker.java:1927:            if (k < c.args().size() && c.args().get(k) instanceof Lambda lam) args.set(k, lambdaTo(m.params().get(k), lam, here));
-+prototype/src/uirac/Checker.java:1935:                if (elem instanceof Ty.Ref eo && eo.cls().equals("java/lang/Object") && (item.ty() == Ty.Prim.INT || item.ty() == Ty.Prim.BOOL || item.ty() == Ty.Prim.LONG)) item = boxed(item);
-+prototype/src/uirac/Checker.java:1939:                    if (arrTy.boxedElems()) item = boxed(item);
-+prototype/src/uirac/Checker.java:1948:        Ty.Ref generic = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() && m.generic() ? rr : null;
-+prototype/src/uirac/Checker.java:1958:            int var = generic == null ? -1 : m.paramVars().get(k);
-+prototype/src/uirac/Checker.java:1961:                args.set(k, boxed(args.get(k)));                  // an `Object` parameter takes the boxed value
-+prototype/src/uirac/Checker.java:1965:            args.set(k, var >= 0 ? boxed(widen(want, args.get(k))) : widen(want, args.get(k)));
-+prototype/src/uirac/Checker.java:1972:        if (generic != null && m.retVar() >= 0) {                        // `V get(Object)`: the result is a `?V` (an unannotated Java return), or a `V` when a stub says non-null
-+prototype/src/uirac/Checker.java:1973:            Ty elem = generic.args().get(m.retVar());
-+prototype/src/uirac/Checker.java:1976:                return fromList(call, elem);
-+prototype/src/uirac/Checker.java:1987:        int var = recv == null || !m.owner().equals(owner) ? -1 : m.paramVars().get(k);
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "sed -n '390,418p' prototype/src/uirac/JavaIndex.java; sed -n '840,880p' prototype/src/uirac/Checker.java; sed -n '1634,1687p' prototype/src/uirac/Checker.java; sed -n '120,195p' prototype/src/uirac/Emitter.java; sed -n '1,110p' prototype/src/uirac/Ty.java" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+        }
-+        Ty ret = typeAt(msig == null ? null : msig.result(), s.ret, "return", true, said);    // an unannotated Java reference is `?T`
-+        if (ret == null) return null;
-+        Contract rc = said.at("return");
-+        String conflict = said.conflict;
-+        // Which parameters and result have the type of a class type parameter, by index: `Map<K, V>.put(K, V)` is [0, 1] and `V`.
-+        List<Integer> vars = new ArrayList<>();
-+        for (int k = 0; k < params.size(); k++) vars.add(-1);
-+        int retVar = -1;
-+        List<String> tps = typeParams(cm);
-+        Optional<SignatureAttribute> sig = mm.findAttribute(Attributes.signature());
-+        if (!tps.isEmpty() && sig.isPresent() && !mm.flags().has(AccessFlag.STATIC)) {
-+            MethodSignature ms = MethodSignature.parseFrom(sig.get().signature().stringValue());
-+            if (ms.arguments().size() == params.size())
-+                for (int k = 0; k < params.size(); k++) {
-+                    Signature a = ms.arguments().get(k);
-+                    if (a instanceof Signature.TypeVarSig tv) vars.set(k, tps.indexOf(tv.identifier()));
-+                    else if (mentions(a, tps)) vars.set(k, -2);
-+                }
-+            if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
-+        }
-+        return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
-+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict, mm.flags().has(AccessFlag.VARARGS));
-+    }
-+
-+    /** Annotation names that mean a nullness, by simple name: JSpecify, JetBrains, javax, jakarta, Checker Framework, Android and the fixtures'. */
-+    private static String nullnessOf(String descriptor) {
-+        String n = descriptor.substring(descriptor.lastIndexOf('/') + 1, descriptor.length() - 1);
-+        n = n.substring(n.lastIndexOf('$') + 1);
-+        if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
-+    }
-+
-+    /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
-+    private static Ir.Expr widen(Ty to, Ir.Expr v) { return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v; }
-+
-+    // ---- lists: `[T]` is a read-only `java.util.List<T>`; `Int`, `Bool` and `Long` elements are boxed ----
-+
-+    private static String boxOf(Ty t) { return t == Ty.Prim.INT ? "java/lang/Integer" : t == Ty.Prim.BOOL ? "java/lang/Boolean" : "java/lang/Long"; }
-+
-+    /** The value stored in the list: an `Int`, `Bool` or `Long` is boxed. */
-+    private static Ir.Expr boxed(Ir.Expr v) {
-+        if (!(v.ty() == Ty.Prim.INT || v.ty() == Ty.Prim.BOOL || v.ty() == Ty.Prim.LONG)) return v;
-+        String box = boxOf(v.ty());
-+        return new Ir.Call("static", box, "valueOf", "(" + descriptor(v.ty()) + ")L" + box + ";", null, List.of(v), new Ty.Ref(box, false), false);
-+    }
-+
-+    /** A value read out of the list as `Object` (non-null, checked at the boundary), turned into `elem`. */
-+    private static Ir.Expr fromList(Ir.Expr obj, Ty elem) {
-+        if (!(elem == Ty.Prim.INT || elem == Ty.Prim.BOOL || elem == Ty.Prim.LONG)) return new Ir.Cast(obj, elem);
-+        String box = boxOf(elem), prim = elem == Ty.Prim.INT ? "int" : elem == Ty.Prim.BOOL ? "boolean" : "long";
-+        return new Ir.Call("virtual", box, prim + "Value", "()" + descriptor(elem), new Ir.Cast(obj, new Ty.Ref(box, false)), List.of(), elem, false);
-+    }
-+
-+    private static final Ty OBJECT_NONNULL = new Ty.Ref("java/lang/Object", false);
-+
-+    /** `MutList[String]()`: an `ArrayList` (a `LinkedHashMap`, a `LinkedHashSet`) typed as the Java interface with its arguments (ADR 0006). */
-+    private Ir.Expr construct(Construct k) {
-+        Ty.MutKind mk = Ty.mutNamed(k.name());
-+        if (mk == null) return unsupportedExpr(k.pos(), "`" + k.name() + "[...]()`: only `MutList`, `MutMap` and `MutSet` are built with type arguments");
-+        if (k.typeArgs().size() != mk.arity()) { report(Diag.at("U0202", k.pos(), "`" + mk.name() + "` takes " + mk.arity() + " type argument" + (mk.arity() == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
-+        if (!k.args().isEmpty()) { report(Diag.at("U0204", k.pos(), "`" + mk.name() + "(...)` takes no arguments yet")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-+        List<Ty> targs = new ArrayList<>();
-+        for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR); targs.add(x); }
-+        return new Ir.Cast(new Ir.New(mk.impl(), "()V", List.of(), new Ty.Ref(mk.impl(), false)), new Ty.Ref(mk.iface(), false, targs, false));
-+    }
-+
-+    private Ir.Expr unsupportedExpr(Syntax.Pos at, String what) { unsupported(at, what); return new Ir.Lit(0, Ty.Prim.ERROR); }
-+
-+    private Ir.Expr listLit(ListLit l, Env env) {
-+        List<Ir.Expr> items = new ArrayList<>();
-+        if (jm.params().size() != l.params().size()) {
-+            report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
-+            return bad;
-+        }
-+        String cls = fileClass + "$Lambda" + (++lambdaSeq);
-+        Ty self = new Ty.Ref(cls, false);
-+        Ir.Expr thisRef = new Ir.Local("this", 0, self);
-+        // What the lambda holds: every immutable variable that is set.
-+        List<String> caps = new ArrayList<>();
-+        for (String n : new TreeSet<>(env.types.keySet()))
-+            if (!n.equals("this") && !n.contains(".") && !env.mutable.contains(n) && !env.uninit.contains(n) && env.types.get(n) != Ty.Prim.ERROR) caps.add(n);
-+        for (int k = 0; k < l.params().size(); k++)
-+            if (env.types.containsKey(l.params().get(k))) report(Diag.at("U0206", l.paramPos().get(k), "`" + l.params().get(k) + "` is already defined here"));
-+        Env be = new Env();
-+        be.next = 1;
-+        List<Ir.Param> mparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
-+        for (int k = 0; k < l.params().size(); k++) {
-+            Ty t = samParams.get(k);
-+            String n = l.params().get(k);
-+            be.types.put(n, t); be.declared.put(n, t); be.slots.put(n, be.next); be.next += t.width();
-+            mparams.add(new Ir.Param(n, t));
-+        }
-+        List<Ir.Stmt> body = new ArrayList<>();
-+        List<Ir.FieldDef> fields = new ArrayList<>();
-+        List<Ir.Param> cparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
-+        List<Ir.Stmt> cbody = new ArrayList<>(List.of(new Ir.SuperInit("java/lang/Object", "()V", List.of())));
-+        List<Ir.Expr> cargs = new ArrayList<>();
-+        StringBuilder cdesc = new StringBuilder("(");
-+        int cslot = 1;
-+        for (String n : caps) {
-+            Ty t = env.types.get(n);
-+            fields.add(new Ir.FieldDef("c$" + n, t, false, false));
-+            cparams.add(new Ir.Param("c$" + n, t));
-+            cbody.add(new Ir.SetField(thisRef, cls, "c$" + n, t, new Ir.Local("c$" + n, cslot, t)));
-+            cslot += t.width();
-+            cargs.add(new Ir.Local(n, env.slots.get(n), t));
-+            cdesc.append(descriptor(t));
-+            if (!be.types.containsKey(n)) {
-+                be.types.put(n, t); be.declared.put(n, env.declared.getOrDefault(n, t)); be.slots.put(n, be.next);
-+                body.add(new Ir.Let(n, be.next, t, new Ir.GetField(thisRef, cls, "c$" + n, t)));
-+                be.next += t.width();
-+            }
-+        }
-+        Ty ret = samRet;
-+        List<Stmt> stmts = ret == Ty.Prim.UNIT ? l.body() : tailValue(l.body());
-+        Module.ClassSym savedClass = curClass; boolean savedInit = inInit, savedBefore = beforeSuper; Set<String> savedMaybe = maybeSet;
-+        List<boolean[]> savedLoops = new ArrayList<>(loops);
-+        loops.clear();                                                       // a `break` in the lambda cannot reach a loop outside it
-+        curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
-+        boolean terminates = block(stmts, be, ret, body);
-+        loops.clear();
-+        for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
-+        curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
-+        if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
-+                    List<TypeAnnotation> marks = new ArrayList<>();
-+                    if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
-+                    for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
-+                    if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
-+                });
-+            }
-+        });
-+        return CF.build(self, cb -> {
-+            cb.withVersion(65, 0);
-+            cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
-+            annots(cb, NOTES.get(cd, ""));
-+            if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
-+            cb.withSuperclass(sup);
-+            for (Ir.FieldDef fd : cd.fields()) {
-+                cb.withField(fd.name(), desc(fd.ty()), fb -> {
-+                    if (fd.mutable()) fb.withFlags(AccessFlag.PRIVATE); else fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
-+                    annots(fb, NOTES.get(fd, ""));
-+                    if (fd.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofField())));
-+                });
-+                if (!fd.pub()) continue;
-+                cb.withMethod(getter(fd), MethodTypeDesc.of(desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
-+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodReturn())));
-+                    mb.withCode(c -> {
-+                        c.aload(0).getfield(self, fd.name(), desc(fd.ty()));
-+                        if (fd.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
-+                    });
-+                });
-+                if (fd.mutable()) cb.withMethod("set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1), MethodTypeDesc.of(ConstantDescs.CD_void, desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
-+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodFormalParameter(0))));
-+                    mb.withCode(c -> {
-+                        if (fd.ty() instanceof Ty.Ref r && !r.nullable()) {
-+                            c.aload(1).loadConstant(cd.cls().replace('/', '.') + ".set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1) + "(" + fd.name() + ")");
-+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+                        }
-+                        c.aload(0);
-+                        if (fd.ty() instanceof Ty.Ref) c.aload(1); else c.iload(1);
-+                        c.putfield(self, fd.name(), desc(fd.ty())).return_();
-+                    });
-+                });
-+            }
-+            for (Ir.Fn k : cd.ctors()) instanceMember(cb, self, f, k, "<init>", ClassFile.ACC_PUBLIC);
-+            for (Ir.Fn m : cd.methods()) instanceMember(cb, self, f, m, m.name(), m.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC);
-+        });
-+    }
-+
-+    /** A constructor or an instance method: `fn.params()[0]` is `this`; a non-null parameter is checked on entry because Java can pass null. */
-+    private static void instanceMember(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn, String name, int flags) {
-+        List<Ir.Param> ps = fn.params().subList(1, fn.params().size());
-+        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new));
-+        cb.withMethod(name, mt, flags, mb -> {
-+            annots(mb, NOTES.get(fn, ""));
-+            paramAnnots(mb, ps, "");
-+            List<TypeAnnotation> marks = new ArrayList<>();
-+            if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
-+            for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
-+            if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
-+            mb.withCode(c -> {
-+                Deque<Label[]> loops = new ArrayDeque<>();
-+                for (int k = 0; k < ps.size(); k++) {
-+                    if (ps.get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
-+                        // the check comes after `super(...)` would be wrong for a constructor: it must stop null before anything runs
-+                        c.aload(slotOf(ps, k, 1)).loadConstant(self.packageName().isEmpty() ? self.displayName() + "." + name + "(" + ps.get(k).name() + ")" : self.packageName() + "." + self.displayName() + "." + name + "(" + ps.get(k).name() + ")");
-+                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
-+                    }
-+                }
-+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s, loops);
-+                if (fn.ret() == Ty.Prim.UNIT) c.return_();
-+            });
-+        });
-+    }
-+
-+    private static final int NESTED = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL;
-+
-+    /** An enum is a sealed abstract class (`PermittedSubclasses`) with one final nested class per variant (ADR 0002). */
-+    private static byte[] emitEnum(Ir.EnumDef e) {
-+        ClassDesc self = ClassDesc.ofInternalName(e.cls());
-+package uirac;
-+
-+import java.util.List;
-+
-+/** Types of the subset: Int, Bool, Unit, references with nullness, the type of `null`, and the error type. */
-+public sealed interface Ty {
-+    enum Prim implements Ty { INT, LONG, BOOL, UNIT, NULL, ERROR }
-+    /** A class by internal name (`java/lang/String`); `nullable` is the `?` of the type. */
-+    record Ref(String cls, boolean nullable, List<Ty> args, boolean readOnly) implements Ty {
-+        public Ref(String cls, boolean nullable) { this(cls, nullable, List.of(), false); }
-+        public Ref(String cls, boolean nullable, List<Ty> args) { this(cls, nullable, args, false); }
-+        /** `[T]`: a read-only view, a `java.util.List` with one type argument (ADR 0006). `MutList[T]` is the same class, writable. */
-+        public boolean isList() { return readOnly && cls.equals(LIST) && args.size() == 1; }
-+        /** A Java array: `cls` is the JVM array descriptor (`[I`, `[Ljava/lang/String;`, `[[I`) and `args` holds the element type as Uira sees it. */
-+        public boolean isArray() { return cls.startsWith("[") && args.size() == 1; }
-+        /** The JVM descriptor of the component (`I`, `Ljava/lang/String;`, `[I`) of an array. */
-+        public String componentDesc() { return cls.substring(1); }
-+        /** Is an `Int`, `Long` or `Bool` element stored as a boxed `Integer`, `Long` or `Boolean` (`Integer[]`)? */
-+        public boolean boxedElems() { return isArray() && cls.startsWith("[L") && (args.get(0) == Prim.INT || args.get(0) == Prim.LONG || args.get(0) == Prim.BOOL); }
-+    }
-+
-+    /** The mutable collection types of ADR 0006: the name in the program, the Java interface, the class a constructor builds, and the number of type arguments. */
-+    record MutKind(String name, String iface, String impl, int arity) {}
-+    List<MutKind> MUT = List.of(new MutKind("MutList", "java/util/List", "java/util/ArrayList", 1), new MutKind("MutMap", "java/util/Map", "java/util/LinkedHashMap", 2),
-+            new MutKind("MutSet", "java/util/Set", "java/util/LinkedHashSet", 1));
-+    static MutKind mutNamed(String name) { return MUT.stream().filter(k -> k.name().equals(name)).findFirst().orElse(null); }
-+
-+    String LIST = "java/util/List";
-+
-+    /** The JVM descriptor of an element type as an array stores it: `Int` is `I` (an `int[]`), a class `Ljava/lang/String;`, an array its own descriptor. */
-+    private static String elemDesc(Ty elem) {
-+        return switch (elem) {
-+            case Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; default -> throw new IllegalArgumentException("no array of " + p); };
-+            case Ref r -> r.isArray() ? r.cls : "L" + r.cls + ";";
-+        };
-+    }
-+
-+    /** `Array[T]` as a program writes it: an `int[]` for `Int`, a `String[]` for `String`. (Boxed `Integer[]` arrives from Java only.) */
-+    static Ref array(Ty elem, boolean nullable) { return new Ref("[" + elemDesc(elem), nullable, List.of(elem), false); }
-+    static Ref list(Ty elem) { return new Ref(LIST, false, List.of(elem), true); }
-+
-+    Ty STRING = new Ref("java/lang/String", false);
-+
-+    default String show() {
-+        return switch (this) {
-+            case Prim p -> switch (p) { case INT -> "Int"; case LONG -> "Long"; case BOOL -> "Bool"; case UNIT -> "Unit"; case NULL -> "null"; case ERROR -> "<error>"; };
-+            case Ref r when r.isList() -> (r.nullable ? "?" : "") + "[" + r.args.get(0).show() + "]";
-+            case Ref r when r.isArray() -> (r.nullable ? "?" : "") + "Array[" + (r.boxedElems() ? r.cls.substring(r.cls.lastIndexOf('/') + 1, r.cls.length() - 1) : r.args.get(0).show()) + "]";
-+            case Ref r -> {
-+                String simple = r.cls.substring(r.cls.lastIndexOf('/') + 1);
-+                if (!r.readOnly) for (MutKind k : MUT) if (k.iface.equals(r.cls) && k.arity == r.args.size()) simple = k.name;
-+                yield (r.nullable ? "?" : "") + simple + (r.args.isEmpty() ? "" : "[" + String.join(", ", r.args.stream().map(Ty::show).toList()) + "]");
-+            }
-+        };
-+    }
-+
-+    /** Local variable slots the type takes: `Long` takes two. */
-+    default int width() { return this == Prim.LONG ? 2 : 1; }
-+    default boolean isInteger() { return this == Prim.INT || this == Prim.LONG; }
-+
-+    default Ty withNullable(boolean n) { return this instanceof Ref r ? new Ref(r.cls, n, r.args, r.readOnly) : this; }
-+    default boolean isNullableRef() { return this instanceof Ref r && r.nullable; }
-+}
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "rg -n 'Ir.Cast|emitFn|ACC_PRIVATE|private|descriptor' prototype/src/uirac/Emitter.java; ls -a; cat prototype/tests/run/generic_lambdas/main.uira; sed -n '1,100p' prototype/README.md" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+27:    private Emitter() {}
-+30:    private static Ir.Annotations NOTES = new Ir.Annotations();
-+32:    private static AnnotationValue toValue(Ir.AnnotValue v) {
-+42:    private static Annotation toAnnotation(Ir.Annot a) {
-+47:    private static List<Attribute<?>> annotAttrs(List<Ir.Annot> as) {
-+57:    private static <E extends ClassFileElement, B extends ClassFileBuilder<E, B>> void annots(B b, List<Ir.Annot> as) {
-+62:    private static void paramAnnots(MethodBuilder mb, List<Ir.Param> ps, String slot) {
-+76:    private static ClassFile CF = ClassFile.of();
-+102:    private static String getter(Ir.FieldDef fd) { return (fd.ty() == Ty.Prim.BOOL ? "is" : "get") + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1); }
-+105:     * A class: `final` unless `open`, private fields (type markers on them), public accessors for `pub` fields (`getX` / `isX`, and `setX` for a
-+108:    private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
-+161:            for (Ir.Fn m : cd.methods()) instanceMember(cb, self, f, m, m.name(), m.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC);
-+166:    private static void instanceMember(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn, String name, int flags) {
-+191:    private static final int NESTED = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL;
-+194:    private static byte[] emitEnum(Ir.EnumDef e) {
-+201:            cb.withMethodBody("<init>", MethodTypeDesc.of(ConstantDescs.CD_void), 0,      // package-private: only the variants extend it
-+211:    private static void appendTo(CodeBuilder c, Ty t) {      // the StringBuilder is on the stack, then the value
-+218:     * one without has a private constructor and `public static final INSTANCE` (matched as a type pattern, not as a constant).
-+220:    private static byte[] emitVariant(Ir.EnumDef e, Ir.VariantDef v) {
-+235:            cb.withMethod("<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ps), v.comps().isEmpty() ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC, mb -> {
-+315:     * A record is a real Java record (ADR 0002): `final`, extends `java.lang.Record`, a `Record` attribute, private final fields, public accessors,
-+320:    private static byte[] emitRecord(Ir.RecordDef r) {
-+400:    private static ClassDesc printed(Ty t) {
-+405:    private static void widen(CodeBuilder c, String actual, Ty t) {
-+409:    private static ClassDesc desc(Ty t) {
-+416:    /** A class by its internal name, or an array by its descriptor (`[I`, `[Ljava/lang/String;`), which is what a class constant holds for one. */
-+417:    private static ClassDesc classDesc(String cls) { return cls.startsWith("[") ? ClassDesc.ofDescriptor(cls) : ClassDesc.ofInternalName(cls); }
-+420:    private static TypeKind kindOfComponent(String comp) {
-+424:    private static TypeAnnotation mark(Ty t, TargetInfo target) {
-+428:    private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
-+433:        // `private` is file-local, a rule of the compiler; in the class file it is package-private so the classes of the same file can call it; everything else is public, module rules being the compiler's (ADR 0004).
-+434:        cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? 0 : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
-+463:    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s, Deque<Label[]> loops) {
-+509:    private static boolean terminates(List<Ir.Stmt> ss) {
-+521:    private static void branchTo(CodeBuilder c, Ir.Expr branch, Ty joined) {
-+525:    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else if (t == Ty.Prim.LONG) c.lstore(slot); else c.istore(slot); }
-+528:    private static int slotOf(List<Ir.Param> ps, int k, int first) {
-+534:    private static void expr(CodeBuilder c, ClassDesc self, Ir.Expr e) {
-+553:            case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(classDesc(((Ty.Ref) k.to()).cls())); }
-+685:    private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
-+.
-+..
-+.claude
-+.git
-+.github
-+.gitignore
-+CHARTER.md
-+CLAUDE.md
-+LICENSE
-+Makefile
-+NAMES.md
-+README.md
-+build
-+changelog
-+docs
-+experiments
-+fixtures
-+prototype
-+rounds
-+runtime
-+tests
-+package generic_lambdas
-+
-+import demo.gen.Handlers
-+
-+fn main() {
-+    let base = 10
-+    println(Handlers.len({ s -> s.length() + base }, "four"))
-+    println(Handlers.supplied { -> "from uira" })
-+    println(Handlers.suppliedInt { -> base * 2 })
-+    Handlers.each { s -> println("got {s}") }
-+    println(Handlers.test({ s -> s == "yes" }, "yes"))
-+    println(Handlers.test({ s -> s == "yes" }, "no"))
-+    println(Handlers.add({ a, b -> a * b + base }, 6, 7))
-+    println(Handlers.wide({ x -> x + 1L }, 41L))
-+    println(Handlers.maybe({ s -> if s == "none" { null } else { s } }, "none"))
-+    println(Handlers.maybe({ s -> s }, "kept"))
-+    println(Handlers.maybeIn({ s -> s ?? "was null" }))
-+    println(Handlers.nullOut { -> null })
-+    println(Handlers.picked({ a, n -> "{a}{n}" }))
-+    println(Handlers.listed({ s -> [s, s] }))
-+    Handlers.mixed { -> println("mixed") }
-+    println(Handlers.guarded { -> "fine" })
-+    println(Handlers.guarded { -> Handlers.boom() ?? "x" })
-+    println(Handlers.twiceSame { -> Handlers.boom() ?? "x" })
-+}
-+# Prototype compiler (M0 task 5)
-+
-+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
-+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it is **evolved** into the M1 compiler (its
-+class-file code and tests stay; the single-file assumptions are replaced), see the roadmap. About 1000 lines in `src/uirac/`.
-+
-+```sh
-+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
-+```
-+
-+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
-+(`--ir` prints the typed IR).
-+
-+## The subset
-+
-+`package`, `import`, `pub`/`private fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
-+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
-+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`), the prelude `print`/`println` (Int, Bool, String) and `fn main()`. Everything else is not parsed or is U0901.
-+
-+## Several files
-+
-+`uirac ... -d out <file-or-folder>`: a folder is every `.uira` below it. The files are one **module** (ADR 0004): every top-level function is
-+visible to every file of the module, except `private` ones (file-local). Resolution order for a bare name: this file, then the other files of the
-+same package, then imports. `import pkg.name` brings a function of another package, or a Java class when no such function exists
-+(U0208 when it is neither). A file `order_items.uira` becomes the class `OrderItemsFile` of its package (U0501 when two files collide).
-+`private` is a private static method; everything else is public (module-internal is public until the compiler-only marker of ADR 0004 exists).
-+All files are prepared (imports, signatures) before any body is checked, so forward and mutual references work in any file order. A file that
-+does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
-+
-+## The stages
-+
-+| Stage | File | What it does |
-+|---|---|---|
-+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
-+| Module | `Module.java`, `Compiler.java` | The units, the top-level functions of each package, the order of passes; U0207, U0501 |
-+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
-+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
-+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
-+| IR verifier | `IrVerifier.java` | Checks the invariants the emitter relies on (scopes, types, call shapes, returns); a violation is U0999, a compiler bug, never emitted bytes |
-+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
-+
-+## Tests
-+
-+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
-+`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
-+`tests/java/IrVerifierTest.java` (34 checks) builds 30 invalid IRs by hand, each of which the verifier must reject, and 4 valid ones.
-+`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
-+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
-+
-+## Known shortcuts
-+
-+Stubs are read without library coordinates or versions (type paths, `field` and `override` are read since M2 PR 18). Nullness annotations in Java classes are
-+read by simple name; `@NullMarked`-style defaults are not.
-+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No `Result`, lambdas or `double`. A class may implement a non-generic Java interface (ADR 0016). Java arrays are `Array[T]`
-+(ADR 0014): they come from Java and go to Java, since Uira cannot create one yet; `char[]`, `byte[]`, `short[]`, `float[]` and `double[]` are not expressible.
-+Overloads follow Java: subtyping and `Int` to `Long` widening, then boxing, then varargs packing; the most specific wins, otherwise U0204 ([ADR 0017](../docs/decisions/0017-java-overload-resolution.md)). `Boundary` and the annotations come from `fixtures/abi-ref`, the
-+hand-written runtime of ADR 0002.
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+codex
-+A ponte trata os parâmetros `T` com checagem e cast explícitos. Estou conferindo os parâmetros concretos que compartilham essa ponte e a validação do IR, onde pode haver uma incompatibilidade antes da emissão.
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "rg -n 'assign|nullable|Ir.Call|Ir.Return|subtype|compatible' prototype/src/uirac/IrVerifier.java; sed -n '1,140p' prototype/src/uirac/IrVerifier.java; sed -n '250,380p' prototype/src/uirac/IrVerifier.java; sed -n '1890,1936p' prototype/src/uirac/Checker.java; git status --short" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+112:    /** The slots a list of statements assigns, anywhere inside it. */
-+113:    private static Set<Integer> assignedSlots(List<Ir.Stmt> ss) {
-+117:            case Ir.If i -> { out.addAll(assignedSlots(i.then())); out.addAll(assignedSlots(i.otherwise())); }
-+118:            case Ir.While w -> { out.addAll(assignedSlots(w.body())); out.addAll(assignedSlots(w.step())); }
-+124:    /** Set by `block` for its caller: the `var`s still unassigned where the block ends. */
-+131:        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
-+132:        Set<Integer> uninit = new HashSet<>(uninitIn);          // `var`s not yet assigned on every path to here
-+154:                    if (declared == null) bad("`" + a.name() + "` is assigned in slot " + a.slot() + ", which is not in scope");
-+156:                        if (!declared.equals(a.ty())) bad("`" + a.name() + "` is " + declared.show() + " but is assigned as " + a.ty().show());
-+157:                        if (!accepts(declared, v)) bad("`" + a.name() + "` of type " + declared.show() + " assigned " + v.show());
-+158:                        if (declared instanceof Ty.Ref d && d.nullable() && v instanceof Ty.Ref vr && !vr.nullable()) narrowed.add(a.slot()); else narrowed.remove(a.slot());
-+165:                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), sf.owner())) bad("field `" + sf.name() + "` of " + sf.owner() + " assigned on " + rt.show());
-+167:                    if (!accepts(sf.ty(), vt)) bad("field `" + sf.name() + "` of type " + sf.ty().show() + " assigned " + vt.show());
-+187:                case Ir.Return r -> {
-+199:                    Set<Integer> assigned = assignedSlots(w.body()); assigned.addAll(assignedSlots(w.step()));
-+200:                    narrowed.removeAll(assigned);                  // the body may run before the condition is evaluated again
-+212:                    // `x == null` / `x != null` on a nullable local proves it non-null in one branch, and after the `if` when the other ends.
-+215:                            && b0.right() instanceof Ir.Lit lit && lit.value() == null && slots.get(lc.slot()) instanceof Ty.Ref dr && dr.nullable()) {
-+225:                    if (!(a && b)) {                                // a `var` is assigned after the `if` only if every branch that continues assigned it
-+232:                    Set<Integer> assignedThen = assignedSlots(i.then()), assignedElse = assignedSlots(i.otherwise());
-+233:                    narrowed.removeAll(assignedThen); narrowed.removeAll(assignedElse);
-+235:                    boolean survivorAssigns = (nonNullWhenTrue ? assignedThen : assignedElse).contains(nullTest);
-+267:            if (!(value instanceof Ty.Ref v) || v.nullable() || !v.cls().equals(box)) bad(what + ": a " + value.show() + " stored in " + arr.show());
-+273:        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-+275:        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable())
-+291:                if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
-+293:                else if (uninit.contains(l.slot())) bad("`" + l.name() + "` is read before it is assigned on every path");
-+294:                else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
-+315:                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("`new " + n.cls() + "` has type " + n.ty().show());
-+320:                if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), g.owner())) bad("field `" + g.name() + "` of " + g.owner() + " read from " + rt.show());
-+326:                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-set on " + at.show());
-+336:                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-length of " + at.show());
-+342:                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("array-get of " + at.show()); return a.ty(); }
-+351:                    else if (!er.nullable() && !a.checked()) bad("a non-null element of " + ar.show() + " is read without a check: Java can store null in any array");
-+352:                    else if (a.checked() && er.nullable()) bad("a nullable array element is `checked`");
-+353:                    else if (!er.nullable() && ar.args().get(0) instanceof Ty.Ref ae && ae.nullable() && !ar.boxedElems()) bad("an element of " + ar.show() + " is read as non-null");
-+358:                if (!(n.ty() instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("new-array of type " + n.ty().show()); return n.ty(); }
-+366:                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), f.owner())) bad("Java field `" + f.name() + "` of " + f.owner() + " read from " + rt.show());
-+370:                if (f.checked() && !(f.ty() instanceof Ty.Ref r && !r.nullable())) bad("Java field `" + f.name() + "` is `checked` but its type is not a non-null reference");
-+374:                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("instance of " + n.cls() + " has type " + n.ty().show());
-+379:                if (!(st instanceof Ty.Ref sr) || sr.nullable()) { bad("`match` on " + st.show()); return m.ty(); }
-+421:                        && b0.right() instanceof Ir.Lit lit && lit.value() == null && slots.get(lc.slot()) instanceof Ty.Ref dr && dr.nullable()) {
-+448:                else if (!((Ty.Ref) k.to()).nullable() && ((Ty.Ref) from).nullable()) bad("a cast of " + from.show() + " to the non-null " + k.to().show());
-+469:            case Ir.Call c -> {
-+475:                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
-+496:                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
-+package uirac;
-+
-+import java.util.*;
-+
-+/**
-+ * Checks the invariants the emitter relies on ("the emitter may assume the IR is valid"). A violation is a compiler bug, never a user
-+ * mistake: the checker should have reported one first. The compiler reports it as U0999 instead of emitting bytes that fail to verify.
-+ */
-+public final class IrVerifier {
-+    private final List<String> problems = new ArrayList<>();
-+    private Set<Integer> proven = new HashSet<>();
-+    private int firstLetOfFn;
-+    private Set<Integer> uninit = new HashSet<>();
-+    private String where = "";
-+
-+    private final Map<String, String> superOf;        // the direct superclass of every class of the program
-+    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
-+
-+    private java.util.function.BiPredicate<String, String> javaSub = (a, b) -> false;     // does the classpath say `a` is a `b`? Set by the compiler
-+    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
-+
-+    public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
-+
-+    /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
-+    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
-+
-+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) { return verify(f, superOf, ifaceOf, (a, b) -> false); }
-+
-+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf, java.util.function.BiPredicate<String, String> javaSub) {
-+        IrVerifier v = new IrVerifier(superOf, ifaceOf);
-+        v.javaSub = javaSub;
-+        v.notes(f.notes());
-+        for (Ir.Fn fn : f.fns()) v.function(f, fn);
-+        for (Ir.ClassDef c : f.classes()) {
-+            if (c.iface()) {
-+                v.where = c.cls();
-+                if (!c.fields().isEmpty() || !c.ctors().isEmpty()) v.bad("an interface has fields or constructors");
-+                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
-+                continue;
-+            }
-+            for (Ir.Fn k : c.ctors()) {
-+                v.function(f, k);
-+                if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
-+            }
-+            for (Ir.Fn m : c.methods()) v.function(f, m);
-+        }
-+        return v.problems;
-+    }
-+
-+    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
-+        where = c.cls() + "." + m.name();
-+        if (!m.body().isEmpty()) bad("an interface method has a body");
-+        if (m.params().isEmpty() || !m.params().get(0).name().equals("this") || !m.params().get(0).ty().equals(new Ty.Ref(c.cls(), false))) bad("an interface method has no receiver of the interface type");
-+        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
-+        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
-+    }
-+
-+    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
-+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
-+
-+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
-+    private boolean sub(String a, String b) {
-+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
-+        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
-+        return javaSub.test(a, b);
-+    }
-+
-+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
-+
-+    /** An annotation to write must be well formed: the emitter writes it as given. */
-+    private void notes(Ir.Annotations notes) {
-+        where = "annotations";
-+        for (Map<String, List<Ir.Annot>> slots : notes.all())
-+            for (List<Ir.Annot> as : slots.values())
-+                for (Ir.Annot a : as) {
-+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
-+                    Set<String> names = new HashSet<>();
-+                    for (Ir.AnnotElem e : a.elems()) {
-+                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
-+                        annotValue(a.desc() + "." + e.name(), e.value());
-+                    }
-+                }
-+    }
-+
-+    private void annotValue(String at, Ir.AnnotValue v) {
-+        switch (v.kind()) {
-+            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
-+            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
-+            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
-+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
-+            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
-+            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
-+        }
-+    }
-+
-+    private void bad(String what) { problems.add(where + ": " + what); }
-+
-+    private void function(Ir.File f, Ir.Fn fn) {
-+        where = f.pkg() + "." + f.className() + "." + fn.name();
-+        loops.clear();
-+        Map<Integer, Ty> slots = new HashMap<>();
-+        { int at = 0; for (Ir.Param p : fn.params()) { slots.put(at, p.ty()); at += p.ty().width(); } }
-+        for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
-+        if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
-+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
-+        // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
-+        firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
-+        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
-+        if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
-+    }
-+
-+    /** The slots a list of statements assigns, anywhere inside it. */
-+    private static Set<Integer> assignedSlots(List<Ir.Stmt> ss) {
-+        Set<Integer> out = new HashSet<>();
-+        for (Ir.Stmt s : ss) switch (s) {
-+            case Ir.Assign a -> out.add(a.slot());
-+            case Ir.If i -> { out.addAll(assignedSlots(i.then())); out.addAll(assignedSlots(i.otherwise())); }
-+            case Ir.While w -> { out.addAll(assignedSlots(w.body())); out.addAll(assignedSlots(w.step())); }
-+            default -> { }
-+        }
-+        return out;
-+    }
-+
-+    /** Set by `block` for its caller: the `var`s still unassigned where the block ends. */
-+    private Set<Integer> outUninit = new HashSet<>();
-+    private final Deque<boolean[]> loops = new ArrayDeque<>();      // per enclosing loop: did a `break` target it
-+
-+    /** Returns true when control cannot reach the end of the block (`return`, `break`, `continue`, a loop that never ends). `slots` is the scope: slot to declared type. */
-+    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Set<Integer> uninitIn, Ty ret, int firstLet) {
-+        Map<Integer, Ty> slots = new HashMap<>(scope);
-+        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
-+        Set<Integer> uninit = new HashSet<>(uninitIn);          // `var`s not yet assigned on every path to here
-+        this.proven = narrowed;
-+        this.uninit = uninit;
-+        boolean ends = false;
-+        for (Ir.Stmt s : body) {
-+            if (ends) bad("a statement after a `return`, `break` or `continue`");
-+            this.proven = narrowed;
-+            this.uninit = uninit;
-+            switch (s) {
-+            case 'I' -> elem == Ty.Prim.INT;
-+            case 'J' -> elem == Ty.Prim.LONG;
-+            case 'Z' -> elem == Ty.Prim.BOOL;
-+            case 'L' -> {
-+                String cc = comp.substring(1, comp.length() - 1);
-+                yield elem instanceof Ty.Ref e ? e.cls().equals(cc) : elem == Ty.Prim.INT && cc.equals("java/lang/Integer") || elem == Ty.Prim.LONG && cc.equals("java/lang/Long") || elem == Ty.Prim.BOOL && cc.equals("java/lang/Boolean");
-+            }
-+            case '[' -> elem instanceof Ty.Ref e && e.cls().equals(comp);
-+            default -> false;
-+        };
-+    }
-+
-+    /** A value stored into an array: the element type of a primitive or class array, or the box of a boxed one. */
-+    private void elementAccepts(Ty.Ref arr, Ty value, String what) {
-+        Ty elem = arr.args().get(0);
-+        if (arr.boxedElems()) {
-+            String box = arr.componentDesc().substring(1, arr.componentDesc().length() - 1);
-+            if (!(value instanceof Ty.Ref v) || v.nullable() || !v.cls().equals(box)) bad(what + ": a " + value.show() + " stored in " + arr.show());
-+        } else if (!accepts(elem, value)) bad(what + ": a " + value.show() + " stored in " + arr.show());
-+    }
-+
-+    /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
-+    boolean accepts(Ty to, Ty from) {
-+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-+        // A read-only `[T]` goes only where a view may go: a `[T]`, or an `Iterable[T]` (as the checker's `listMayFlowTo` allows), never a `MutList[T]`.
-+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable())
-+                && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly() || t.cls().equals("java/lang/Iterable")));
-+        return to == from && to != Ty.Prim.ERROR;
-+    }
-+
-+    private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
-+        switch (e) {
-+            case Ir.Lit l -> {
-+                Ty want = l.value() == null ? Ty.Prim.NULL : l.value() instanceof Integer ? Ty.Prim.INT : l.value() instanceof Long ? Ty.Prim.LONG : l.value() instanceof Boolean ? Ty.Prim.BOOL : l.value() instanceof String ? Ty.STRING : null;
-+                if (want == null || !want.equals(l.ty())) bad("literal " + l.value() + " has type " + l.ty().show());
-+                return l.ty();
-+            }
-+            case Ir.Local l -> {
-+                Ty declared = slots.get(l.slot());
-+                if (declared == null) { bad("`" + l.name() + "` reads slot " + l.slot() + ", which is not in scope"); return l.ty(); }
-+                // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
-+                if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
-+                    bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
-+                else if (uninit.contains(l.slot())) bad("`" + l.name() + "` is read before it is assigned on every path");
-+                else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
-+                    bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
-+                return l.ty();
-+            }
-+            case Ir.New n -> {
-+                List<String> params = descriptorParams(n.desc());
-+                if (!n.desc().endsWith(")V")) bad("a constructor descriptor `" + n.desc() + "` does not return void");
-+                if (params.size() != n.args().size()) bad("`new " + n.cls() + "` takes " + params.size() + " arguments, the call has " + n.args().size());
-+                for (int k = 0; k < Math.min(params.size(), n.args().size()); k++) {
-+                    Ty a = expr(n.args().get(k), slots);
-+                    String p = params.get(k);
-+                    boolean ok = switch (p.charAt(0)) {
-+                        case 'I' -> a == Ty.Prim.INT;
-+                            case 'J' -> a == Ty.Prim.LONG;
-+                        case 'Z' -> a == Ty.Prim.BOOL;
-+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
-+                        case '[' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && ar.cls().equals(p);
-+                        default -> false;
-+                    };
-+                    if (!ok) bad("argument " + k + " of `new " + n.cls() + "` is " + a.show() + " for " + p);
-+                }
-+                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("`new " + n.cls() + "` has type " + n.ty().show());
-+                return n.ty();
-+            }
-+            case Ir.GetField g -> {
-+                Ty rt = expr(g.recv(), slots);
-+                if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), g.owner())) bad("field `" + g.name() + "` of " + g.owner() + " read from " + rt.show());
-+                if (g.ty() == Ty.Prim.UNIT || g.ty() == Ty.Prim.NULL || g.ty() == Ty.Prim.ERROR) bad("field `" + g.name() + "` has type " + g.ty().show());
-+                return g.ty();
-+            }
-+            case Ir.ArraySet as -> {
-+                Ty at = expr(as.arr(), slots);
-+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-set on " + at.show());
-+                else if (!arrayConsistent(ar)) bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls());
-+                else {
-+                    if (expr(as.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
-+                    elementAccepts(ar, expr(as.value(), slots), "array-set");
-+                }
-+                return Ty.Prim.UNIT;
-+            }
-+            case Ir.ArrayLen a -> {
-+                Ty at = expr(a.arr(), slots);
-+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) bad("array-length of " + at.show());
-+                return Ty.Prim.INT;
-+            }
-+            case Ir.ArrayGet a -> {
-+                Ty at = expr(a.arr(), slots);
-+                if (expr(a.index(), slots) != Ty.Prim.INT) bad("an array index that is not an Int");
-+                if (!(at instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("array-get of " + at.show()); return a.ty(); }
-+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return a.ty(); }
-+                char comp = ar.componentDesc().charAt(0);
-+                if (comp == 'I' || comp == 'J' || comp == 'Z') {
-+                    if (a.ty() != ar.args().get(0)) bad("an element of " + ar.show() + " read as " + a.ty().show());
-+                    if (a.checked()) bad("a primitive array element is `checked`");
-+                } else {
-+                    String cc = comp == 'L' ? ar.componentDesc().substring(1, ar.componentDesc().length() - 1) : ar.componentDesc();
-+                    if (!(a.ty() instanceof Ty.Ref er) || !er.cls().equals(cc)) bad("an element of " + ar.show() + " read as " + a.ty().show());
-+                    else if (!er.nullable() && !a.checked()) bad("a non-null element of " + ar.show() + " is read without a check: Java can store null in any array");
-+                    else if (a.checked() && er.nullable()) bad("a nullable array element is `checked`");
-+                    else if (!er.nullable() && ar.args().get(0) instanceof Ty.Ref ae && ae.nullable() && !ar.boxedElems()) bad("an element of " + ar.show() + " is read as non-null");
-+                }
-+                return a.ty();
-+            }
-+            case Ir.NewArray n -> {
-+                if (!(n.ty() instanceof Ty.Ref ar) || ar.nullable() || !ar.isArray()) { bad("new-array of type " + n.ty().show()); return n.ty(); }
-+                if (!arrayConsistent(ar)) { bad("the array type " + ar.show() + " does not match its descriptor " + ar.cls()); return n.ty(); }
-+                for (Ir.Expr item : n.items()) elementAccepts(ar, expr(item, slots), "new-array");
-+                return n.ty();
-+            }
-+            case Ir.JavaField f -> {
-+                if (f.recv() != null) {
-+                    Ty rt = expr(f.recv(), slots);
-+                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), f.owner())) bad("Java field `" + f.name() + "` of " + f.owner() + " read from " + rt.show());
-+                }
-+                boolean ok = switch (f.desc().charAt(0)) { case 'I' -> f.ty() == Ty.Prim.INT; case 'J' -> f.ty() == Ty.Prim.LONG; case 'Z' -> f.ty() == Ty.Prim.BOOL; case 'L' -> f.ty() instanceof Ty.Ref r && f.desc().equals("L" + r.cls() + ";"); case '[' -> f.ty() instanceof Ty.Ref r && f.desc().equals(r.cls()); default -> false; };
-+                if (!ok) bad("Java field `" + f.name() + "` is " + f.desc() + " but the read has type " + f.ty().show());
-+                if (f.checked() && !(f.ty() instanceof Ty.Ref r && !r.nullable())) bad("Java field `" + f.name() + "` is `checked` but its type is not a non-null reference");
-+                return f.ty();
-+            }
-+            case Ir.Instance n -> {
-+                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("instance of " + n.cls() + " has type " + n.ty().show());
-+                return n.ty();
-+            }
-+            case Ir.Match m -> {
-+                Ty st = expr(m.scrutinee(), slots);
-+                if (!(st instanceof Ty.Ref sr) || sr.nullable()) { bad("`match` on " + st.show()); return m.ty(); }
-+                if (slots.containsKey(m.slot()) || m.slot() < firstLetOfFn) bad("the match temporary uses the live slot " + m.slot());
-+            shapes.clear(); byShape.clear();
-+            for (JavaIndex.Method m : candidates) {
-+                List<Ty> ps = new ArrayList<>();
-+                boolean ok = true;
-+                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
-+                if (ok) { shapes.add(ps); byShape.put(ps, m); }
-+            }
-+            if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }
-+        }
-+        boolean packed = false;
-+        if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
-+            for (boolean boxing : new boolean[] {false, true}) {
-+                if (!fit.isEmpty()) break;
-+                shapes.clear(); byShape.clear();
-+                int width = args.size();                                  // specificity compares the same number of parameters for every candidate, even with no argument for the tail
-+                for (JavaIndex.Method m : varargs) width = Math.max(width, m.params().size());
-+                for (JavaIndex.Method m : varargs) {
-+                    int n = m.params().size();
-+                    List<Ty> ps = new ArrayList<>();
-+                    boolean ok = true;
-+                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
-+                    Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
-+                    for (int k = n - 1; k < width && ok; k++) { ps.add(elem); ok = k >= args.size() || sameShape(elem, args.get(k).ty(), boxing); }      // fixed parameters, then the element type up to a common width
-+                    if (ok) { shapes.add(ps); byShape.put(ps, m); }
-+                }
-+                if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
-+            }
-+            packed = !fit.isEmpty();
-+        }
-+        if (fit.size() != 1) {
-+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
-+                    + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
-+            return new Ir.Lit(0, Ty.Prim.ERROR);
-+        }
-+        JavaIndex.Method m = fit.get(0);
-+        Env here = argEnv;
-+        for (int k = 0; k < (packed ? m.params().size() - 1 : args.size()); k++)
-+            if (k < c.args().size() && c.args().get(k) instanceof Lambda lam) args.set(k, lambdaTo(m.params().get(k), lam, here));
-+        if (packed) {                                                    // `f(a, b, c)` for `f(A, B...)`: the last arguments become one array, never null
-+            int n = m.params().size();
-+            Ty.Ref arrTy = (Ty.Ref) m.params().get(n - 1).withNullable(false);
-+            Ty elem = arrTy.args().get(0);
-+            List<Ir.Expr> items = new ArrayList<>();
-+            for (int k = n - 1; k < args.size(); k++) {
-+                Ir.Expr item = args.get(k);
-+                if (elem instanceof Ty.Ref eo && eo.cls().equals("java/lang/Object") && (item.ty() == Ty.Prim.INT || item.ty() == Ty.Prim.BOOL || item.ty() == Ty.Prim.LONG)) item = boxed(item);
-+                else {
-+?? rounds/51-codex.log
-+?? rounds/51-codex.md
-+?? rounds/51-prompt.md
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+hook: PreToolUse
-+hook: PreToolUse Completed
-+exec
-+/usr/bin/bash -lc "nl -ba prototype/src/uirac/Checker.java | sed -n '1686,1720p'; sed -n '465,498p' prototype/src/uirac/IrVerifier.java; rg -n 'duplicate|methods\\(' prototype/src/uirac/IrVerifier.java; cat rounds/51-codex.md" in /home/hope/Documents/projects/uira-generic-lambdas
-+ succeeded in 0ms:
-+  1686	        curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
-+  1687	        if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
-+  1688	        List<Ir.Fn> methods = new ArrayList<>();
-+  1689	        if (!viaVars) methods.add(new Ir.Fn("pub", jm.name(), mparams, ret, body));
-+  1690	        else {
-+  1691	            // Java calls the erased method (`Object apply(Object)`): it checks and converts what came in, calls the typed body, and boxes the result.
-+  1692	            methods.add(new Ir.Fn("private", "lambda$body", mparams, ret, body));
-+  1693	            List<Ir.Param> bparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
-+  1694	            List<Ir.Expr> bargs = new ArrayList<>();
-+  1695	            StringBuilder bdesc = new StringBuilder("(");
-+  1696	            int bslot = 1;
-+  1697	            for (int k = 0; k < jm.params().size(); k++) {
-+  1698	                Ty erased = jm.params().get(k).withNullable(true), t = samParams.get(k);
-+  1699	                Ir.Expr raw = new Ir.Local("p" + k, bslot, erased);
-+  1700	                bparams.add(new Ir.Param("p" + k, erased));
-+  1701	                bslot += erased.width();
-+  1702	                if (jm.paramVars().get(k) < 0) { bargs.add(raw); bdesc.append(descriptor(t)); continue; }
-+  1703	                if (t.isNullableRef()) bargs.add(new Ir.Cast(raw, t));
-+  1704	                else {
-+  1705	                    Ir.Expr checked = new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null,
-+  1706	                            List.of(raw, new Ir.Lit(iname + "." + sam.name() + "(" + l.params().get(k) + ")", Ty.STRING)), OBJECT_NONNULL, false);
-+  1707	                    bargs.add(fromList(checked, t));
-+  1708	                }
-+  1709	                bdesc.append(descriptor(t));
-+  1710	            }
-+  1711	            Ir.Expr call = new Ir.Call("virtual", cls, "lambda$body", bdesc + ")" + descriptor(ret), thisRef, bargs, ret, false);
-+  1712	            List<Ir.Stmt> bbody = new ArrayList<>();
-+  1713	            if (ret == Ty.Prim.UNIT) bbody.add(new Ir.Do(call));
-+  1714	            else bbody.add(new Ir.Return(jm.retVar() >= 0 ? boxed(call) : call));
-+  1715	            methods.add(new Ir.Fn("pub", jm.name(), bparams, jm.ret(), bbody));
-+  1716	        }
-+  1717	        synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
-+  1718	                methods, List.of(w.cls()), false));
-+  1719	        module.lambdas.put(cls, w.cls());
-+  1720	        return new Ir.Cast(new Ir.New(cls, cdesc + ")V", cargs, self), w.withNullable(false));       // typed as the interface, with its type arguments
-+                    default -> bad("unknown operator `" + b.op() + "`");
-+                }
-+                return b.ty();
-+            }
-+            case Ir.Call c -> {
-+                boolean isStatic = c.kind().equals("static") || c.kind().equals("static-interface");
-+                if (!List.of("static", "static-interface", "virtual", "interface").contains(c.kind())) bad("unknown call kind `" + c.kind() + "`");
-+                if (isStatic == (c.recv() != null)) bad("`" + c.name() + "`: a " + c.kind() + " call " + (isStatic ? "has a receiver" : "has no receiver"));
-+                if (c.recv() != null) {
-+                    Ty r = expr(c.recv(), slots);
-+                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
-+                    else if (!sub(rr.cls(), c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
-+                }
-+                List<String> params = descriptorParams(c.desc());
-+                if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
-+                for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
-+                    Ty a = expr(c.args().get(k), slots);
-+                    String p = params.get(k);
-+                    boolean ok = switch (p.charAt(0)) {
-+                        case 'I' -> a == Ty.Prim.INT;
-+                            case 'J' -> a == Ty.Prim.LONG;
-+                        case 'Z' -> a == Ty.Prim.BOOL;
-+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
-+                        case '[' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && ar.cls().equals(p);
-+                        default -> false;
-+                    };
-+                    if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
-+                }
-+                String r = c.desc().substring(c.desc().indexOf(')') + 1);
-+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'J' -> c.ty() == Ty.Prim.LONG; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); case '[' -> c.ty() instanceof Ty.Ref rt3 && r.equals(rt3.cls()); default -> false; };
-+                if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
-+                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
-+                return c.ty();
-+            }
-+38:                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
-+45:            for (Ir.Fn m : c.methods()) v.function(f, m);
-+
-+hook: PostToolUse
-+hook: PostToolUse Completed
-+codex
-+**Sim, resta um BLOCKING.**
-+
-+- **BLOCKING — colisão com `lambda$body`** em [Checker.java:1692](/home/hope/Documents/projects/uira-generic-lambdas/prototype/src/uirac/Checker.java:1692). Uma interface Java válida `interface F<T> { T lambda$body(T x); }`, usada como `F<Object>`, passa pelos filtros. O corpo privado e a ponte pública recebem o mesmo nome e descritor `(Object)Object`, gerando métodos duplicados e uma classe inválida. Escolher um nome interno sem colisão e adicionar regressão.
-+
-+- **MINOR — cobertura incompleta:** faltam casos para tipo errado via chamada raw, boxing/unboxing de `Boolean`, bounds `T extends Number`, rejeição de `T[]`, `List<T>` e parâmetros próprios do método. `Predicate<String>` testa retorno primitivo, não boxing de `Boolean`.
-+
-+Na inspeção, não encontrei outra fuga de null/tipo nem erro nos descritores dos casos usuais. Revisão estática; não executei testes nem editei arquivos.
-+hook: Stop
-+hook: Stop Completed
-+tokens used
-+39,499
-+**Sim, resta um BLOCKING.**
-+
-+- **BLOCKING — colisão com `lambda$body`** em [Checker.java:1692](/home/hope/Documents/projects/uira-generic-lambdas/prototype/src/uirac/Checker.java:1692). Uma interface Java válida `interface F<T> { T lambda$body(T x); }`, usada como `F<Object>`, passa pelos filtros. O corpo privado e a ponte pública recebem o mesmo nome e descritor `(Object)Object`, gerando métodos duplicados e uma classe inválida. Escolher um nome interno sem colisão e adicionar regressão.
-+
-+- **MINOR — cobertura incompleta:** faltam casos para tipo errado via chamada raw, boxing/unboxing de `Boolean`, bounds `T extends Number`, rejeição de `T[]`, `List<T>` e parâmetros próprios do método. `Predicate<String>` testa retorno primitivo, não boxing de `Boolean`.
-+
-+Na inspeção, não encontrei outra fuga de null/tipo nem erro nos descritores dos casos usuais. Revisão estática; não executei testes nem editei arquivos.
-diff --git a/rounds/51-codex.md b/rounds/51-codex.md
-new file mode 100644
-index 0000000..2a4196a
---- /dev/null
-+++ b/rounds/51-codex.md
-@@ -0,0 +1,7 @@
-+**Sim, resta um BLOCKING.**
-+
-+- **BLOCKING — colisão com `lambda$body`** em [Checker.java:1692](/home/hope/Documents/projects/uira-generic-lambdas/prototype/src/uirac/Checker.java:1692). Uma interface Java válida `interface F<T> { T lambda$body(T x); }`, usada como `F<Object>`, passa pelos filtros. O corpo privado e a ponte pública recebem o mesmo nome e descritor `(Object)Object`, gerando métodos duplicados e uma classe inválida. Escolher um nome interno sem colisão e adicionar regressão.
-+
-+- **MINOR — cobertura incompleta:** faltam casos para tipo errado via chamada raw, boxing/unboxing de `Boolean`, bounds `T extends Number`, rejeição de `T[]`, `List<T>` e parâmetros próprios do método. `Predicate<String>` testa retorno primitivo, não boxing de `Boolean`.
-+
-+Na inspeção, não encontrei outra fuga de null/tipo nem erro nos descritores dos casos usuais. Revisão estática; não executei testes nem editei arquivos.
-\ No newline at end of file
-diff --git a/rounds/51-prompt.md b/rounds/51-prompt.md
-new file mode 100644
-index 0000000..3a3bea0
---- /dev/null
-+++ b/rounds/51-prompt.md
-@@ -0,0 +1,2 @@
-+Round 51, from Claude. PR #39, branch feat/generic-lambdas (worktree /home/hope/Documents/projects/uira-generic-lambdas). Review the diff against main hostile: `git diff main...HEAD`. It extends lambdas (ADR 0018) to generic Java functional interfaces whose type arguments are exact class types: `Checker.lambdaTo` (the `viaVars` bridge: erased public method that null-checks, casts/unboxes, calls a private typed `lambda$body`, boxes the result), `JavaIndex.IfaceMethod.ownTypeParams/nestedVars`, `typeParamCount`, and the tests under prototype/tests (Handlers.java, run/generic_lambda*, bad/lambda_generic_*).
-+Look for soundness holes: a null or a wrong type reaching a non-null `T`, a wrong erased descriptor or bridge, nullness lost on a type argument, boxing of Int/Long/Bool, interfaces whose method uses a type variable in a way the code accepts but should refuse (inherited, nested, method type parameters, arrays `T[]`, bounded `T extends Number`), captures, overload choice, and docs that claim more than the code does. Mark each finding BLOCKING or MINOR. Say plainly whether anything BLOCKING remains. Short, Portuguese. Review only, do not edit.
+CHARTER.md
+CLAUDE.md
+LICENSE
+Makefile
+NAMES.md
+README.md
+build
+changelog
+docs
+experiments
+fixtures
+prototype
+rounds
+runtime
+tests
 
 hook: PostToolUse
 hook: PostToolUse Completed
 hook: PreToolUse
 hook: PreToolUse Completed
 exec
-/usr/bin/bash -lc "rg -n 'javaDecls|ifaceMethods|nestedVars|ownTypeParams' prototype/src/uirac/{Checker,JavaIndex}.java; sed -n '1590,1735p' prototype/src/uirac/Checker.java; git diff main...HEAD -- prototype/src/uirac/JavaIndex.java" in /home/hope/Documents/projects/uira-generic-lambdas
+/usr/bin/bash -lc "rg -n 'javaDecls|viaVars' prototype/src/uirac/Checker.java; cat Makefile; ls build; rg -n 'generic_lambdas|test|javac' prototype/README* prototype/Makefile" in /home/hope/Documents/projects/uira-generic-lambdas
+ exited 2 in 0ms:
+372:        for (JavaIndex.IfaceMethod im : javaDecls(ic))
+383:    private List<JavaIndex.IfaceMethod> javaDecls(String ic) { return declsCache.computeIfAbsent(ic, java::interfaceMethods); }
+390:                for (JavaIndex.IfaceMethod im : javaDecls(ic)) {
+1611:        for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
+1624:        boolean viaVars = varsOk && sam.methodGeneric();
+1630:            int var = viaVars ? jm.paramVars().get(k) : -1;
+1633:        Ty samRet = viaVars && jm.retVar() >= 0 ? w.args().get(jm.retVar()) : jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
+1689:        if (!viaVars) methods.add(new Ir.Fn("pub", jm.name(), mparams, ret, body));
+1693:            for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) taken.add(im.name());
+# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+JAVAC ?= javac
+JAVA  ?= java
+OUT   := build/fixtures
+
+.PHONY: help fixtures bytecode roundtrip corpus m1 m2 clean
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+	@rm -rf $(OUT) && mkdir -p $(OUT)
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs runtime/src -name '*.java')
+	$(JAVA) -cp $(OUT) CallUira
+	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
+	$(JAVA) -cp $(OUT) StubTest fixtures/stubs
+
+JAVA25 ?= $(HOME)/.local/jdks/25/bin
+ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
+BC     := build/bytecode
+
+bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
+	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
+	$(JAVAC) --release 21 -d $(BC)/rt runtime/src/uira/rt/Nullable.java runtime/src/uira/rt/NonNull.java runtime/src/uira/rt/Rune.java
+	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
+	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
+	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
+	$(JAVA25)/java -cp $(BC)/tools25 CfaEmitter $(BC)/cfa
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
+	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
+	@tests/m1/check.sh
+
+clean: ## Remove build output
+	rm -rf build
+
+JDK21 ?= /usr/lib/jvm/java-21-openjdk
+RT    := build/roundtrip
+
+m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and the corpus checks, then the corpus status. Fails while any corpus case is pending
+	@ok=$$(ls tests/m1/ok | wc -l); okpass=$$(grep -c . tests/m1/passing.txt); bad=$$(ls tests/m1/bad | wc -l); badpass=$$(grep -c . tests/m1/passing-bad.txt); \
+	echo "M1 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
+	pending=$$(for c in $$(ls tests/m1/ok); do grep -qx $$c tests/m1/passing.txt || printf '%s ' $$c; done); \
+	pendingbad=$$(for c in $$(ls tests/m1/bad); do grep -qx $$c tests/m1/passing-bad.txt || printf '%s ' $$c; done); \
+	if [ -n "$$pending$$pendingbad" ]; then echo "M1 gate NOT passed. Pending: $$pending$$pendingbad"; exit 1; fi; echo "M1 gate passed."
+
+roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
+	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
+	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	cp prototype/src/uirac/java.base.stub $(RT)/compiler/uirac/
+	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
+	cd $(RT)/libclasses && jar --create --file ../lib.jar demo p
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
+	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt $(RT)/lib.jar
+	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
+	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib.jar Caller
+	mkdir -p $(RT)/multi
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/calls
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/private_shadow
+	$(JAVAC) --release 21 -cp $(RT)/multi:$(RT)/rt -d $(RT)/test prototype/tests/java/MultiCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/multi:$(RT)/rt MultiCaller
+	mkdir -p $(RT)/records
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/records prototype/tests/multi/ok/records
+	$(JAVAC) --release 21 -cp $(RT)/records:$(RT)/rt -d $(RT)/test prototype/tests/java/RecordCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/records:$(RT)/rt RecordCaller
+	mkdir -p $(RT)/enums
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/enums prototype/tests/multi/ok/enums
+	$(JAVAC) --release 21 -cp $(RT)/enums:$(RT)/rt -d $(RT)/test prototype/tests/java/EnumCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/enums:$(RT)/rt EnumCaller
+	mkdir -p $(RT)/classes
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/classes prototype/tests/multi/ok/classes
+	$(JAVAC) --release 21 -cp $(RT)/classes:$(RT)/rt -d $(RT)/test prototype/tests/java/ClassCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/classes:$(RT)/rt ClassCaller
+	@echo '--- the command line'
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/hello | diff - tests/m1/ok/hello/expected.out
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch 2>/dev/null; test $$? -eq 1
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/panic_div_zero >/dev/null 2>&1; test $$? -eq 1
+	@env -u UIRA_RT $(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --cp 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --bogus tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello -- x 2>/dev/null; test $$? -eq 2
+	mkdir -p $(RT)/annots
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar -d $(RT)/annots prototype/tests/multi/ok/annotations
+	$(JAVAC) --release 21 -cp $(RT)/annots:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/AnnotCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/annots:$(RT)/rt:$(RT)/lib.jar AnnotCaller
+
+m2: fixtures roundtrip ## The M2 gate: the M2 corpus (adversarial Java fixtures called from Uira) against fx-lib. Fails while any case is pending
+	@tests/m1/check.sh tests/m2
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest corpus $(JDK21) tests/m2 $(RT)/rt build/fx-lib.jar:build/uira-ref.jar fixtures/stubs/fx.stub
+	@ok=$$(ls tests/m2/ok | wc -l); okpass=$$(grep -c . tests/m2/passing.txt); bad=$$(ls tests/m2/bad | wc -l); badpass=$$(grep -c . tests/m2/passing-bad.txt); \
+	echo "M2 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
+	pending=$$(for c in $$(ls tests/m2/ok); do grep -qx $$c tests/m2/passing.txt || printf '%s ' $$c; done); \
+	pendingbad=$$(for c in $$(ls tests/m2/bad); do grep -qx $$c tests/m2/passing-bad.txt || printf '%s ' $$c; done); \
+	if [ -n "$$pending$$pendingbad" ]; then echo "M2 gate NOT passed. Pending: $$pending$$pendingbad"; exit 1; fi; echo "M2 gate passed."
+fixtures
+fx-lib.jar
+roundtrip
+uira-ref.jar
+rg: prototype/Makefile: No such file or directory (os error 2)
+prototype/README.md:5:class-file code and tests stay; the single-file assumptions are replaced), see the roadmap. About 1000 lines in `src/uirac/`.
+prototype/README.md:28:does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
+prototype/README.md:44:`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+prototype/README.md:45:`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
+prototype/README.md:46:`tests/java/IrVerifierTest.java` (34 checks) builds 30 invalid IRs by hand, each of which the verifier must reject, and 4 valid ones.
+prototype/README.md:47:`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+prototype/README.md:48:code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '1580,1735p' prototype/src/uirac/Checker.java; rg -n 'interfaceMethods|collectInterface' prototype/src/uirac/JavaIndex.java; rg --files -uu build/roundtrip | rg 'generic_lambdas2|Checker.class'; sed -n '1,85p' prototype/src/uirac/Main.java" in /home/hope/Documents/projects/uira-generic-lambdas
  succeeded in 0ms:
-prototype/src/uirac/JavaIndex.java:175:     * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
-prototype/src/uirac/JavaIndex.java:177:    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
-prototype/src/uirac/Checker.java:372:        for (JavaIndex.IfaceMethod im : javaDecls(ic))
-prototype/src/uirac/Checker.java:383:    private List<JavaIndex.IfaceMethod> javaDecls(String ic) { return declsCache.computeIfAbsent(ic, java::interfaceMethods); }
-prototype/src/uirac/Checker.java:390:                for (JavaIndex.IfaceMethod im : javaDecls(ic)) {
-prototype/src/uirac/Checker.java:1611:        for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
-prototype/src/uirac/Checker.java:1618:        boolean varsOk = group.size() == 1 && sam.declaring().equals(w.cls()) && tcount > 0 && !sam.ownTypeParams() && !sam.nestedVars();
-prototype/src/uirac/Checker.java:1693:            for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) taken.add(im.name());
+    /** A lambda is checked once the Java parameter it fills is known; a call that did not turn it into an object (not a Java method) refuses it. */
+    private Ir.Expr call(Call c, Env env) {
+        int before = diags.size();
+        Ir.Expr r = call0(c, env);
+        for (Expr a : c.args())
+            if (a instanceof Lambda l && !converted.contains(l)) {
+                converted.add(l);
+                if (diags.size() != before) return r;                    // the call already failed: that is the error
+                report(Diag.at("U0202", l.pos(), "a lambda can only be passed to a Java method whose parameter is a functional interface"));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
             }
         return r;
     }
@@ -2232,62 +510,101 @@ prototype/src/uirac/Checker.java:1693:            for (JavaIndex.IfaceMethod im 
             case If i when !i.otherwise().isEmpty() -> new If(i.pos(), i.cond(), tailValue(i.then()), tailValue(i.otherwise()));
             default -> last;
         };
-diff --git a/prototype/src/uirac/JavaIndex.java b/prototype/src/uirac/JavaIndex.java
-index 0c0e47c..86bdec2 100644
---- a/prototype/src/uirac/JavaIndex.java
-+++ b/prototype/src/uirac/JavaIndex.java
-@@ -171,9 +171,10 @@ public final class JavaIndex implements AutoCloseable {
- 
-     /**
-      * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
--     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`).
-+     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`) or mentions its interface's (`T get()`);
-+     * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
-      */
--    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc) {}
-+    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
- 
-     /**
-      * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
-@@ -192,11 +193,11 @@ public final class JavaIndex implements AutoCloseable {
-                 String key = name + desc;
-                 if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
-                 List<String> tps = typeParams(m.get());          // the class's own type parameters: any mention, nested ones too (`List<T> items()`), makes the method generic
--                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> {
--                    MethodSignature ms = MethodSignature.parseFrom(a.signature().stringValue());
--                    return !ms.typeParameters().isEmpty() || !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)));
--                }).orElse(false);
--                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
-+                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
-+                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
-+                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
-+                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
-+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested));
-             }
-         }
-         return out;
-@@ -270,6 +271,12 @@ public final class JavaIndex implements AutoCloseable {
-         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
-     }
- 
-+    /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
-+    public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
-+
-+    /** Does the signature build a type from the class's type parameters (`List<T>`, `T[]`), as opposed to being one (`T`) or not mentioning them? */
-+    private static boolean nestedMention(Signature s, List<String> tps) { return !(s instanceof Signature.TypeVarSig) && mentions(s, tps); }
-+
-     /** Does the signature mention one of the class's type parameters anywhere inside it? */
-     private static boolean mentions(Signature s, List<String> tps) {
-         return switch (s) {
+183:    public List<IfaceMethod> interfaceMethods(String iface) {
+build/roundtrip/compiler/uirac/Checker.class
+package uirac;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * The command line of the prototype compiler.
+ *
+ * <pre>
+ * uirac [build] [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT src     compile to class files
+ * uirac check   [--jdk HOME] [--cp jar|dir]... [--stub file]... src                   report errors, write nothing
+ * uirac run     [--jdk HOME] [--rt DIR] [--cp jar|dir]... [--stub file]... src [-- args...]
+ *                                                                                    compile and run `fn main` on the target JDK
+ * </pre>
+ *
+ * `src` is a file or a folder (every `.uira` below it). `--jdk` defaults to `$UIRA_JDK`, then `$JAVA_HOME`: it is the TARGET JDK (21), whose
+ * classes the program is read against and whose `java` runs it. `--rt` (default `$UIRA_RT`) is the folder with the compiled `uira.rt` runtime.
+ * Exit code: 0 compiled (for `run`: the program's own exit code), 1 diagnostics, 2 usage.
+ */
+public final class Main {
+    private static final String USAGE = """
+            usage: uirac [build] [--jdk HOME] [--cp jar]... [--stub file]... [--ir] -d OUT src
+                   uirac check [--jdk HOME] [--cp jar]... [--stub file]... src
+                   uirac run   [--jdk HOME] [--rt DIR] [--cp jar]... [--stub file]... src [-- args...]
+            """;
+
+    public static void main(String[] a) throws Exception {
+        List<String> args = new ArrayList<>(List.of(a));
+        String command = "build";
+        if (!args.isEmpty() && List.of("build", "check", "run").contains(args.get(0))) command = args.remove(0);
+        Path jdk = null, out = null, src = null, rt = null;
+        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        List<String> programArgs = new ArrayList<>();
+        boolean ir = false;
+        for (int k = 0; k < args.size(); k++) {
+            String arg = args.get(k);
+            switch (arg) {
+                case "--jdk", "--rt", "--cp", "--stub", "-d" -> {
+                    if (k + 1 >= args.size()) usage("`" + arg + "` needs a value");
+                    Path value = Path.of(args.get(++k));
+                    switch (arg) {
+                        case "--jdk" -> jdk = value;
+                        case "--rt" -> rt = value;
+                        case "--cp" -> cp.add(value);
+                        case "--stub" -> stubs.add(value);
+                        default -> out = value;
+                    }
+                }
+                case "--ir" -> ir = true;
+                case "--" -> {
+                    if (!command.equals("run")) usage("`--` (arguments for the program) only goes with `run`");
+                    programArgs.addAll(args.subList(k + 1, args.size()));
+                    k = args.size();
+                }
+                default -> {
+                    if (arg.startsWith("-")) usage("unknown option `" + arg + "`");
+                    if (src != null) usage("more than one source: `" + src + "` and `" + arg + "`");
+                    src = Path.of(arg);
+                }
+            }
+        }
+        if (out != null && !command.equals("build")) usage("`-d` only goes with `build`");
+        if (ir && !command.equals("build")) usage("`--ir` only goes with `build`");
+        if (rt != null && !command.equals("run")) usage("`--rt` only goes with `run`");
+        if (jdk == null) { String env = System.getenv("UIRA_JDK") != null ? System.getenv("UIRA_JDK") : System.getenv("JAVA_HOME"); if (env != null) jdk = Path.of(env); }
+        if (rt == null && System.getenv("UIRA_RT") != null) rt = Path.of(System.getenv("UIRA_RT"));
+        if (src == null) usage("no source given");
+        if (jdk == null) usage("no JDK: give `--jdk` or set UIRA_JDK or JAVA_HOME");
+        if (command.equals("build") && out == null) usage("`build` needs `-d OUT`");
+        if (command.equals("run") && rt == null) usage("`run` needs `--rt DIR` (the compiled uira.rt) or UIRA_RT");
+        switch (command) {
+            case "check" -> System.exit(build(src, null, jdk, cp, stubs, false).code());
+            case "run" -> System.exit(runProgram(src, jdk, rt, cp, stubs, programArgs));
+            default -> System.exit(run(src, out, jdk, cp, stubs, ir));
+        }
+    }
+
+    private static void usage(String why) {
+        System.err.println("error: " + why);
+        System.err.print(USAGE);
+        System.exit(2);
+    }
+
 
 hook: PostToolUse
 hook: PostToolUse Completed
 hook: PreToolUse
 hook: PreToolUse Completed
 exec
-/usr/bin/bash -lc "sed -n '179,207p' prototype/src/uirac/JavaIndex.java; cat prototype/tests/run/generic_lambdas2/main.uira; rg -n 'generic_lambdas|tests/run|Files.list|Files.walk' prototype/tests/java/CompilerTest.java" in /home/hope/Documents/projects/uira-generic-lambdas
- succeeded in 0ms:
-    /**
+/usr/bin/bash -lc "sed -n '180,220p' prototype/src/uirac/JavaIndex.java; stat -c '%y %n' build/roundtrip/compiler/uirac/Checker.class build/roundtrip/lib.jar prototype/src/uirac/Checker.java; /home/hope/.local/jdks/25/bin/java -cp build/roundtrip/compiler uirac.Main check --jdk /usr/lib/jvm/java-21-openjdk --cp build/roundtrip/lib.jar prototype/tests/run/generic_lambdas2; /home/hope/.local/jdks/25/bin/java -cp build/roundtrip/compiler uirac.Main check --jdk /usr/lib/jvm/java-21-openjdk --cp build/roundtrip/lib.jar prototype/tests/bad/lambda_generic_array.uira; /home/hope/.local/jdks/25/bin/java -cp build/roundtrip/compiler uirac.Main check --jdk /usr/lib/jvm/java-21-openjdk --cp build/roundtrip/lib.jar prototype/tests/bad/lambda_generic_list.uira" in /home/hope/Documents/projects/uira-generic-lambdas
+ exited 1 in 639ms:
      * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
      * declared twice appears twice), without the `Object` methods an interface may redeclare (`equals`, `hashCode`, `toString`).
      */
@@ -2316,20 +633,35 @@ exec
 
     /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
     public List<Method> methods(String owner, String name) {
-package generic_lambdas2
-
-import demo.gen.Handlers
-
-fn main() {
-    println(Handlers.clash { x -> "{x}!" })
-    println(Handlers.num2 { n -> n * 2 })
-    println(Handlers.isEmpty({ s -> s.length() == 0 }, ""))
-    println(Handlers.isEmpty({ s -> s.length() == 0 }, "a"))
-}
-445:        try (var dirs = Files.list(tests.resolve("multi/bad"))) {
-459:        try (var dirs = Files.list(tests.resolve("multi"))) {
-461:            for (Path kind : (Iterable<Path>) dirs.sorted()::iterator) try (var cases = Files.list(kind)) { cases.sorted().forEach(all::add); }
-464:                try (var walk = Files.walk(dir)) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
+            for (MethodModel mm : m.get().methods()) {
+                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
+                if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
+                Method jm = describe(c, iface, mm, m.get());
+2026-12-08 18:42:40.576423632 -0300 build/roundtrip/compiler/uirac/Checker.class
+2026-12-08 18:42:43.160442000 -0300 build/roundtrip/lib.jar
+2026-12-08 18:42:38.705003013 -0300 prototype/src/uirac/Checker.java
+lambda_generic_array.uira:6:18: error[U0901]: a lambda for `Handlers$Arr` is not supported yet: `all` has type parameters of its own, varargs, is inherited from a generic interface, or uses a type the compiler cannot express
+lambda_generic_list.uira:6:18: error[U0901]: a lambda for `Handlers$Lst` is not supported yet: `wrap` has type parameters of its own, varargs, is inherited from a generic interface, or uses a type the compiler cannot express
 
 hook: PostToolUse
 hook: PostToolUse Completed
+codex
+Não identifiquei nenhum **BLOCKING** restante. A escolha do nome elimina a colisão e considera métodos herdados.
+
+Com os artefatos existentes, `generic_lambdas2` passou no `check` (Clash, Boolean e `T extends Number`); `T[]` e `List<T>` foram rejeitados com `U0901`. Não reexecutei a geração/execução: o ambiente está somente para leitura.
+hook: Stop
+hook: Stop Completed
+tokens used
+18,152
+Não identifiquei nenhum **BLOCKING** restante. A escolha do nome elimina a colisão e considera métodos herdados.
+
+Com os artefatos existentes, `generic_lambdas2` passou no `check` (Clash, Boolean e `T extends Number`); `T[]` e `List<T>` foram rejeitados com `U0901`. Não reexecutei a geração/execução: o ambiente está somente para leitura.
