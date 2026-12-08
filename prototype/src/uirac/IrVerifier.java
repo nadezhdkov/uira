@@ -27,7 +27,12 @@ public final class IrVerifier {
         IrVerifier v = new IrVerifier(superOf, ifaceOf);
         for (Ir.Fn fn : f.fns()) v.function(f, fn);
         for (Ir.ClassDef c : f.classes()) {
-            if (c.iface()) { for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m); continue; }
+            if (c.iface()) {
+                v.where = c.cls();
+                if (!c.fields().isEmpty() || !c.ctors().isEmpty()) v.bad("an interface has fields or constructors");
+                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
+                continue;
+            }
             for (Ir.Fn k : c.ctors()) {
                 v.function(f, k);
                 if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
@@ -40,10 +45,9 @@ public final class IrVerifier {
     private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
         where = c.cls() + "." + m.name();
         if (!m.body().isEmpty()) bad("an interface method has a body");
-        if (m.params().isEmpty() || !m.params().get(0).name().equals("this")) bad("an interface method has no receiver");
+        if (m.params().isEmpty() || !m.params().get(0).name().equals("this") || !m.params().get(0).ty().equals(new Ty.Ref(c.cls(), false))) bad("an interface method has no receiver of the interface type");
         for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
         if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
-        if (!c.fields().isEmpty() || !c.ctors().isEmpty()) bad("an interface has fields or constructors");
     }
 
     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */

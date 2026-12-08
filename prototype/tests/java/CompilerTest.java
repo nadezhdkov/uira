@@ -190,6 +190,9 @@ public final class CompilerTest {
         rejects("iface_name_clash", "U0207", 5);
         rejects("iface_object_method", "U0207", 3);
         rejects("iface_final_super_iface", "U0218", 5);
+        rejects("iface_inherited_wrong_type", "U0229", 8);
+        rejects("iface_conflict", "U0229", 9);
+        rejects("iface_nullable_impl", "U0229", 6);
         rejects("class_extend_final", "U0218", 3);
         rejects("class_extend_unknown", "U0201", 2);
         rejects("class_extend_record", "U0218", 3);

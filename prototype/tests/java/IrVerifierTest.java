@@ -147,7 +147,7 @@ public final class IrVerifierTest {
         java.util.function.Function<Ir.Fn, Ir.File> ifaceFile = m -> new Ir.File("t", "TFile", List.of(), List.of(), List.of(), List.of(new Ir.ClassDef("t/I", "java/lang/Object", false, List.of(), List.of(), List.of(m), List.of(), true)));
         that(IrVerifier.verify(ifaceFile.apply(imeth)).isEmpty(), "an interface with an abstract method");
         rejects("an interface method with a body", "has a body", ifaceFile.apply(new Ir.Fn("", "m", List.of(new Ir.Param("this", ci)), INT, List.of(new Ir.Return(i(1))))));
-        rejects("an interface method without receiver", "no receiver", ifaceFile.apply(new Ir.Fn("", "m", List.of(), INT, List.of())));
+        rejects("an interface method without receiver", "no receiver of the interface type", ifaceFile.apply(new Ir.Fn("", "m", List.of(), INT, List.of())));
         Ir.File viaIface = file(UNIT, List.of(p("a", ca), p("i", ci)), new Ir.Do(new Ir.Call("interface", "t/I", "m", "()I", new Ir.Local("a", 0, ca), List.of(), INT, false)));
         that(IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of("t/A", List.of("t/I"))).isEmpty(), "a class that names an interface is accepted where it is expected");
         that(!IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of()).isEmpty(), "and rejected when the hierarchy does not name it");

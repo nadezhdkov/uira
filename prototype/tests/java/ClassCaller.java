@@ -47,6 +47,12 @@ public final class ClassCaller {
         that(zoo.Named.class.getMethod("title").getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface method result");
         that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.Nullable"), "@Nullable on a nullable result");
         that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedParameterTypes()[0].getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface parameter");
+        zoo.Named bad = new zoo.Named() {
+            public String title() { return null; }
+            public String rename(String to) { return null; }
+        };
+        try { app.MainFile.titleOf(bad); that(false, "null from a Java implementation"); }
+        catch (uira.rt.BoundaryViolation e) { that(true, "a Java implementation returning null is caught at the interface call"); }
         System.out.println("ClassCaller: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);
     }

@@ -1,0 +1,7 @@
+package bad
+interface I {
+    fn m() -> String
+}
+class C : I {
+    override fn m() -> ?String { return null }
+}

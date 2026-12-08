@@ -1,0 +1,10 @@
+package bad
+interface I {
+    fn m() -> Int
+}
+interface J {
+    fn m() -> String
+}
+class C : I, J {
+    override fn m() -> Int { return 1 }
+}
