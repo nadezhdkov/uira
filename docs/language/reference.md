@@ -1,0 +1,23 @@
+# Language reference
+
+**Status: design only.** This page will describe what the compiler accepts, as Harpia's reference does. Until a compiler
+exists, each section says where the decision lives and whether it is *proposed*, *provisional* or *open*. A tour in one
+example is in [docs/02-tour.md](../02-tour.md).
+
+| Section | Decision | Status |
+| ------- | -------- | ------ |
+| Files, packages, modules, visibility (`pub`, `private`) | [ADR 0004](../decisions/0004-visibility.md) | provisional |
+| `let`, `var`, expressions, control flow, `match` | [CHARTER](../../CHARTER.md) section 3 | proposed |
+| Numbers, overflow, `+%`, `Rune`, strings | [ADR 0005](../decisions/0005-numeric-semantics.md) | proposed |
+| Strings: `"{x}"`, `r"..."`, `"""..."""` | [CHARTER](../../CHARTER.md) section 3 and 6 | proposed |
+| `?T`, `some`, `none`, `??`, `.expect()` | [ADR 0001](../decisions/0001-boundary-guarantees.md) | proposed |
+| `Result`, `!T`, `try[E]`, `?`, success injection | [ADR 0003](../decisions/0003-results-and-success-injection.md) | provisional |
+| Records and enums | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | provisional |
+| Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
+| Classes, interfaces, `open` | [CHARTER](../../CHARTER.md) section 3 | proposed |
+| Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
+| Java interop: nullness, stubs, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | proposed |
+| Annotations | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
+| Concurrency: scopes as a library | [CHARTER](../../CHARTER.md) section 3 | provisional |
+
+When a section is implemented it gets its text here, with an example that is compiled by the tests.
