@@ -154,22 +154,29 @@ public final class JavaIndex implements AutoCloseable {
     }
 
     /**
-     * The abstract methods a class must implement to implement the interface `iface` (its own and its superinterfaces'), without the ones
-     * of `java.lang.Object` that an interface may redeclare (`equals`, `hashCode`, `toString`). A method the prototype cannot express is null in the list.
+     * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
+     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`).
      */
-    public List<Method> abstractMethods(String iface) {
-        List<Method> out = new ArrayList<>();
+    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc) {}
+
+    /**
+     * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
+     * declared twice appears twice), without the `Object` methods an interface may redeclare (`equals`, `hashCode`, `toString`).
+     */
+    public List<IfaceMethod> interfaceMethods(String iface) {
+        List<IfaceMethod> out = new ArrayList<>();
         Set<String> all = new LinkedHashSet<>(List.of(iface));
         all.addAll(superInterfaces(iface));
-        Set<String> seen = new HashSet<>();
         for (String c : all) {
             Optional<ClassModel> m = find(c);
             if (m.isEmpty()) continue;
             for (MethodModel mm : m.get().methods()) {
-                if (!mm.flags().has(AccessFlag.ABSTRACT) || mm.flags().has(AccessFlag.STATIC)) continue;
-                String key = mm.methodName().stringValue() + mm.methodType().stringValue();
-                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;") || !seen.add(key)) continue;
-                out.add(describe(c, true, mm, m.get()));
+                if (mm.flags().has(AccessFlag.STATIC) || !mm.flags().has(AccessFlag.PUBLIC) || mm.methodName().stringValue().startsWith("<")) continue;
+                String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
+                String key = name + desc;
+                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
+                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> !MethodSignature.parseFrom(a.signature().stringValue()).typeParameters().isEmpty()).orElse(false);
+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
             }
         }
         return out;

@@ -1,5 +1,7 @@
 package demo.gen;
 
+import java.util.List;
+
 /** Java interfaces that Uira classes implement (M2 PR 20): callbacks Java calls, with null, into code Uira wrote. */
 public final class Handlers {
     private Handlers() {}
@@ -29,6 +31,29 @@ public final class Handlers {
         T get();
     }
 
+    /** A default method that promises a non-null result: a Uira override cannot return `?String`. */
+    public interface Promising {
+        default @NonNull String label() { return "promise"; }
+    }
+
+    /** Two unrelated interfaces declare `get` with the same descriptor; only `Sure` promises non-null. The order of the supertypes must not matter. */
+    public interface Vague { String get(); }
+    public interface Sure { @NonNull String get(); }
+
+    /** A child supplies a default for the abstract method of its parent: the class need not write it. */
+    public interface Parent { String part(); }
+    public interface Child extends Parent { default String part() { return "default part"; } }
+
+    /** Two unrelated defaults with one descriptor: the class must choose. */
+    public interface DefA { default String who() { return "a"; } }
+    public interface DefB { default String who() { return "b"; } }
+
+    /** A method with type parameters of its own. */
+    public interface Poly { <T> T pick(T a); }
+
+    /** `List<String>` in and out. */
+    public interface Names { List<String> names(List<String> in); }
+
     public abstract static class Base {}
 
     public static String call(Handler h, String s) { return h.handle(s); }
@@ -38,4 +63,11 @@ public final class Handlers {
     public static String describe(Maybe m, @Nullable String s) { return m.describe(s); }
     public static String nameOf(Named n) { return n.name() + ":" + n.handle("x"); }
     public static void resetVia(Counter c) { c.reset(); }
+    public static String label(Promising p) { return p.label(); }
+    public static String get(Sure s) { return s.get(); }
+    public static String part(Child c) { return c.part(); }
+    public static String who(DefA a) { return a.who(); }
+    public static void run(Object o) {}
+    public static String which(Object o) { return "object"; }
+    public static String which(Handler h) { return "handler"; }
 }

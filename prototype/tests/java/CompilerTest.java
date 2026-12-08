@@ -371,6 +371,12 @@ public final class CompilerTest {
         rejects("java_iface_generic", "U0901", 3);        // generic Java interfaces come with lambdas
         rejects("java_class_super", "U0901", 3);          // a Java class cannot be extended yet
         rejects("java_iface_not_implemented", "U0203", 7);// `Plain` is not a `Handler`
+        rejects("java_iface_default_nullable", "U0229", 5);        // a default promises non-null: no `?String` override
+        rejects("java_iface_merged_nullness", "U0229", 5);         // `Vague` and `Sure` declare `get`: the promise of `Sure` binds
+        rejects("java_iface_merged_nullness_rev", "U0229", 5);     // ... in either order
+        rejects("java_iface_conflicting_defaults", "U0232", 3);    // two unrelated defaults: the class must choose
+        rejects("java_iface_method_generic", "U0901", 3);          // `<T> T pick(T)`
+        rejects("java_iface_type_args", "U0229", 5);               // `MutList[Int]` for Java's `List<String>`
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

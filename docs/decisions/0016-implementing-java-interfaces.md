@@ -6,24 +6,31 @@ Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Sho
 
 1. **A Java interface is a supertype like a Uira one.** `class Shout : Callbacks.Handler { ... }` and `class C : Base, Handlers.Counter`. A
    nested Java class is written `Outer.Inner` (`Callbacks.Handler`) in a type position, as the supertype list and any `let` or parameter type.
-2. **The class implements every abstract method**, its own and its superinterfaces' (U0232 otherwise). Default methods need no body.
-   `equals`, `hashCode` and `toString` redeclared by an interface are not required.
-3. **`override` is required** on each implementing method (U0225), as for a Uira interface, and an `override` with no method to override is U0226.
-4. **The signature must match the Java descriptor exactly** (U0229): `Int` is `int`, `String` is `String`; `Integer` is not `Int`.
+2. **What the class must write.** Every method of the interfaces and their superinterfaces is a *declaration*; the same name and descriptor
+   declared more than once is one group. A group must be implemented (U0232) when a most specific declaration (one no other declaring interface
+   extends) is abstract, or when two unrelated defaults compete (the JVM would fail at run time). A default that a child interface supplies for its
+   parent's abstract method is therefore not an obligation. `equals`, `hashCode` and `toString` an interface redeclares are ignored.
+3. **`override` is required** on a method that implements or overrides any declaration, defaults included (U0225); an `override` with nothing to
+   override is U0226.
+4. **The signature must fit every declaration of the group** (U0229), so the result does not depend on the order of the supertypes: the same
+   descriptor (`Int` is `int`, `Integer` is not `Int`), the same classes and type arguments (a `MutList[Int]` for Java's `List<String>` is rejected,
+   as is a read-only `[String]` for a `List<String>` Java may mutate), and the nullness rules of 5.
 5. **Nullness at the boundary** (ADR 0001):
-   - a parameter Java declares nullable (`@Nullable`, or a stub) must be written `?T`; a non-null `T` there is U0229;
+   - if any declaration lets Java pass null (`@Nullable`, or a stub) the parameter must be written `?T`;
    - an unannotated or non-null Java parameter may be written `T` or `?T`; as `T`, Java can still pass null, so **every Java-callable entry checks
-     its non-null reference parameters before the body** (`broken contract at pkg.Class.method(param)`; this is the check the emitter already does
-     for every function, method and constructor Java can call);
-   - the result may be `?T` unless the Java contract says non-null (U0229); an unannotated Java result accepts either.
-6. **A class of the program may be passed where its Java interface is expected**, and held in a variable of that interface type (`let h Handlers.Handler = Shout()`).
-   Java overloads are tried with exact classes first; a program class counts as its interfaces only to match a parameter.
-7. **Not yet** (U0901): generic Java interfaces or ones with a generic or varargs method (`Supplier<String>`, `Function`, `Hostile.Source<T>`), because
-   their methods are erased to `Object` and need bridge methods; extending a Java class; an interface extending interfaces. Lambdas arrive with the
+     its non-null reference parameters before the body** (`broken contract at pkg.Class.method(param)`; the check the emitter already does for every
+     function, method and constructor Java can call);
+   - the result may be `?T` unless any declaration promises non-null (U0229), default methods included; an unannotated Java result accepts either.
+6. **A class of the program may be passed where its Java interface is expected**, and held in a variable of that interface type
+   (`let h Handlers.Handler = Shout()`). Java overloads are tried exact first, then with `Int` to `Long` widening, and only last with a program class
+   for the interface it implements: an overload taking `Object` therefore still wins over one taking the interface, as for any other class.
+7. **Not yet** (U0901): an interface (or a superinterface) with a generic method (`<T> T get()`), a method of its class's type parameters
+   (`Supplier<String>`, `Function`, `Hostile.Source<T>`), varargs, or a type the compiler cannot express, because the erased method would need bridge
+   methods and Java could receive a value of another type; extending a Java class; an interface extending interfaces. Lambdas arrive with the
    generic functional interfaces (the next step of M2).
 
 ## Consequences
 
 - The corpus case `callback_null_argument` passes: Java calling `handle(null)` is stopped on entry and the body never runs.
-- `JavaIndex.abstractMethods` lists what a class must implement; `Module.ClassSym.javaSupers` records the Java interfaces a class implements,
+- `JavaIndex.interfaceMethods` lists every declaration (abstract or default) of an interface hierarchy; `Module.ClassSym.javaSupers` records the Java interfaces a class implements,
   so the verifier and the emitter know the class is a subtype of them.
