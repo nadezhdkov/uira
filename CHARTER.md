@@ -174,7 +174,7 @@ with arbitrary Java reflection or bytecode generation.
 Before M0 starts: a provisional JVM target, the emitted ABI, primitive boxing rules, the `Result` representation and
 wildcard capture are written down (ADRs 0002 and 0003).
 
-First M0 tasks, in order: (1) freeze the fixture's provisional ABI (descriptors, generic signatures, nullness, `Result`,
+First M0 tasks, in order: (1) freeze (done in ADR 0002, provisional) the fixture's provisional ABI (descriptors, generic signatures, nullness, `Result`,
 owner names); (2) build adversarial Java fixtures (null returns and elements, callbacks, wildcard capture, exception
 identity, constructor callbacks); (3) sketch versioned stubs (method descriptors plus nested type paths, conflicts are
 diagnostics); (4) compare bytecode tooling with tiny emitters (verifier-valid classes callable from Java, signatures
