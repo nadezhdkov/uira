@@ -1,0 +1,8 @@
+package bad
+open class A {
+    pub let x: Int = 1
+    init(n: Int) {}
+}
+class B : A {
+    init() { super(this.x) }
+}

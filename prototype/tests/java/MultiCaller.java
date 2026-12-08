@@ -12,7 +12,7 @@ public final class MultiCaller {
         that(util.MoreFile.later() == 42, "a forward reference to a file that comes later");
         that(util.SumFile.viaHidden() == 1, "a public function calls a private one of its file");
         Method hidden = util.SumFile.class.getDeclaredMethod("hidden");
-        that(Modifier.isPrivate(hidden.getModifiers()) && Modifier.isStatic(hidden.getModifiers()), "`private` is a private static method of the file class");
+        that(!Modifier.isPublic(hidden.getModifiers()) && !Modifier.isPrivate(hidden.getModifiers()) && Modifier.isStatic(hidden.getModifiers()), "`private` is a package-private static method of the file class (file-local is the compiler's rule, so classes of the file can call it)");
         Method total = util.SumFile.class.getMethod("total", int.class, int.class);
         that(Modifier.isPublic(total.getModifiers()), "`pub` is public");
         that(Modifier.isPublic(app.MainFile.class.getDeclaredMethod("localHelper").getModifiers()), "module-internal is emitted public (ADR 0004, provisional)");

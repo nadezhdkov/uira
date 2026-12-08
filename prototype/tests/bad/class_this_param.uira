@@ -1,0 +1,4 @@
+package bad
+class A {
+    fn f(this: String) -> Int { return 1 }
+}
