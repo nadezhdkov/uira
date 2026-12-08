@@ -11,6 +11,11 @@ public final class Syntax {
     public record Param(Pos pos, String name, TypeRef type) {}
 
     public sealed interface Expr { Pos pos(); }
+    /** `match x { P => e ... }`: an expression; every variant of the enum must be covered (U0212), or a `_` arm must be present. */
+    public record Match(Pos pos, Expr scrutinee, List<Arm> arms) implements Expr {}
+    /** `Shape.Circle(r)`, `Shape.Empty` (binders null when the variant has no parentheses) or `_` (variant null). A binder `_` ignores the component. */
+    public record Pattern(Pos pos, String enumName, String variant, List<String> binders, List<Pos> binderPos) {}
+    public record Arm(Pos pos, Pattern pattern, Expr body) {}
     /** `recv.name` (no parentheses): a component of a record. */
     public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
@@ -47,5 +52,8 @@ public final class Syntax {
     public record Import(Pos pos, String name) {}
     /** `record Point(x: Int, y: Int)`: immutable, structural equality, a real Java record in the class file. */
     public record RecordDecl(Pos pos, String name, List<Param> comps) {}
-    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records) {}
+    /** `enum Shape { Circle(r: Int)  Empty }`: a closed set of variants, each with its own components. */
+    public record EnumDecl(Pos pos, String name, List<Variant> variants) {}
+    public record Variant(Pos pos, String name, List<Param> comps) {}
+    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums) {}
 }

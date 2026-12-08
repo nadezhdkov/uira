@@ -1,0 +1,3 @@
+package bad
+enum E { A }
+record E(x: Int)

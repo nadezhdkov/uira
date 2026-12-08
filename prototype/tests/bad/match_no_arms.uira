@@ -1,0 +1,10 @@
+package bad
+enum Shape {
+    Circle(r: Int)
+    Rect(w: Int, h: Int)
+    Empty
+}
+fn f(s: Shape) {
+    match s {
+    }
+}

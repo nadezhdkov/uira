@@ -1,0 +1,4 @@
+package bad
+enum E {
+    A(x: Int, x: Int)
+}

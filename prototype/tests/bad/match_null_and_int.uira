@@ -1,0 +1,12 @@
+package bad
+enum Shape {
+    Circle(r: Int)
+    Rect(w: Int, h: Int)
+    Empty
+}
+fn f(s: Shape) {
+    let x = match s {
+        Shape.Empty => 1
+        _ => null
+    }
+}

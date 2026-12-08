@@ -1,0 +1,26 @@
+package app
+
+import geo.Shape
+import geo.Named
+import geo.area
+
+pub fn make() -> Shape {
+    return Shape.Circle(2)
+}
+
+pub fn empty() -> Shape {
+    return Shape.Empty
+}
+
+pub fn tag() -> Named {
+    return Named.Tag("t", null)
+}
+
+pub fn twice() -> Int {
+    return area(make()) * 2
+}
+
+fn main() {
+    println(make())
+    println(twice())
+}

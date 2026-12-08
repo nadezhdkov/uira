@@ -9,6 +9,7 @@ import java.util.*;
 public final class IrVerifier {
     private final List<String> problems = new ArrayList<>();
     private Set<Integer> proven = new HashSet<>();
+    private int firstLetOfFn;
     private Set<Integer> uninit = new HashSet<>();
     private String where = "";
 
@@ -30,7 +31,8 @@ public final class IrVerifier {
         if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
         boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
         // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
-        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), isMain ? 1 : fn.params().size());
+        firstLetOfFn = isMain ? 1 : fn.params().size();
+        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
 
@@ -182,8 +184,39 @@ public final class IrVerifier {
                     };
                     if (!ok) bad("argument " + k + " of `new " + n.cls() + "` is " + a.show() + " for " + p);
                 }
-                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !nr.cls().equals(n.cls())) bad("`new " + n.cls() + "` has type " + n.ty().show());
+                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("`new " + n.cls() + "` has type " + n.ty().show());
                 return n.ty();
+            }
+            case Ir.Instance n -> {
+                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("instance of " + n.cls() + " has type " + n.ty().show());
+                return n.ty();
+            }
+            case Ir.Match m -> {
+                Ty st = expr(m.scrutinee(), slots);
+                if (!(st instanceof Ty.Ref sr) || sr.nullable()) { bad("`match` on " + st.show()); return m.ty(); }
+                if (slots.containsKey(m.slot()) || m.slot() < firstLetOfFn) bad("the match temporary uses the live slot " + m.slot());
+                if (m.arms().isEmpty()) bad("a `match` without arms");
+                boolean wild = false;
+                Set<String> seen = new HashSet<>();
+                for (Ir.MatchArm arm : m.arms()) {
+                    if (wild) bad("an arm after the `_` arm");
+                    Map<Integer, Ty> armSlots = new HashMap<>(slots);
+                    armSlots.put(m.slot(), st);
+                    if (arm.variantCls() == null) wild = true;
+                    else {
+                        if (!arm.variantCls().startsWith(sr.cls() + "$")) bad("arm `" + arm.variantCls() + "` is not a variant of " + sr.cls());
+                        if (!seen.add(arm.variantCls())) bad("two arms for " + arm.variantCls());
+                    }
+                    for (Ir.Binding b : arm.bindings()) {
+                        if (arm.variantCls() == null) bad("a binding in the `_` arm");
+                        if (armSlots.containsKey(b.slot()) || b.slot() < firstLetOfFn) bad("binding `" + b.name() + "` uses the live slot " + b.slot());
+                        if (b.ty() == Ty.Prim.UNIT || b.ty() == Ty.Prim.NULL || b.ty() == Ty.Prim.ERROR) bad("binding `" + b.name() + "` has type " + b.ty().show());
+                        armSlots.put(b.slot(), b.ty());
+                    }
+                    Ty bt = expr(arm.body(), armSlots);
+                    if (m.ty() == Ty.Prim.UNIT ? bt != Ty.Prim.UNIT : !accepts(m.ty(), bt)) bad("an arm of type " + bt.show() + " in a `match` of type " + m.ty().show());
+                }
+                return m.ty();
             }
             case Ir.Print p -> {
                 Ty t = expr(p.arg(), slots);

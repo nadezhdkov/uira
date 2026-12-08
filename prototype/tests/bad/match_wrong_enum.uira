@@ -1,0 +1,13 @@
+package bad
+enum Shape {
+    Circle(r: Int)
+    Rect(w: Int, h: Int)
+    Empty
+}
+enum Color { Red }
+fn f(s: Shape) -> Int {
+    return match s {
+        Color.Red => 1
+        _ => 3
+    }
+}

@@ -101,6 +101,31 @@ public final class IrVerifierTest {
                 new Ir.Do(new Ir.New("t/P", "(I)V", List.of(i(1)), new Ty.Ref("t/P", true)))));
         that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Do(new Ir.Print(new Ir.New("t/P", "(I)V", List.of(i(1)), pt), true)))).isEmpty(),
                 "a record can be printed (through toString)");
+        Ty sh = new Ty.Ref("t/S", false);
+        Ir.Expr scr = new Ir.Local("s", 0, sh);
+        Ir.MatchArm circle = new Ir.MatchArm("t/S$Circle", List.of(new Ir.Binding(2, "r", INT, "r")), new Ir.Local("r", 2, INT));
+        Ir.MatchArm empty = new Ir.MatchArm("t/S$Empty", List.of(), i(0));
+        Ir.MatchArm wild = new Ir.MatchArm(null, List.of(), i(9));
+        that(IrVerifier.verify(file(INT, List.of(p("s", sh)), new Ir.Return(new Ir.Match(scr, 1, List.of(circle, empty), INT)))).isEmpty(), "a match with a binding");
+        that(IrVerifier.verify(file(INT, List.of(p("s", sh)), new Ir.Return(new Ir.Match(scr, 1, List.of(circle, wild), INT)))).isEmpty(), "a match with a `_` arm");
+        rejects("a match on a nullable value", "`match` on", file(INT, List.of(p("s", new Ty.Ref("t/S", true))),
+                new Ir.Return(new Ir.Match(new Ir.Local("s", 0, new Ty.Ref("t/S", true)), 1, List.of(wild), INT))));
+        rejects("an arm of another class", "is not a variant of", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 1, List.of(new Ir.MatchArm("t/Other$X", List.of(), i(1)), wild), INT))));
+        rejects("two arms for one variant", "two arms", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 1, List.of(empty, empty, wild), INT))));
+        rejects("an arm after the wildcard", "after the `_` arm", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 1, List.of(wild, empty), INT))));
+        rejects("an arm of the wrong type", "in a `match` of type", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 1, List.of(new Ir.MatchArm(null, List.of(), new Ir.Lit("x", STR))), INT))));
+        rejects("a binding on a live slot", "live slot", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 1, List.of(new Ir.MatchArm("t/S$Circle", List.of(new Ir.Binding(0, "r", INT, "r")), i(1)), wild), INT))));
+        rejects("a match temporary on a parameter slot", "live slot", file(INT, List.of(p("s", sh)),
+                new Ir.Return(new Ir.Match(scr, 0, List.of(wild), INT))));
+        rejects("a binding read outside its arm", "not in scope", file(INT, List.of(p("s", sh)),
+                new Ir.Do(new Ir.Match(scr, 1, List.of(circle, wild), INT)), new Ir.Return(new Ir.Local("r", 2, INT))));
+        rejects("an instance typed as another class", "instance of", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Instance("t/S$Empty", STR))));
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));

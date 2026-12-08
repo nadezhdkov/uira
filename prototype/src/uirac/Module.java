@@ -32,6 +32,34 @@ public final class Module {
         RecordSym(Unit unit, Syntax.RecordDecl ast) { this.unit = unit; this.ast = ast; this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name(); }
     }
 
+    /** An enum and its variants (components resolved by the checker of its file). */
+    public static final class VariantSym {
+        final Syntax.Variant ast;
+        final String name, cls;
+        List<Ir.Param> comps = List.of();
+        VariantSym(Syntax.Variant ast, String enumCls) { this.ast = ast; this.name = ast.name(); this.cls = enumCls + "$" + ast.name(); }
+    }
+    public static final class EnumSym {
+        final Unit unit;
+        final Syntax.EnumDecl ast;
+        final String cls;
+        final List<VariantSym> variants = new ArrayList<>();
+        EnumSym(Unit unit, Syntax.EnumDecl ast) {
+            this.unit = unit; this.ast = ast;
+            this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+            for (Syntax.Variant v : ast.variants()) variants.add(new VariantSym(v, cls));
+        }
+        VariantSym variant(String name) { for (VariantSym v : variants) if (v.name.equals(name)) return v; return null; }
+    }
+
+    private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
+    private final Map<String, EnumSym> enumsByClass = new HashMap<>();
+    private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
+    EnumSym enumOf(String pkg, String name) { var m = enumsByPackage.get(pkg); return m == null ? null : m.get(name); }
+    EnumSym enumByClass(String cls) { return enumsByClass.get(cls); }
+    EnumSym enumSymOf(Syntax.EnumDecl e) { return enumSymOf.get(e); }
+    Collection<EnumSym> enumsOf(String pkg) { var m = enumsByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
     private final Map<String, Map<String, RecordSym>> recordsByPackage = new HashMap<>();
     private final Map<String, RecordSym> recordsByClass = new HashMap<>();
     private final Map<Syntax.RecordDecl, RecordSym> recordSymOf = new IdentityHashMap<>();
@@ -103,7 +131,24 @@ public final class Module {
             }
         }
         for (Unit u : units) {
+            Map<String, EnumSym> m = enumsByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                EnumSym s = new EnumSym(u, e);
+                enumSymOf.put(e, s);
+                EnumSym old = m.get(e.name());
+                RecordSym rec = recordOf(u.pkg(), e.name());
+                if (old != null || rec != null) {
+                    diags.add(Diag.at("U0207", e.pos(), "`" + e.name() + "` is already declared in package `" + u.pkg() + "`").withFile(u.fileName()));
+                    continue;
+                }
+                m.put(e.name(), s);
+                enumsByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
             for (Syntax.Fn fn : u.ast().fns()) {
+                EnumSym en = enumOf(u.pkg(), fn.name());
+                if (en != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as an enum in package `" + u.pkg() + "`").withFile(u.fileName()));
                 RecordSym r = recordOf(u.pkg(), fn.name());
                 if (r != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as a record in package `" + u.pkg() + "`").withFile(u.fileName()));
             }

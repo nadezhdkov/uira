@@ -1,0 +1,9 @@
+package bad
+enum Shape {
+    Circle(r: Int)
+    Rect(w: Int, h: Int)
+    Empty
+}
+fn f() -> Shape {
+    return Shape.Rect(1)
+}
