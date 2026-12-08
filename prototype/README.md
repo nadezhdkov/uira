@@ -53,5 +53,5 @@ Stubs are read without library coordinates or versions (type paths, `field` and 
 read by simple name; `@NullMarked`-style defaults are not.
 `Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No `Result`, lambdas or `double`. A class may implement a non-generic Java interface (ADR 0016). Java arrays are `Array[T]`
 (ADR 0014): they come from Java and go to Java, since Uira cannot create one yet; `char[]`, `byte[]`, `short[]`, `float[]` and `double[]` are not expressible.
-Overloads are resolved by exact argument shape, then with the `Int` to `Long` widening, and only then by packing varargs. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+Overloads follow Java: subtyping and `Int` to `Long` widening, then boxing, then varargs packing; the most specific wins, otherwise U0204 ([ADR 0017](../docs/decisions/0017-java-overload-resolution.md)). `Boundary` and the annotations come from `fixtures/abi-ref`, the
 hand-written runtime of ADR 0002.

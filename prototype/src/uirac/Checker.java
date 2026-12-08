@@ -821,7 +821,7 @@ public final class Checker {
             return;
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
-            boolean sub = module.isSubclass(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
+            boolean sub = isSub(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
             if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
             if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
                 report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
@@ -1549,7 +1549,7 @@ public final class Checker {
             default -> {   // == and !=
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
-                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
+                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || isSub(a.cls(), c.cls()) || isSub(c.cls(), a.cls()));
                 if ((lt instanceof Ty.Ref la && !la.args().isEmpty() || rt instanceof Ty.Ref ra && !ra.args().isEmpty()) && lt != Ty.Prim.NULL && rt != Ty.Prim.NULL) {
                     report(Diag.at("U0901", b.pos(), "`==` on a collection is not supported yet", "compare the elements in a loop (ADR 0006 leaves collection equality open)"));
                     return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
@@ -1711,31 +1711,38 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
-        // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
+        // Java's phases: subtyping and `Int` to `Long` first, then boxing; within a phase the most specific overload wins; the null checks come after, so the message is about nullness.
         Ty.Ref recvTy = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() ? rr : null;      // `MutMap[K, V]`: a type parameter parameter is the argument
-        List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
-            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), false)) return false;
-            return true;
-        }).toList();
-        if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // only then the implicit widening `Int` to `Long`: `Math.abs(1)` is the `int` overload, `Math.abs(1L)` the `long` one
-            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true)) return false;
-            return true;
-        }).toList();
-        if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // last, a class of the program for the interface it implements (`Runtime` before `Object` is not a guess)
-            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true, true)) return false;
-            return true;
-        }).toList();
+        Map<List<Ty>, JavaIndex.Method> byShape = new IdentityHashMap<>();
+        List<List<Ty>> shapes = new ArrayList<>();
+        List<JavaIndex.Method> fit = List.of();
+        for (boolean boxing : new boolean[] {false, true}) {
+            shapes.clear(); byShape.clear();
+            for (JavaIndex.Method m : candidates) {
+                List<Ty> ps = new ArrayList<>();
+                boolean ok = true;
+                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                if (ok) { shapes.add(ps); byShape.put(ps, m); }
+            }
+            if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }
+        }
         boolean packed = false;
         if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
-            for (boolean[] mode : new boolean[][] {{false, false}, {true, false}, {true, true}}) {       // exact, then `Int` to `Long`, then a program class for its interface
+            for (boolean boxing : new boolean[] {false, true}) {
                 if (!fit.isEmpty()) break;
-                fit = varargs.stream().filter(m -> {
+                shapes.clear(); byShape.clear();
+                int width = args.size();                                  // specificity compares the same number of parameters for every candidate, even with no argument for the tail
+                for (JavaIndex.Method m : varargs) width = Math.max(width, m.params().size());
+                for (JavaIndex.Method m : varargs) {
                     int n = m.params().size();
-                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), mode[0], mode[1])) return false;
+                    List<Ty> ps = new ArrayList<>();
+                    boolean ok = true;
+                    for (int k = 0; k < n - 1 && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
-                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), mode[0], mode[1])) return false;
-                    return true;
-                }).toList();
+                    for (int k = n - 1; k < width && ok; k++) { ps.add(elem); ok = k >= args.size() || sameShape(elem, args.get(k).ty(), boxing); }      // fixed parameters, then the element type up to a common width
+                    if (ok) { shapes.add(ps); byShape.put(ps, m); }
+                }
+                if (!shapes.isEmpty()) fit = mostSpecific(shapes).stream().map(byShape::get).toList();
             }
             packed = !fit.isEmpty();
         }
@@ -1815,18 +1822,56 @@ public final class Checker {
      */
     private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
 
-    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+    /** Is class `a` the same as `b`, a subclass or an implementation of it (program classes and Java ones), or is `b` `Object`? */
+    private boolean isSub(String a, String b) { return module.isSubclass(a, b) || java.subtype(a, b); }
 
-    private boolean sameShape(Ty param, Ty arg, boolean widening) { return sameShape(param, arg, widening, false); }
-
-    private boolean sameShape(Ty param, Ty arg, boolean widening, boolean subtypes) {
-        if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
-        if (param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
+    /**
+     * Can an argument of type `arg` go to a parameter of type `param`, in the phase being tried? Java's phases: (1) subtyping and primitive widening
+     * (`Int` to `Long`), (2) also boxing (`Int` for an `Object`). Nullness is checked later, by `assign`, with its own message.
+     */
+    private boolean sameShape(Ty param, Ty arg, boolean boxing) {
+        if (param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+        if (boxing && param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
         // A read-only `[T]` goes to `Object` or `Iterable` (raw or typed: `assign` compares the type arguments); a typed `List<T>` is
         // matched too, so `assign` can say why a view is not a `MutList[T]`.
         if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList()) return listMayFlowTo(p.cls()) || !p.args().isEmpty() && p.cls().equals(Ty.LIST);
-        if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object") || subtypes && module.isSubclass(a.cls(), p.cls()));     // a class of the program may be passed as the Java interface it implements, once nothing else fits
+        if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || isSub(a.cls(), p.cls()));
         return param == arg;
+    }
+
+    /**
+     * Does the argument fit parameter `k` of `m`, whose type after substituting the receiver's type arguments is `p`? A parameter declared as a reference
+     * (`T`) that became a primitive (`Box<Long>`, `Long` is `Long`) is still a boxed value for Java: it needs the boxing phase, so `set(long)` wins over `set(T)`.
+     */
+    private boolean fits(JavaIndex.Method m, int k, Ty p, Ty arg, boolean boxing) {
+        if (p instanceof Ty.Prim && m.params().get(k) instanceof Ty.Ref) return boxing && (p == arg || p == Ty.Prim.LONG && arg == Ty.Prim.INT);      // an `Int` still goes to a `Long` element, as before
+        return sameShape(p, arg, boxing);
+    }
+
+    /** Is a parameter of type `x` at least as specific as one of type `y` (a subtype, or `Int` for `Long`)? */
+    private boolean atLeastAsSpecific(Ty x, Ty y) {
+        if (x == y) return true;
+        if (x == Ty.Prim.INT && y == Ty.Prim.LONG) return true;
+        return x instanceof Ty.Ref a && y instanceof Ty.Ref b && (a.cls().equals(b.cls()) || isSub(a.cls(), b.cls()));
+    }
+
+    /**
+     * Java's most specific method (JLS 15.12.2.5): the applicable one whose parameters are all at least as specific as every other's.
+     * With no such method the overloads are ambiguous and every candidate is returned, so the caller reports it. Several equally specific
+     * methods (the same parameters, seen through different owners) are one: the first.
+     */
+    private List<List<Ty>> mostSpecific(List<List<Ty>> shapes) {
+        if (shapes.size() <= 1) return shapes;
+        for (List<Ty> m : shapes) {
+            boolean best = true;
+            for (List<Ty> o : shapes) {
+                if (o == m) continue;
+                for (int k = 0; k < m.size() && best; k++) best = atLeastAsSpecific(m.get(k), o.get(k));
+                if (!best) break;
+            }
+            if (best) return List.of(m);
+        }
+        return shapes;
     }
 
     static String descriptor(Ty t) {

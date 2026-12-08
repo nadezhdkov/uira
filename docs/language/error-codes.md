@@ -27,7 +27,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0201 | Unknown name, function or type |
 | U0202 | Type mismatch |
 | U0203 | A Java class has no such method (or no overload for these argument types), or no such public field; a static field read from an object, or an instance field from the class |
-| U0204 | Wrong number of arguments, or an ambiguous overload |
+| U0204 | Wrong number of arguments, or an ambiguous overload (no Java overload is more specific than all the others, [ADR 0017](../decisions/0017-java-overload-resolution.md)) |
 | U0205 | (unused: merged into U0207; codes are never reused) |
 | U0206 | Name already defined in this scope |
 | U0207 | Two declarations of the same name in one package, in one file or two |

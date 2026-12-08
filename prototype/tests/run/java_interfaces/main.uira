@@ -1,6 +1,7 @@
 package java_interfaces
 
 import demo.gen.Handlers
+import java.lang.CharSequence
 
 class Shout : Handlers.Handler {
     init() { }
@@ -89,6 +90,26 @@ fn more() {
     println(Handlers.get(Pair()) ?? "")
     println(Handlers.which(Both()) ?? "")
     println(Handlers.which(Plain()) ?? "")
+    overloads()
+}
+
+// Java picks the most specific overload: the String one for a String, `int` before `long` before the boxed Object, the interface before Object.
+fn overloads() {
+    println(Handlers.kind("x") ?? "")
+    println(Handlers.kind(Plain()) ?? "")
+    println(Handlers.num(1) ?? "")
+    println(Handlers.num(1L) ?? "")
+    println(Handlers.num(true) ?? "")
+    let c CharSequence = "s"
+    println(Handlers.kind(c) ?? "")
+    println(Handlers.va("a", "b") ?? "")
+    println(Handlers.va("a") ?? "")
+    println(Handlers.va() ?? "")
+    println(Handlers.va(1, 2) ?? "")
+    println(Handlers.tail() ?? "")
+    println(Handlers.coll(["a"]) ?? "")
+    let b = Handlers.boxLong()
+    if b != null { println(b.set(1L) ?? "") }
 }
 
 fn main() {

@@ -78,6 +78,34 @@ public final class Handlers {
     public static String part(Child c) { return c.part(); }
     public static String who(DefA a) { return a.who(); }
     public static String hand(Handler... hs) { return "n=" + hs.length; }
+    public static String kind(Object o) { return "object"; }
+    public static String kind(CharSequence c) { return "charseq"; }
+    public static String kind(String s) { return "string"; }
+    public static String num(long n) { return "long"; }
+    public static String num(Object o) { return "object"; }
+    public static String num(int n) { return "int"; }
+    public static String amb(String s) { return "s"; }
+    public static String amb(StringBuilder b) { return "b"; }
+    public static String two(Handler a, Object b) { return "ho"; }
+    public static String two(Object a, Handler b) { return "oh"; }
+    public static String va(String a, String... r) { return "ss" + r.length; }
+    public static String va(Object... r) { return "o" + r.length; }
+    public static String tail(Object... r) { return "tailO"; }
+    public static String tail(String... r) { return "tailS"; }
+    public static String tail2(String... r) { return "tail2S"; }
+    public static String tail2(StringBuilder... r) { return "tail2B"; }
+    public static String amb2(int a, long b) { return "il"; }
+    public static String amb2(long a, int b) { return "li"; }
+    public static String coll(Object o) { return "object"; }
+    public static String coll(Iterable<String> c) { return "iterable"; }
+
+    /** `set(T)` and `set(long)`: for a `Box<Long>` the `T` one needs boxing. */
+    public static final class Box<T> {
+        public String set(T v) { return "T"; }
+        public String set(long v) { return "long"; }
+    }
+    public static Box<Long> boxLong() { return new Box<>(); }
+
     public static String which(Object o) { return "object"; }
     public static String which(Handler h) { return "handler"; }
 }

@@ -10,6 +10,19 @@ UP
 default part
 kind
 pair
+handler
 object
+string
 object
+int
+long
+object
+charseq
+ss1
+ss0
+o0
+o2
+tailS
+iterable
+long
 n=2
