@@ -86,6 +86,8 @@ public final class Boxes {
     public static class Loose<T> {
         private final Object v;
         public <U extends T> Loose(U v) { this.v = v; }
+        public <U extends Number> void bounded(Sink<U> other) {}
+        public <U, V extends U> void viaBound(Sink<U> dst, V value) { dst.v = value; }
         public @NonNull Object get() { return v; }
     }
     public static class Sink<T> {

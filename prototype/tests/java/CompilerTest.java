@@ -422,6 +422,8 @@ public final class CompilerTest {
         rejects("construct_method_bound", "U0203", 6);             // `<U extends T> Loose(U)`: not expressible, so no constructor fits
         rejects("method_type_link", "U0203", 7);                   // `<U> put(Sink<U>, U)` links two parameters: not expressible
         rejects("method_type_shared", "U0203", 7);                 // `<U> both(U, U)`
+        rejects("method_type_bound_nested", "U0203", 7);           // `<U extends Number> bounded(Sink<U>)`: the bound is lost in a raw `Sink`
+        rejects("method_type_bound_link", "U0203", 7);             // `<U, V extends U> viaBound(Sink<U>, V)`: linked through the bound
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface

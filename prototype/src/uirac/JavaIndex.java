@@ -418,9 +418,19 @@ public final class JavaIndex implements AutoCloseable {
             // A type parameter of the method that two parameters mention (`<U> put(C<U> dst, U v)`, `<T> copy(List<? super T>, List<? extends T>)`) is the link that
             // makes the call safe; erased to `Object` and raw types it is lost, so such a method is not expressible yet. One parameter alone (`<T> sort(List<T>)`) is safe.
             List<String> mtps = msig.typeParameters().stream().map(Signature.TypeParam::identifier).toList();
-            for (String id : mtps) {
-                List<String> one = List.of(id);
+            for (Signature.TypeParam mp : msig.typeParameters()) {
+                List<String> one = List.of(mp.identifier());
                 if (msig.arguments().stream().filter(a -> mentions(a, one)).count() > 1) return null;
+                List<Signature.RefTypeSig> bs = new ArrayList<>();
+                mp.classBound().ifPresent(bs::add);
+                bs.addAll(mp.interfaceBounds());
+                bs.removeIf(b -> b instanceof Signature.ClassTypeSig ct && ct.className().equals("java/lang/Object") && ct.typeArgs().isEmpty());
+                // `<V extends U>`: the link goes through the bound.
+                List<String> others = mtps.stream().filter(x -> !x.equals(mp.identifier())).toList();
+                if (bs.stream().anyMatch(b -> mentions(b, others))) return null;
+                // `<U extends Number> f(C<U>)`: erased to a raw `C`, the bound that the argument must satisfy is lost (a self-bound such as `T extends Comparable<? super T>` is the usual `sort(List<T>)`).
+                boolean nested = msig.arguments().stream().anyMatch(a -> !(a instanceof Signature.TypeVarSig) && mentions(a, one));
+                if (nested && bs.stream().anyMatch(b -> !mentions(b, one))) return null;
             }
         }
         if (msig != null && !typeParams(cm).isEmpty())            // `<U extends T> C(U v)`: a type parameter of the method bounded by one of the class's would be read as `Object`
