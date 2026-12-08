@@ -10,6 +10,26 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | M3 | Backend integration | not started |
 | M4 | v1 readiness | not started |
 
+## M1 plan (from round 14, [ADR 0012](decisions/0012-annotations.md))
+
+The prototype is **evolved, not thrown away**: its class-file reading and writing, fixtures and golden tests stay; its single-file
+assumptions are replaced. Every PR carries positive tests, one negative test per diagnostic, Java interop coverage, docs and the existing
+checks; parser changes carry truncation tests (cut every program at every character: no crash, no hang).
+
+| # | PR | Notes |
+|---|---|---|
+| 1 | Feature and operator matrix, annotation decision, executable acceptance corpus | docs and tests only |
+| 2 | **Multi-file symbol collection, signatures and name resolution** | riskiest: forward references, recursion, owner collisions |
+| 3 | Checked IR separate from emission | keep round-trip goldens and verifier tests |
+| 4 | Dependency-free runtime (`uira-runtime`) | boundary failures and `Panic` |
+| 5 | Integer operations and conversions | overflow, division edges, wrapping operators |
+| 6 | Control flow and definite assignment | loops, exits, merge points |
+| 7 | Records | constructors, equality, hashing, display, Java reflection |
+| 8 | Sealed enums with data and exhaustive `match` | payloads, Java switches |
+| 9 | Classes, constructors and methods | initialization, visibility, Java calls |
+| 10 | Annotation foundation | resolution, targets, retention, parameter and type-use emission, record propagation |
+| 11 | CLI and the M1 gate | multi-file compile and run, deterministic diagnostics, Java 21 verification |
+
 ## M0 tasks
 
 | # | Task | Status |
