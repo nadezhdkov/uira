@@ -33,6 +33,12 @@ fn main() {
     var sum = 0
     for n in nums { sum = sum + n }
     println(sum)
+    println("{nums.contains(7)} {nums.contains(8)}")              // an `Object` parameter takes the boxed value
+
+    let byId = MutMap[Int, String]()
+    byId.put(1, "one")
+    println(byId.get(1) ?? "?")
+    println(byId.containsKey(2))
 
     let longs = MutList[Long]()
     longs.add(3000000000L)

@@ -3,7 +3,7 @@
 **Status: a plan, with its tests written first.** M1 is "Executable core: the CLI compiles multi-file programs with control flow,
 records, enums, classes and checked arithmetic; positive and negative tests pass" (CHARTER section 5). This page says exactly what is in
 M1, what is not (and which error it gives), and which small decisions this pull request proposes. The acceptance corpus that M1 must pass
-is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
+is in [`tests/m1`](../../tests/m1/README.md); the gate (`make m1`) runs all of it and passes since PR 15.
 
 ## Features
 

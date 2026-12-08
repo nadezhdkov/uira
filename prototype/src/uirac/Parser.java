@@ -636,14 +636,16 @@ public final class Parser {
                         Expr built = null;
                         if (is("[") && peek().pos.line() == lastLine() && Character.isUpperCase(t.text.charAt(0))) {      // `MutList[String]()`: a type with arguments, called
                             int save = i;
+                            List<TypeRef> targs = null;
                             try {
                                 i++;
-                                List<TypeRef> targs = new ArrayList<>();
-                                do { targs.add(type()); } while (accept(","));
+                                List<TypeRef> found = new ArrayList<>();
+                                do { found.add(type()); } while (accept(","));
                                 expect("]");
-                                if (is("(") && peek().pos.line() == lastLine()) { i++; built = new Construct(t.pos, t.text, targs, args()); }
+                                if (is("(") && peek().pos.line() == lastLine()) { i++; targs = found; }
                             } catch (ParseError e) { /* not a type list: it was a name */ }
-                            if (built == null) i = save;
+                            if (targs == null) i = save;
+                            else built = new Construct(t.pos, t.text, targs, args());          // from here on it is a construction: its errors are reported as they are
                         }
                         yield built != null ? built : new Name(t.pos, t.text);
                     }

@@ -113,6 +113,9 @@ public final class CompilerTest {
         rejects("mut_ctor_args", "U0204", 3);
         rejects("mut_arg_type", "U0202", 4);
         rejects("mut_nullable_use", "U0304", 3);
+        rejects("mut_putall", "U0901", 5);
+        rejects("prim_type_args", "U0901", 2);
+        rejects("mut_ctor_error", "U0101", 3);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);

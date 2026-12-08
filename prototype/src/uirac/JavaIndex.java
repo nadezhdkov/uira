@@ -16,8 +16,9 @@ public final class JavaIndex implements AutoCloseable {
     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
     public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
                          List<Integer> paramVars, int retVar) {
-        /** Does any parameter or the result have the type of one of the declaring class's type parameters (`E` of `List<E>`)? */
-        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v >= 0); }
+        /** Does any parameter or the result mention the declaring class's type parameters (`E` of `List<E>`)? A parameter that does so inside another type (`Map<? extends K, ? extends V>`) is -2 in `paramVars`. */
+        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
+        public boolean hasNestedParam() { return paramVars.contains(-2); }
     }
 
     /** An element of an annotation type: its name, the descriptor of its value and whether it has a default. */
@@ -160,6 +161,17 @@ public final class JavaIndex implements AutoCloseable {
         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
     }
 
+    /** Does the signature mention one of the class's type parameters anywhere inside it? */
+    private static boolean mentions(Signature s, List<String> tps) {
+        return switch (s) {
+            case Signature.TypeVarSig tv -> tps.contains(tv.identifier());
+            case Signature.ArrayTypeSig at -> mentions(at.componentSignature(), tps);
+            case Signature.ClassTypeSig ct -> ct.typeArgs().stream().anyMatch(a -> a instanceof Signature.TypeArg.Bounded b && mentions(b.boundType(), tps))
+                    || ct.outerType().map(o -> mentions(o, tps)).orElse(false);
+            default -> false;
+        };
+    }
+
     private Method describe(String owner, boolean iface, MethodModel mm, ClassModel cm) {
         String desc = mm.methodType().stringValue();
         MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
@@ -182,7 +194,11 @@ public final class JavaIndex implements AutoCloseable {
         if (!tps.isEmpty() && sig.isPresent() && !mm.flags().has(AccessFlag.STATIC)) {
             MethodSignature ms = MethodSignature.parseFrom(sig.get().signature().stringValue());
             if (ms.arguments().size() == params.size())
-                for (int k = 0; k < params.size(); k++) if (ms.arguments().get(k) instanceof Signature.TypeVarSig tv) vars.set(k, tps.indexOf(tv.identifier()));
+                for (int k = 0; k < params.size(); k++) {
+                    Signature a = ms.arguments().get(k);
+                    if (a instanceof Signature.TypeVarSig tv) vars.set(k, tps.indexOf(tv.identifier()));
+                    else if (mentions(a, tps)) vars.set(k, -2);
+                }
             if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
         }
         return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,

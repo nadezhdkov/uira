@@ -442,6 +442,8 @@ public final class Checker {
     }
 
     private Ty type(TypeRef t) {
+        if (!t.args().isEmpty() && !t.name().equals("[]") && Ty.mutNamed(t.name()) == null)
+            return unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `MutList`, `MutMap` and `MutSet` take type arguments)");
         return switch (t.name()) {
             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
             case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
@@ -460,7 +462,6 @@ public final class Checker {
                     for (TypeRef a : t.args()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) yield Ty.Prim.ERROR; targs.add(x); }
                     yield new Ty.Ref(mk.iface(), t.nullable(), targs, false);
                 }
-                if (!t.args().isEmpty()) yield unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `MutList`, `MutMap` and `MutSet` take type arguments)");
                 String c = classes.get(t.name());
                 if (c == null) { report(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
                 yield new Ty.Ref(c, t.nullable());
@@ -1479,6 +1480,10 @@ public final class Checker {
         JavaIndex.Method m = fit.get(0);
         // A receiver with type arguments (`MutMap[K, V]`): the parameters and the result that are the class's type parameters take them.
         Ty.Ref generic = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() && m.generic() ? rr : null;
+        if (generic != null && m.owner().equals(owner) && m.hasNestedParam()) {         // `putAll(Map<? extends K, ? extends V>`: Java's constraint cannot be checked yet, so the call is refused rather than unchecked
+            report(Diag.at("U0901", c.pos(), "`" + c.name() + "` takes a type built from the type parameters of `" + owner.substring(owner.lastIndexOf('/') + 1) + "`: not supported yet"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
         if (generic != null && !m.owner().equals(owner)) {
             report(Diag.at("U0901", c.pos(), "`" + c.name() + "` is declared by `" + m.owner().substring(m.owner().lastIndexOf('/') + 1) + "`, a generic supertype of `" + owner.substring(owner.lastIndexOf('/') + 1) + "`: not supported yet"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1486,6 +1491,10 @@ public final class Checker {
         for (int k = 0; k < args.size(); k++) {
             int var = generic == null ? -1 : m.paramVars().get(k);
             Ty want = var >= 0 ? generic.args().get(var) : m.params().get(k);
+            if (var < 0 && want instanceof Ty.Ref wo && wo.cls().equals("java/lang/Object") && (args.get(k).ty() == Ty.Prim.INT || args.get(k).ty() == Ty.Prim.BOOL || args.get(k).ty() == Ty.Prim.LONG)) {
+                args.set(k, boxed(args.get(k)));                  // an `Object` parameter takes the boxed value
+                continue;
+            }
             assign(want, args.get(k).ty(), c.args().get(k).pos());
             args.set(k, var >= 0 ? boxed(widen(want, args.get(k))) : widen(want, args.get(k)));
         }
@@ -1518,6 +1527,7 @@ public final class Checker {
 
     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+        if (param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
         if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList() && p.args().isEmpty()) return listMayFlowTo(p.cls());
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
