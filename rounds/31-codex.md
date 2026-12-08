@@ -1,0 +1,23 @@
+**BLOCKING**
+
+- **P1 — Field lookup can put null into a non-null `String` without checking.** [JavaIndex.java:194](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/JavaIndex.java:194) uses breadth-first traversal, whereas JVM field resolution searches an interface’s ancestors before proceeding to the superclass. Example: `C extends B implements I`, `I extends J`, with `B.x = "safe"` a constant and `J.x = null` a non-constant static final field, both `String`. The index selects `B.x`, assigning non-null `String` with `checked=false`; the emitted `getstatic C.x` resolves to `J.x`. **Confirmed in memory: compiler reports unchecked non-null String; JVM returns null.** Static/instance disagreements can similarly cause `IncompatibleClassChangeError`.
+
+- **P2 — The advertised `[T] → Iterable[T]` conversion is unreachable for Java calls.** The change in [Checker.java:684](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/Checker.java:684) permits assignment, but overload filtering in `sameShape` rejects `List` versus parameterized `Iterable` before assignment runs. Confirmed: `[String]` matches raw `Iterable`, but not `Iterable[String]`. Reading signatures therefore breaks previously accepted calls to Java `Iterable<String>` parameters, contrary to the changelog. Update overload filtering alongside assignment.
+
+- **P2 — `override` depends on stub loading order.** [JavaIndex.java:448](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/JavaIndex.java:448) retains the first same-value contract with `putIfAbsent`, losing a subsequent `override`. Against `Generic.annotated`, loading `nonnull` then `nonnull override` produces a conflict; reversing them succeeds with a checked read. **Confirmed both orders.** Merge the override flags deterministically; contradictory Java annotations should still remain conflicts.
+
+- **P2 — Accepted leading-zero indices silently lose contracts.** [JavaIndex.java:445](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/JavaIndex.java:445) validates indices numerically but stores their original spelling. `return<00> nullable` passes validation, yet lookup uses `return<0>`. Confirmed: zero diagnostics and `?MutList[String]`, instead of nullable elements. The same problem affects `param 00`. Normalize indices or reject noncanonical spellings.
+
+**NON-BLOCKING**
+
+- **Collection nullness checks look sound in the inspected read paths.** Iteration checks non-null elements before casting/unboxing. Contracted generic `get` checks its result; uncontracted reference results remain nullable. Nullable element types disable the non-null check and retain nullable results. Nested map/list reads apply these rules at each read. Exact argument equality prevents `MutList[?String]` flowing directly into `MutList[String]`. `contains` returns a boolean rather than exposing an element as `T`.
+
+- **Wrong-class elements produce `ClassCastException`, not a boundary violation.** This includes polluted generic results, nested collection casts, and casts before primitive unboxing. That behavior is explicitly accepted in [ADR 0006](/home/hope/Documents/projects/uira-stub-paths/docs/decisions/0006-collections.md:22), so it is not a new blocker. Null checks still precede unboxing where a non-null result is supported.
+
+- **Synthetic-parameter annotation mapping remains incomplete.** [JavaIndex.java:355](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/JavaIndex.java:355) copies annotation indices directly; dropping a mismatched generic signature does not realign annotations for hidden constructor parameters. Constructors are currently unavailable to Uira, making this deferred work. `INNER_TYPE` paths are explicitly ignored and documented.
+
+- **The remaining conservative fallbacks are reasonable.** Raw types cannot accept `<i>` paths; stepping into a type variable or indexing a wildcard is rejected. Generic fields whose type is a variable remain erased rather than being incorrectly specialized. Contradictory annotations survive `override`. Bridge propagation remains an existing documented limitation.
+
+- **Docs need a small correction.** The changelog says a `nonnull` path contract “makes the elements `?T`”; only `nullable` does. The `poisonedList()` fixture move correctly separates a broken default non-null element promise from the explicitly nullable `listWithNull` contract.
+
+Review was read-only. Findings combine source tracing with in-memory probes using the existing compiler build; I did not rebuild or run the file-writing test suite.
