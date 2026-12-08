@@ -45,6 +45,8 @@ public final class Syntax {
     public record NullLit(Pos pos) implements Expr {}
     public record Name(Pos pos, String name) implements Expr {}
     public record Bin(Pos pos, String op, Expr left, Expr right) implements Expr {}
+    /** `{ x, y -> body }`: a lambda. The parameters have no written types (the call's Java parameter gives them); the body is statements, the last expression is the value. */
+    public record Lambda(Pos pos, List<String> params, List<Pos> paramPos, List<Stmt> body) implements Expr {}
     /** `recv.name(args)` or, with a null receiver, `name(args)`. */
     public record Call(Pos pos, Expr recv, String name, List<Expr> args) implements Expr {}
 

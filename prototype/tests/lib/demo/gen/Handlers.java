@@ -66,6 +66,15 @@ public final class Handlers {
 
     public abstract static class Base {}
 
+    public interface Op { int apply(int a, int b); }
+    public interface Tag { String tag(String s); }
+    public interface Two { void a(); void b(); }
+    public interface Wide { long wide(long x, boolean up); }
+    public static int fold(Op op, int a, int b) { return op.apply(a, b); }
+    public static String tagged(Tag t, String s) { return t.tag(s); }
+    public static void runTwice(Runnable r) { r.run(); r.run(); }
+    public static void two(Two t) { t.a(); }
+    public static long widen(Wide w, long x) { return w.wide(x, true); }
     public static String call(Handler h, String s) { return h.handle(s); }
     public static String callNull(Handler h) { return h.handle(null); }
     public static String twice(Handler h, String s) { return h.twice(s); }

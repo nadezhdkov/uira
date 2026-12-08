@@ -109,6 +109,7 @@ public final class Module {
     /** Is class `a` the same as `b`, a subclass of it, or is `b` `Object`? Only the classes of the program are known; others are only equal to themselves. */
     boolean isSubclass(String a, String b) {
         if (a.equals(b) || b.equals("java/lang/Object")) return true;
+        if (lambdas.containsKey(a)) return lambdas.get(a).equals(b);
         ClassSym c = classesByClass.get(a);
         if (c != null && c.hasJavaSuper(b)) return true;
         return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
@@ -120,8 +121,12 @@ public final class Module {
         for (ClassSym c : classesByClass.values()) m.put(c.cls, c.superCls());
         for (EnumSym e : enumsByClass.values()) { m.put(e.cls, "java/lang/Object"); for (VariantSym v : e.variants) m.put(v.cls, e.cls); }
         for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
+        for (String l : lambdas.keySet()) m.put(l, "java/lang/Object");
         return m;
     }
+
+    /** The classes the checker writes for lambdas (class name to the Java interface each implements). */
+    final Map<String, String> lambdas = new HashMap<>();
 
     /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
     Map<String, List<String>> interfacesOf() {
@@ -131,6 +136,7 @@ public final class Module {
             l.addAll(c.javaSupers);
             m.put(c.cls, l);
         }
+        lambdas.forEach((cls, iface) -> m.put(cls, List.of(iface)));
         return m;
     }
     Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) { if (c.iface) s.add(c.cls); s.addAll(c.javaSupers); } return s; }

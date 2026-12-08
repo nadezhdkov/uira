@@ -616,18 +616,62 @@ public final class Parser {
 
     private Expr postfix() { return postfixRest(primary()); }
 
+    /** Does a lambda start here: `{ -> ...` or `{ a, b -> ...`? Nothing else can follow `{` that way, so a block is never taken for one. */
+    private boolean lambdaAhead() {
+        if (!is("{")) return false;
+        int k = i + 1;
+        if (arrowAt(k)) return true;
+        while (toks.get(k).kind.equals("id")) {
+            k++;
+            if (arrowAt(k)) return true;
+            if (!(toks.get(k).kind.equals("p") && toks.get(k).text.equals(","))) return false;
+            k++;
+        }
+        return false;
+    }
+
+    private boolean arrowAt(int k) { return toks.get(k).kind.equals("p") && toks.get(k).text.equals("->"); }
+
+    private Lambda lambda() {
+        Pos p = expect("{").pos;
+        List<String> names = new ArrayList<>();
+        List<Pos> poss = new ArrayList<>();
+        while (!is("->")) { Tok n = ident(); names.add(n.text); poss.add(n.pos); if (!accept(",")) break; }
+        expect("->");
+        List<Stmt> body = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            body.add(stmt());
+        }
+        expect("}");
+        return new Lambda(p, names, poss, body);
+    }
+
+    /** A lambda written after a call's parentheses (or after a name) on the same line is its last argument: `run { -> work() }`. */
+    private boolean trailingLambda() { return lambdaAhead() && peek().pos.line() == lastLine(); }
+
     private Expr postfixRest(Expr e) {
         while (true) {
             if (is(".") && peek().pos.line() == lastLine()) {
                 i++;
                 Tok n = ident();
-                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); }
+                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); if (trailingLambda()) e = withLambda((Call) e); }
+                else if (trailingLambda()) e = new Call(n.pos, e, n.text, List.of(lambda()));
                 else e = new Member(n.pos, e, n.text);
             } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
                 i++;
                 e = new Call(nm.pos(), null, nm.name(), args());
+                if (trailingLambda()) e = withLambda((Call) e);
+            } else if (e instanceof Name nm && trailingLambda()) {
+                e = new Call(nm.pos(), null, nm.name(), List.of(lambda()));
             } else return e;
         }
+    }
+
+    private Call withLambda(Call c) {
+        List<Expr> a = new ArrayList<>(c.args());
+        a.add(lambda());
+        return new Call(c.pos(), c.recv(), c.name(), a);
     }
 
     private List<Expr> args() {
@@ -687,6 +731,7 @@ public final class Parser {
                 };
             }
             default -> {
+                if (lambdaAhead()) return lambda();
                 if (accept("(")) { Expr e = expr(); expect(")"); return e; }
                 if (accept("[")) {                                   // `[a, b, c]`
                     List<Expr> items = new ArrayList<>();

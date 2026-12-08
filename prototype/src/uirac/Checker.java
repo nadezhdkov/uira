@@ -358,6 +358,7 @@ public final class Checker {
             Module.ClassSym cs = module.classSymOf(cd);
             if (module.classByClass(cs.cls) == cs) { Ir.ClassDef def = checkClass(cs); classDefs.add(def); annotateClass(cs, def); }
         }
+        classDefs.addAll(synthetic);
         return new Ir.File(pkg, fileClass, out, records, enums, classDefs, notes);
     }
 
@@ -963,6 +964,10 @@ public final class Checker {
 
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
+            case Lambda l -> {
+                report(Diag.at("U0202", l.pos(), "a lambda has no type of its own: pass it where a Java functional interface is expected", "for example `executor.submit { -> work() }`"));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
             case ListLit l -> { return listLit(l, env); }
             case Construct k -> { return construct(k); }
             case IfExpr i -> { return ifExpr(i, env); }
@@ -1567,9 +1572,125 @@ public final class Checker {
         }
     }
 
+    private final List<Ir.ClassDef> synthetic = new ArrayList<>();                    // the classes of the lambdas of this file
+    private final Set<Lambda> converted = Collections.newSetFromMap(new IdentityHashMap<>());
+    private int lambdaSeq;
+    private Env argEnv;                                                                // the scope of the call whose Java overload was just chosen
+
+    /** A lambda is checked once the Java parameter it fills is known; a call that did not turn it into an object (not a Java method) refuses it. */
     private Ir.Expr call(Call c, Env env) {
+        int before = diags.size();
+        Ir.Expr r = call0(c, env);
+        for (Expr a : c.args())
+            if (a instanceof Lambda l && !converted.contains(l)) {
+                converted.add(l);
+                if (diags.size() != before) return r;                    // the call already failed: that is the error
+                report(Diag.at("U0202", l.pos(), "a lambda can only be passed to a Java method whose parameter is a functional interface"));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+        return r;
+    }
+
+    /**
+     * `{ x -> body }` for a parameter of the functional interface `want` (a Java interface with one abstract method): a class of its own that implements
+     * it, built here. It holds the immutable variables in scope as fields, so the body reads them; the body is checked like a method of that class, its
+     * parameters typed by the Java method (`?T` where Java may pass null), the last expression its value.
+     */
+    private Ir.Expr lambdaTo(Ty want, Lambda l, Env env) {
+        converted.add(l);
+        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
+        if (!(want instanceof Ty.Ref w) || w.isList() || w.isArray() || !java.isInterface(w.cls())) {
+            if (want != Ty.Prim.ERROR) report(Diag.at("U0202", l.pos(), "a lambda needs a functional interface here, not `" + want.show() + "`"));
+            return bad;
+        }
+        String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
+        if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
+        List<JavaIndex.IfaceMethod> all = java.interfaceMethods(w.cls());
+        Set<String> defaults = new HashSet<>();
+        for (JavaIndex.IfaceMethod im : all) if (!im.isAbstract()) defaults.add(im.name() + im.desc());
+        Map<String, JavaIndex.IfaceMethod> abs = new LinkedHashMap<>();
+        for (JavaIndex.IfaceMethod im : all) if (im.isAbstract() && !defaults.contains(im.name() + im.desc())) abs.putIfAbsent(im.name() + im.desc(), im);
+        if (abs.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + abs.size() + " abstract methods, a lambda needs exactly one")); return bad; }
+        JavaIndex.IfaceMethod sam = abs.values().iterator().next();
+        JavaIndex.Method jm = sam.method();
+        if (sam.methodGeneric() || jm == null || jm.generic() || jm.varargs()) {
+            report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` is generic, has varargs or uses a type the compiler cannot express"));
+            return bad;
+        }
+        if (jm.params().size() != l.params().size()) {
+            report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
+            return bad;
+        }
+        String cls = fileClass + "$Lambda" + (++lambdaSeq);
+        Ty self = new Ty.Ref(cls, false);
+        Ir.Expr thisRef = new Ir.Local("this", 0, self);
+        // What the lambda holds: every immutable variable that is set.
+        List<String> caps = new ArrayList<>();
+        for (String n : new TreeSet<>(env.types.keySet()))
+            if (!n.equals("this") && !n.contains(".") && !env.mutable.contains(n) && !env.uninit.contains(n) && env.types.get(n) != Ty.Prim.ERROR) caps.add(n);
+        for (int k = 0; k < l.params().size(); k++)
+            if (env.types.containsKey(l.params().get(k))) report(Diag.at("U0206", l.paramPos().get(k), "`" + l.params().get(k) + "` is already defined here"));
+        Env be = new Env();
+        be.next = 1;
+        List<Ir.Param> mparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
+        for (int k = 0; k < l.params().size(); k++) {
+            Ty t = jm.params().get(k);
+            String n = l.params().get(k);
+            be.types.put(n, t); be.declared.put(n, t); be.slots.put(n, be.next); be.next += t.width();
+            mparams.add(new Ir.Param(n, t));
+        }
+        List<Ir.Stmt> body = new ArrayList<>();
+        List<Ir.FieldDef> fields = new ArrayList<>();
+        List<Ir.Param> cparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
+        List<Ir.Stmt> cbody = new ArrayList<>(List.of(new Ir.SuperInit("java/lang/Object", "()V", List.of())));
+        List<Ir.Expr> cargs = new ArrayList<>();
+        StringBuilder cdesc = new StringBuilder("(");
+        int cslot = 1;
+        for (String n : caps) {
+            Ty t = env.types.get(n);
+            fields.add(new Ir.FieldDef("c$" + n, t, false, false));
+            cparams.add(new Ir.Param("c$" + n, t));
+            cbody.add(new Ir.SetField(thisRef, cls, "c$" + n, t, new Ir.Local("c$" + n, cslot, t)));
+            cslot += t.width();
+            cargs.add(new Ir.Local(n, env.slots.get(n), t));
+            cdesc.append(descriptor(t));
+            if (!be.types.containsKey(n)) {
+                be.types.put(n, t); be.declared.put(n, env.declared.getOrDefault(n, t)); be.slots.put(n, be.next);
+                body.add(new Ir.Let(n, be.next, t, new Ir.GetField(thisRef, cls, "c$" + n, t)));
+                be.next += t.width();
+            }
+        }
+        Ty ret = jm.ret();
+        List<Stmt> stmts = ret == Ty.Prim.UNIT ? l.body() : tailValue(l.body());
+        Module.ClassSym savedClass = curClass; boolean savedInit = inInit, savedBefore = beforeSuper; Set<String> savedMaybe = maybeSet;
+        curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
+        boolean terminates = block(stmts, be, ret, body);
+        curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
+        if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
+        synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
+                List.of(new Ir.Fn("pub", jm.name(), mparams, ret, body)), List.of(w.cls()), false));
+        module.lambdas.put(cls, w.cls());
+        return new Ir.New(cls, cdesc + ")V", cargs, self);
+    }
+
+    /** The last expression of a lambda body is its value, also at the end of each branch of a last `if` that has an `else`. */
+    private static List<Stmt> tailValue(List<Stmt> stmts) {
+        if (stmts.isEmpty()) return stmts;
+        Stmt last = stmts.get(stmts.size() - 1);
+        Stmt repl = switch (last) {
+            case Do d -> new Return(d.pos(), d.expr());
+            case If i when !i.otherwise().isEmpty() -> new If(i.pos(), i.cond(), tailValue(i.then()), tailValue(i.otherwise()));
+            default -> last;
+        };
+        if (repl == last) return stmts;
+        List<Stmt> out = new ArrayList<>(stmts);
+        out.set(out.size() - 1, repl);
+        return out;
+    }
+
+    private Ir.Expr call0(Call c, Env env) {
         List<Ir.Expr> args = new ArrayList<>();
-        for (Expr a : c.args()) args.add(expr(a, env));
+        for (Expr a : c.args()) args.add(a instanceof Lambda ? new Ir.Lit(null, Ty.Prim.NULL) : expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
 
         if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name()) && !isRecordName(c.name())) {   // the prelude: user functions win
@@ -1641,6 +1762,7 @@ public final class Checker {
         // `Class.method(...)`: a static call, when the name is a class and not a variable.
         if (c.recv() instanceof Name n && !env.types.containsKey(n.name()) && classes.containsKey(n.name())) {
             String owner = classes.get(n.name());
+            argEnv = env;
             return member(c, owner, null, args, bad, true);
         }
         boolean thisRecv = c.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this");
@@ -1668,6 +1790,7 @@ public final class Checker {
         }
         if (r.isList()) return listMethod(c, r, recv, args, bad);
         if (r.isArray()) return arrayMethod(c, r, recv, args, bad);
+        argEnv = env;
         return member(c, r.cls(), recv, args, bad, false);
     }
 
@@ -1752,6 +1875,9 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         JavaIndex.Method m = fit.get(0);
+        Env here = argEnv;
+        for (int k = 0; k < (packed ? m.params().size() - 1 : args.size()); k++)
+            if (k < c.args().size() && c.args().get(k) instanceof Lambda lam) args.set(k, lambdaTo(m.params().get(k), lam, here));
         if (packed) {                                                    // `f(a, b, c)` for `f(A, B...)`: the last arguments become one array, never null
             int n = m.params().size();
             Ty.Ref arrTy = (Ty.Ref) m.params().get(n - 1).withNullable(false);
