@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0214, U0215, U0217, U0219, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0214, U0215, U0216, U0217, U0219, U0220, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -37,15 +37,16 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0212 | A `match` does not cover every variant (reserved for M1) |
 | U0214 | Assignment to something that is not a `var` (a `let`, a parameter or a `for` variable) |
 | U0215 | A variable can be read before it is assigned on some path |
-| U0216 | A record construction gives the wrong components (reserved for M1) |
+| U0216 | A record construction has the wrong number of components |
 | U0217 | `break` or `continue` outside a loop |
 | U0218 | A class extends a class that is not `open` (reserved for M1) |
 | U0304 | A member is read from a `?T` (it can be null) |
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
+| U0220 | A record component has a name Java reserves (`toString`, `hashCode`, ...) |
 | U0219 | `main` has parameters or a return type (the prototype takes none), or is called |
 | U0999 | Internal compiler error: the IR verifier found an invalid IR (a bug in `uirac`, never a mistake in the program) |
 | U0901 | Not supported yet (the message names the milestone) |
 | U0503 | A file name cannot become a Java class name (`x.y.uira`, a leading digit) |
 | U0502 | A `private` function is imported or called from another file |
-| U0501 | Two files map to the same file class, a file class already exists on the classpath, or a declared type uses a reserved name |
+| U0501 | Two files map to the same file class, a file class or record class already exists (on the classpath or as a file class of the program), or a declared type uses a reserved name |

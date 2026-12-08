@@ -1,0 +1,5 @@
+package bad
+record P(s: String)
+fn f() -> P {
+    return P(null)
+}

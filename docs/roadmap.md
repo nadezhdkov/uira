@@ -23,8 +23,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 3 | Checked IR separate from emission | in review: the IR was already separate; adds an IR verifier (`IrVerifier`, U0999) |
 | 4 | Dependency-free runtime (`uira-runtime`) | done: [`runtime/`](../runtime/README.md), `Panic.exit`, checked `Int` through `Ints`, `println`/`print`, `fn main()`; the first corpus case runs |
 | 5 | Integer operations and conversions | done: `Int` `+ - * / %` checked, `+% -% *%` wrapping, unary `-`, `&& \|\| !`, string interpolation and text blocks, `==` on text compares content. `Long` and conversions are not in this PR (U0901) |
-| 6 | Control flow and definite assignment | in review: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x: T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
-| 7 | Records | constructors, equality, hashing, display, Java reflection |
+| 6 | Control flow and definite assignment | done: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x: T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
+| 7 | Records | in review: `record P(x: Int, ...)`, `P(1, 2)` without `new`, `p.x`, structural `==`, `toString` as Java's, real Java records (pattern matching, reflection, nullness markers, a null guard in the constructor). No `Map` key use yet (needs generics), no `copy`/destructuring |
 | 8 | Sealed enums with data and exhaustive `match` | payloads, Java switches |
 | 9 | Classes, constructors and methods | initialization, visibility, Java calls |
 | 10 | Annotation foundation | resolution, targets, retention, parameter and type-use emission, record propagation |

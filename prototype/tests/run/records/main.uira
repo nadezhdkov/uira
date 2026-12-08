@@ -1,0 +1,28 @@
+package records
+
+record Point(x: Int, y: Int)
+record Line(from: Point, to: Point)
+record Person(name: String, nick: ?String)
+record Flag(on: Bool)
+record Empty()
+
+fn main() {
+    let p = Point(1, 2)
+    let q = Point(1, 2)
+    println("{p == q} {p.x + p.y}")
+    println(p != Point(2, 1))
+    println("{p}")
+    let l = Line(p, Point(3, 4))
+    println("{l}")
+    println(l.to.y)
+    println(l == Line(Point(1, 2), Point(3, 4)))
+    println(l.from == l.to)
+    println(Person("Ana", null))
+    println(Person("B", "b").nick)
+    let n: ?Point = null
+    println(n)
+    println(n == null)
+    println(Flag(true))
+    println(Empty())
+    println(Empty() == Empty())
+}

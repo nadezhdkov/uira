@@ -46,9 +46,11 @@ public final class Main {
             if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
             for (Ir.File ir : r.files()) {
                 if (printIr) System.out.print(Ir.print(ir));
-                Path target = out.resolve(ir.pkg().replace('.', '/')).resolve(ir.className() + ".class");
-                Files.createDirectories(target.getParent());
-                Files.write(target, Emitter.emit(ir));
+                for (var cls : Emitter.emitAll(ir).entrySet()) {
+                    Path target = out.resolve(cls.getKey() + ".class");
+                    Files.createDirectories(target.getParent());
+                    Files.write(target, cls.getValue());
+                }
             }
             return 0;
         }

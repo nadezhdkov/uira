@@ -71,12 +71,16 @@ public final class Checker {
         Syntax.File f = unit.ast();
         // java.lang is implicit, as in Java.
         for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
         for (Import imp : f.imports()) {
             String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
             String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
             Module.FnSym sym = module.lookup(owner, simple);
             Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
-            if (sym != null) {                                           // a function of the program being compiled
+            Module.RecordSym rec = module.recordOf(owner, simple);
+            if (rec != null && sym == null) {                            // a record of the program being compiled
+                classes.put(simple, rec.cls);
+            } else if (sym != null) {                                           // a function of the program being compiled
                 imported.put(simple, sym);
             } else if (hidden != null) {
                 report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
@@ -85,6 +89,19 @@ public final class Checker {
             } else {
                 report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
             }
+        }
+        for (Syntax.RecordDecl r : f.records()) {
+            Module.RecordSym rs = module.recordSymOf(r);
+            List<Ir.Param> cs = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (Param p : r.comps()) {
+                if (FORBIDDEN_COMPONENTS.contains(p.name())) report(Diag.at("U0220", p.pos(), "`" + p.name() + "` cannot be a component of a record: Java reserves it", "pick another name"));
+                if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a component of `" + r.name() + "`"));
+                Ty t = type(p.type());
+                if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a component cannot be `Unit`")); t = Ty.Prim.ERROR; }
+                cs.add(new Ir.Param(p.name(), t));
+            }
+            rs.comps = cs;
         }
         for (Fn fn : f.fns()) {
             if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
@@ -109,8 +126,16 @@ public final class Checker {
             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
             out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
         }
-        return new Ir.File(pkg, fileClass, out);
+        List<Ir.RecordDef> records = new ArrayList<>();
+        for (Syntax.RecordDecl r : unit.ast().records()) {
+            Module.RecordSym rs = module.recordSymOf(r);
+            if (module.recordByClass(rs.cls) == rs) records.add(new Ir.RecordDef(rs.cls, rs.comps));      // a duplicate is reported, not emitted
+        }
+        return new Ir.File(pkg, fileClass, out, records);
     }
+
+    /** Names Java does not allow for a record component (JLS 8.10.1). */
+    private static final Set<String> FORBIDDEN_COMPONENTS = Set.of("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait");
 
     static boolean isMain(Fn fn) { return fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == null; }
 
@@ -309,8 +334,8 @@ public final class Checker {
                     Ir.Expr p = expr(x, env);
                     Ty t = p.ty();
                     if (t == Ty.Prim.ERROR) { bad = true; continue; }
-                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) {
-                        report(Diag.at("U0202", x.pos(), "`{...}` in a string takes an Int, a Bool or a String, not `" + t.show() + "`"));
+                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
+                        report(Diag.at("U0202", x.pos(), "`{...}` in a string takes an Int, a Bool, a String or an object, not `" + t.show() + "`"));
                         bad = true;
                     } else parts.add(p);
                 }
@@ -334,6 +359,18 @@ public final class Checker {
                     return new Ir.Lit(0, Ty.Prim.ERROR);
                 }
                 return new Ir.Local(n.name(), env.slots.get(n.name()), t);
+            }
+            case Member m -> {
+                Ir.Expr recv = expr(m.recv(), env);
+                if (recv.ty() == Ty.Prim.ERROR) return recv;
+                if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", m.pos(), "`" + recv.ty().show() + "` has no components")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                if (r.nullable()) { report(Diag.at("U0304", m.pos(), "`." + m.name() + "` on `" + recv.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                Module.RecordSym rs = module.recordByClass(r.cls());
+                if (rs == null) { report(Diag.at("U0901", m.pos(), "reading a field of a Java class (`." + m.name() + "`) is not supported yet", "call its method instead: `x." + m.name() + "()`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                for (Ir.Param p : rs.comps)
+                    if (p.name().equals(m.name())) return p.ty() == Ty.Prim.ERROR ? new Ir.Lit(0, Ty.Prim.ERROR) : new Ir.Call("virtual", rs.cls, m.name(), "()" + descriptor(p.ty()), recv, List.of(), p.ty(), false);
+                report(Diag.at("U0203", m.pos(), "record `" + rs.ast.name() + "` has no component `" + m.name() + "`", "its components are " + String.join(", ", rs.comps.stream().map(Ir.Param::name).toList())));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             case Bin b -> { return bin(b, env); }
             case Call c -> { return call(c, env); }
@@ -364,8 +401,8 @@ public final class Checker {
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
-                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals("java/lang/String") && c.cls().equals("java/lang/String")) {
-                    // text is compared by content, never by identity
+                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || module.recordByClass(a.cls()) != null)) {
+                    // text and records are compared by content, never by identity
                     Ir.Expr eq = new Ir.Call("static", "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", null, List.of(l, r), Ty.Prim.BOOL, false);
                     return b.op().equals("==") ? eq : new Ir.Bin("==", eq, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);
                 }
@@ -379,15 +416,26 @@ public final class Checker {
         for (Expr a : c.args()) args.add(expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
 
-        if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name())) {   // the prelude: user functions win
+        if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name()) && !isRecordName(c.name())) {   // the prelude: user functions win
             if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes 1 argument, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
             Ty t = args.get(0).ty();
             if (t == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
-            if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) {
-                report(Diag.at("U0202", c.args().get(0).pos(), "`" + c.name() + "` prints an Int, a Bool or a String, not `" + t.show() + "`"));
+            if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
+                report(Diag.at("U0202", c.args().get(0).pos(), "`" + c.name() + "` prints an Int, a Bool, a String or an object (through its `toString`), not `" + t.show() + "`"));
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             return new Ir.Print(args.get(0), c.name().equals("println"));
+        }
+        if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.recordByClass(classes.get(c.name())) != null) {
+            Module.RecordSym rs = module.recordByClass(classes.get(c.name()));
+            if (rs.comps.size() != args.size()) {
+                report(Diag.at("U0216", c.pos(), "`" + rs.ast.name() + "` has " + rs.comps.size() + " component" + (rs.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", rs.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+            StringBuilder d = new StringBuilder("(");
+            for (int k = 0; k < args.size(); k++) { assign(rs.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(rs.comps.get(k).ty())); }
+            if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
+            return new Ir.New(rs.cls, d + ")V", args, new Ty.Ref(rs.cls, false));
         }
         if (c.recv() == null && c.name().equals("main")) {
             report(Diag.at("U0219", c.pos(), "`main` is the entry point and cannot be called"));
@@ -417,6 +465,10 @@ public final class Checker {
                     "check it first: `if x == null { return ... }`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
+        if (module.recordByClass(r.cls()) != null) {
+            report(Diag.at("U0203", c.pos(), "`" + r.cls().substring(r.cls().lastIndexOf('/') + 1) + "` is a record: read a component as `x." + c.name() + "`, not `x." + c.name() + "()`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
         return member(c, r.cls(), recv, args, bad, false);
     }
 
@@ -424,6 +476,8 @@ public final class Checker {
      * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
      * Reports and returns null when there is none.
      */
+    private boolean isRecordName(String name) { return classes.get(name) != null && module.recordByClass(classes.get(name)) != null; }
+
     private boolean isDeclared(String name) {
         for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return true;
         return module.lookup(pkg, name) != null || imported.containsKey(name);
