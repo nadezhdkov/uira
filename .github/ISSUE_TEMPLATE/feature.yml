@@ -1,0 +1,20 @@
+name: Feature or design question
+description: Propose a language feature, or question a decision in the charter or an ADR
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not write, or what goes wrong, today? Show the code you would like to write.
+    validations:
+      required: true
+  - type: textarea
+    id: java
+    attributes:
+      label: Java interop
+      description: How would it look from Java, and what does it do to nullness, errors and generics at the boundary?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives

@@ -1,0 +1,29 @@
+name: Bug
+description: The compiler crashes, rejects valid code, accepts invalid code or emits wrong bytecode (once the compiler exists)
+labels: [bug]
+body:
+  - type: textarea
+    id: program
+    attributes:
+      label: Program
+      description: The smallest `.uira` program, and the Java that calls it or that it calls, that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: Error output, wrong result or crash.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `uira --version`, and your JDK.
