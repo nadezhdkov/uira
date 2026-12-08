@@ -8,6 +8,7 @@ import java.util.*;
  */
 public final class IrVerifier {
     private final List<String> problems = new ArrayList<>();
+    private Set<Integer> proven = new HashSet<>();
     private String where = "";
 
     private IrVerifier() {}
@@ -26,18 +27,21 @@ public final class IrVerifier {
         for (int k = 0; k < fn.params().size(); k++) slots.put(k, fn.params().get(k).ty());
         for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
         if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
-        boolean ends = block(fn.body(), slots, fn.ret(), fn.params().size());
+        boolean ends = block(fn.body(), slots, new HashSet<>(), fn.ret(), fn.params().size());
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
 
     /** Returns true when the block always returns. `slots` is the scope: slot to declared type. */
-    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Ty ret, int firstLet) {
+    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Ty ret, int firstLet) {
         Map<Integer, Ty> slots = new HashMap<>(scope);
+        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check that dominates this point
+        this.proven = narrowed;
         boolean ends = false;
         for (Ir.Stmt s : body) {
             if (ends) bad("a statement after a `return`");
             switch (s) {
                 case Ir.Let l -> {
+                    this.proven = narrowed;
                     Ty init = expr(l.init(), slots);
                     if (l.slot() < firstLet) bad("`let " + l.name() + "` uses slot " + l.slot() + ", which belongs to a parameter");
                     if (slots.containsKey(l.slot())) bad("`let " + l.name() + "` reuses the live slot " + l.slot());
@@ -45,10 +49,11 @@ public final class IrVerifier {
                     if (!accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
                     slots.put(l.slot(), l.ty());
                 }
-                case Ir.Do d -> expr(d.expr(), slots);
+                case Ir.Do d -> { this.proven = narrowed; expr(d.expr(), slots); }
                 case Ir.Return r -> {
                     if (r.value() == null) { if (ret != Ty.Prim.UNIT) bad("`return` without a value in a function returning " + ret.show()); }
                     else {
+                        this.proven = narrowed;
                         Ty t = expr(r.value(), slots);
                         if (ret == Ty.Prim.UNIT) bad("`return` with a value in a function returning Unit");
                         else if (!accepts(ret, t)) bad("returns " + t.show() + " from a function returning " + ret.show());
@@ -56,8 +61,19 @@ public final class IrVerifier {
                     ends = true;
                 }
                 case Ir.If i -> {
+                    this.proven = narrowed;
                     if (expr(i.cond(), slots) != Ty.Prim.BOOL) bad("the condition of an `if` is not Bool");
-                    boolean a = block(i.then(), slots, ret, 0), b = block(i.otherwise(), slots, ret, 0);
+                    // `x == null` / `x != null` on a nullable local proves it non-null in one branch, and after the `if` when the other ends.
+                    int nullTest = -1; boolean nonNullWhenTrue = false;
+                    if (i.cond() instanceof Ir.Bin b0 && (b0.op().equals("==") || b0.op().equals("!=")) && b0.left() instanceof Ir.Local lc
+                            && b0.right() instanceof Ir.Lit lit && lit.value() == null && slots.get(lc.slot()) instanceof Ty.Ref dr && dr.nullable()) {
+                        nullTest = lc.slot(); nonNullWhenTrue = b0.op().equals("!=");
+                    }
+                    Set<Integer> thenSet = new HashSet<>(narrowed), elseSet = new HashSet<>(narrowed);
+                    if (nullTest >= 0) (nonNullWhenTrue ? thenSet : elseSet).add(nullTest);
+                    boolean a = block(i.then(), slots, thenSet, ret, 0), b = block(i.otherwise(), slots, elseSet, ret, 0);
+                    this.proven = narrowed;
+                    if (nullTest >= 0 && (nonNullWhenTrue ? b : a)) narrowed.add(nullTest);
                     ends |= !i.otherwise().isEmpty() && a && b;
                 }
             }
@@ -85,6 +101,8 @@ public final class IrVerifier {
                 // A narrowing may make a `?T` into a `T`, never the reverse and never another class.
                 if (!(declared.equals(l.ty()) || declared instanceof Ty.Ref d && l.ty() instanceof Ty.Ref t && d.cls().equals(t.cls()) && d.nullable() && !t.nullable()))
                     bad("`" + l.name() + "` is " + declared.show() + " in slot " + l.slot() + " but is read as " + l.ty().show());
+                else if (declared instanceof Ty.Ref d && d.nullable() && l.ty() instanceof Ty.Ref t && !t.nullable() && !proven.contains(l.slot()))
+                    bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
                 return l.ty();
             }
             case Ir.Bin b -> {
@@ -107,17 +125,23 @@ public final class IrVerifier {
                 if (c.recv() != null) {
                     Ty r = expr(c.recv(), slots);
                     if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
+                    else if (!rr.cls().equals(c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
                 }
                 List<String> params = descriptorParams(c.desc());
                 if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
                 for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
                     Ty a = expr(c.args().get(k), slots);
                     String p = params.get(k);
-                    boolean ok = switch (p.charAt(0)) { case 'I' -> a == Ty.Prim.INT; case 'Z' -> a == Ty.Prim.BOOL; case 'L' -> a instanceof Ty.Ref || a == Ty.Prim.NULL; default -> false; };
+                    boolean ok = switch (p.charAt(0)) {
+                        case 'I' -> a == Ty.Prim.INT;
+                        case 'Z' -> a == Ty.Prim.BOOL;
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || p.equals("L" + ar.cls() + ";"));
+                        default -> false;
+                    };
                     if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
                 }
                 String r = c.desc().substring(c.desc().indexOf(')') + 1);
-                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref; default -> false; };
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
                 if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
                 if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
                 return c.ty();

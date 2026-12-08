@@ -24,9 +24,26 @@ public final class IrVerifierTest {
         that(IrVerifier.verify(file(INT, List.of(p("x", INT)), new Ir.Return(new Ir.Bin("+", new Ir.Local("x", 0, INT), i(1), INT)))).isEmpty(), "x + 1 is valid");
         that(IrVerifier.verify(file(UNIT, List.of())).isEmpty(), "an empty Unit function is valid");
         that(IrVerifier.verify(file(STR, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("!=", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(new Ir.Local("s", 0, STR))), List.of()),
+                new Ir.Return(new Ir.Lit("d", STR)))).isEmpty(), "`s != null { return s }` proves s in its branch");
+        that(IrVerifier.verify(file(STR, List.of(p("s", NSTR)),
                 new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(new Ir.Lit("none", STR))), List.of()),
                 new Ir.Return(new Ir.Local("s", 0, STR)))).isEmpty(), "a ?String narrowed to String after a null check is valid");
 
+        rejects("a narrowing nothing proves", "nothing proves", file(STR, List.of(p("s", NSTR)), new Ir.Return(new Ir.Local("s", 0, STR))));
+        rejects("a narrowing proved in the wrong branch", "nothing proves", file(STR, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(new Ir.Local("s", 0, STR))), List.of()),
+                new Ir.Return(new Ir.Lit("x", STR))));
+        rejects("a narrowing after an if whose null branch does not return", "nothing proves", file(STR, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Do(i(1))), List.of()),
+                new Ir.Return(new Ir.Local("s", 0, STR))));
+        Ty obj = new Ty.Ref("java/lang/Object", false);
+        rejects("a receiver of another class", "belongs to", file(UNIT, List.of(p("o", obj)),
+                new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("o", 0, obj), List.of(), INT, false))));
+        rejects("an Object passed as a String", "argument 0", file(UNIT, List.of(p("o", obj)),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Local("o", 0, obj)), INT, false))));
+        rejects("a List result typed as String", "returns Ljava/util/List;", file(STR, List.of(),
+                new Ir.Return(new Ir.Call("static", "java/util/Collections", "emptyList", "()Ljava/util/List;", null, List.of(), STR, true))));
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
