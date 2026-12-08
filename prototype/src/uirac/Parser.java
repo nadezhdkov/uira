@@ -650,12 +650,34 @@ public final class Parser {
     /** A lambda written after a call's parentheses (or after a name) on the same line is its last argument: `run { -> work() }`. */
     private boolean trailingLambda() { return lambdaAhead() && peek().pos.line() == lastLine(); }
 
+    /** `Outer.Inner[String]()`: a Java class named with dots, given type arguments and called. Null (nothing consumed) when it is not that. */
+    private Construct qualifiedConstruct(Expr qual, Tok n) {
+        if (!is("[") || peek().pos.line() != lastLine() || !Character.isUpperCase(n.text.charAt(0))) return null;
+        StringBuilder name = new StringBuilder();
+        Expr q = qual;
+        while (q instanceof Member m) { name.insert(0, "." + m.name()); q = m.recv(); }
+        if (!(q instanceof Name nm)) return null;
+        name.insert(0, nm.name()).append('.').append(n.text);
+        int save = i;
+        try {
+            i++;
+            List<TypeRef> found = new ArrayList<>();
+            do { found.add(type()); } while (accept(","));
+            expect("]");
+            if (is("(") && peek().pos.line() == lastLine()) { i++; return new Construct(nm.pos(), name.toString(), found, args()); }
+        } catch (ParseError e) { /* not a type list */ }
+        i = save;
+        return null;
+    }
+
     private Expr postfixRest(Expr e) {
         while (true) {
             if (is(".") && peek().pos.line() == lastLine()) {
                 i++;
                 Tok n = ident();
-                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); if (trailingLambda()) e = withLambda((Call) e); }
+                Construct qualified = qualifiedConstruct(e, n);
+                if (qualified != null) e = qualified;
+                else if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); if (trailingLambda()) e = withLambda((Call) e); }
                 else if (trailingLambda()) e = new Call(n.pos, e, n.text, List.of(lambda()));
                 else e = new Member(n.pos, e, n.text);
             } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {

@@ -19,8 +19,8 @@ A case with a `no-stub` file is compiled without the stub (none needs it since i
 | `boxed_array` | a Java `Integer[]` is read as Ints: a null element panics before it is unboxed | 19 |
 | `varargs` | the arguments for `String...` are packed into a non-null array; none, one or many | 19 |
 | `callback_null_argument` | a Uira class implementing a Java interface: a null argument from Java is stopped on entry | 20 |
-| `generic_read` | `Hostile.Box[String]()`, `get()` returns null although promised: panic | 21 |
-| `optional_null` | a `@NonNull Optional` that is null is a broken contract | 21 |
+| `generic_read` | `Hostile.Box[String]()`, `get()` returns null although promised: panic | 21 (passes, ADR 0019) |
+| `optional_null` | a `@NonNull Optional` that is null is a broken contract | 21 (passes) |
 | `try_checked` | `try[IOException]` keeps the same exception object; an unexpected one is a panic | 22 |
 | `result_question` | `Result`, `!T`, `?`, success injection, `fail` | 22 |
 | `constructor_escape` | a Java superclass constructor calls an override before the Uira subclass has set its fields | 23 |
