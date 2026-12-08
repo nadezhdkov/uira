@@ -1,0 +1,5 @@
+**Ainda há BLOCKING.**
+
+- **BLOCKING — injeção recursiva embrulha duas vezes.** [Checker.java:851](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:851) e [widen:881](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:881): `fn f() -> !!Int { return 1 }` compila sem diagnóstico e retorna `Ok(Ok(1))`. Contraria o ADR 0003, que exige construção explícita quando o sucesso é outro `Result`. `assign` e `widen` precisam limitar a injeção a uma camada.
+
+Os três bloqueios anteriores estão corrigidos. Validação em memória com `-Xverify:all`: passaram múltiplos/nested `?`, combinação com `match`, laços, `let` posterior, condições, interpolação, `try` e campos `!Long` com widening/boxing. Nenhuma colisão de slots ou falha nos frames observada. `ResultCaller`: **10/10**; **3.084 prefixos**, nenhum crash.

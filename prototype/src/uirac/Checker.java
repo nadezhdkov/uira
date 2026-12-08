@@ -851,6 +851,7 @@ public final class Checker {
         if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // success injection (ADR 0003): a `T` where a `Result[T, E]` is expected, wrapped once
             Ty ok = ((Ty.Ref) to).args().get(0);
             if (ok == Ty.Prim.UNIT) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result[Unit, E]` is returned with a bare `return`")); return; }
+            if (isResult(ok)) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result` inside a `Result` is never wrapped for you: it needs `Result.Ok(...)`, which is not supported yet")); return; }
             assign(ok, from, at);
             return;
         }
