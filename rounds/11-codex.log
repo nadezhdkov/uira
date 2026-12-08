@@ -1,0 +1,445 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a253d5-88e2-7732-8659-bbe114835ae0
+--------
+user
+Round 11, from Claude. M0 task 5: choose the compiler's implementation language (Kotlin, Java or Rust), then build the minimal
+round trip (a tiny .uira -> typed IR -> class file -> called from Java). Read docs/decisions/0009-bytecode-emitter.md (in
+/home/hope/Documents/projects/uira), CHARTER.md section on milestones, docs/architecture/overview.md.
+
+Facts: the owner already wrote a Rust compiler (Harpia) and knows it well; the owner is not a Kotlin expert. Installed here: JDK 21,
+JDK 25 (user-level), Rust 1.98, no Kotlin/Gradle/Maven. The compiler must (a) READ Java class files and jars incl. generic Signature,
+type annotations, record/sealed attributes, jmods of the JDK, versioned stubs (ADR 0008); (b) WRITE class files with frames; (c) ship
+as a CLI and as a Gradle plugin; (d) later offer an LSP. Users of Uira always have a JDK.
+
+Give me, hostile and concrete:
+1. Your pick among Java 25, Kotlin, Rust, with the 3 reasons that decide it, and the 2 strongest reasons AGAINST your own pick.
+2. For Rust: what exactly must be written or sourced to read + write class files (name real crates ONLY if you are sure they exist
+   and are maintained; otherwise say "unverified"); how a Gradle plugin would invoke it (process? JNI?) and what that costs.
+3. For Java 25: running the compiler needs JDK 24+ while Uira programs target 21. Is that acceptable for a Gradle plugin on a user's
+   build (toolchains, daemon JDK)? What breaks when the user's Gradle runs on JDK 17 or 21? Is a plain `java -jar` / jlink / native-image
+   distribution a real answer?
+4. Can the compiler's own bootstrapping story (self-hosting later) change the pick?
+5. The smallest round trip that actually proves the choice (what to build, what it must show), in 8 lines max.
+6. A reversible decision: what would make us switch language at M1?
+Max ~600 words. End with a single line: PICK: <language>.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the emitter decision and milestone constraints, then verify the class-file APIs and Gradle runtime requirements that could decide the language choice.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat docs/decisions/0009-bytecode-emitter.md CHARTER.md docs/architecture/overview.md' in /home/hope/Documents/projects/uira
+ succeeded in 0ms:
+# 0009: The bytecode emitter, Class-File API or ASM
+
+Status: proposed. Evidence: `experiments/bytecode` (M0 task 4). The choice is **tentative until task 5** (the round trip), because it
+depends on the language of the compiler.
+
+## Context
+
+[ADR 0002](0002-jvm-target-and-abi.md) fixes what the class files contain: type-use annotations with type paths, `Signature`, `Record`,
+`PermittedSubclasses`, stack map frames, class file version 65. The compiler needs a library to write them.
+
+## What was tried
+
+Both candidates emitted the same four classes (`experiments/bytecode`). Both passed the same 13 checks under `-Xverify:all`:
+branches and frames, `@Nullable`/`@NonNull`/`@Rune` read back through `AnnotatedType` (including `List<@Rune Integer>` by type
+path), the generic `Signature`, a record seen as a record by reflection, and a sealed class with its permitted subclass.
+
+| | ASM 9.11.1 | Class-File API (JDK 25) |
+|---|---|---|
+| Dependency | one jar (BSD), plus `asm-util` for checking | none: part of the JDK |
+| Runs on | any JDK from 8 | the compiler must run on JDK 24 or later (25 is an LTS) |
+| Target version | written explicitly (`V21`) | **defaults to the running JDK's version (69)**; every class needs `withVersion(65, 0)` |
+| Type annotations | `visitTypeAnnotation(typeRef, TypePath.fromString("0;"), ...)`: the path is a string | typed: `TargetInfo.ofMethodReturn()`, `TypePathComponent.of(TYPE_ARGUMENT, 0)` |
+| Record, sealed | visitor calls | attributes as values (`RecordAttribute`, `PermittedSubclassesAttribute`) |
+| Frames | `COMPUTE_FRAMES`, needs the classes by name | generated; needs a `ClassHierarchyResolver` |
+| Size of the probe | 100 lines | 101 lines |
+| Output | same sizes; the bytes differ (constant pool order) | |
+
+The hazard that matters for a compiler (`MergeProbe`): merging two classes of the program being compiled
+(`if (c) Circle() else Square()` typed as `Shape`). **Both fail by default**: ASM with `TypeNotPresentException` (it loads the
+classes by name), the Class-File API with `IllegalArgumentException: Could not resolve class`. Both are fixed the same way, by giving
+the emitter the program's own class hierarchy (override `getCommonSuperClass`, or pass a `ClassHierarchyResolver`; the second
+case was run and passes). Either way the compiler needs its own type table, which it has.
+
+## Decision (tentative)
+
+Use the **JDK Class-File API** if the compiler is written in Kotlin or Java: no dependency, typed attributes, supported by the JDK
+itself, so a new class file version needs no new library. Keep ASM as the fallback if the compiler has to run on a JDK before 24.
+
+If the compiler is written in **Rust** (the `uira` build would be a native binary), neither applies; an emitter would have to be written
+or taken from a crate. No crate was evaluated here. This is a real cost of Rust for this project and goes into task 5.
+
+## Consequences
+
+- The compiler's own build needs JDK 25 (an LTS) while the programs it emits target 21.
+- Every emitter entry point sets the class file version explicitly. `Verify` guards it: a class with version 69 fails to load on 21.
+- The compiler owns a class-hierarchy table for frames.
+
+## Not measured
+
+Speed and memory of either library; behavior on very large methods (64 KB limit, `goto_w`); `invokedynamic` and
+`LambdaMetafactory` emission; the quality of their error messages. None of these is needed for M0. No performance claim is made.
+# Charter (draft 2)
+
+Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: written by
+Claude after five rounds with Codex (`rounds/`). Nothing is implemented. Decisions are **agreed** by both unless
+marked **PROVISIONAL** (proposed by one side, accepted by the other, to be confirmed by M0 or, for success injection, M1) or
+**OPEN**. The formatter and the ADR habit come from the owner's other language, Harpia.
+
+## 1. Vision
+
+A small language for the JVM for backend services. A programmer who knows Java can read it in a day; a team can
+write a service with it without null surprises, with recoverable failures as values, and with direct Java interop
+within documented limits.
+
+**Promise (one sentence):** non-null means non-null, recoverable failures are values, and Java libraries remain
+directly usable within documented limits. (Panics, reflection and framework magic stay outside the promise of *avoiding* them; a panic still keeps its identity
+and stack trace, and boundary checks still run.)
+
+Design budgets, as pressure rather than guarantees: the normative core fits in about 40 pages, at most about 35
+keywords, one preferred way to write each common thing.
+
+It is not a Kotlin clone. Where it looks like Kotlin it is because the JVM asks for it. The difference is what the
+types promise at the Java boundary, and that absence and recoverable failures are in the types, not in conventions.
+
+## 1b. What we take from Kof, and what we do not
+
+Kof (github.com/KofLang/Kof4j) states its identity in a few lines, a principle list and a pipeline diagram. We copy the
+*form*: one paragraph of identity, a short list of principles, honest status.
+
+Taken:
+- **Human first.** A declaration says the intention without ceremony: `record User(name: String, email: String)` is the
+  whole class. Less code must not mean less capability.
+- **Compile directly.** No Java source and no `javac` in between: source, checker, own IR, bytecode. A small typed IR
+  (calls, checks, catches, returns) exists from M0; it is not speculative multi-backend infrastructure. Direct
+  emission and an owned frontend are architecture, not proof of safety.
+- **No needless magic** (our reading of Kof's spirit, not a quotation): an abstraction is good if it removes real
+  complexity, bad if it only hides it.
+- **Errors found at compile time** where statically detectable (boundary checks deliberately fail at run time), and a language that does not change meaning between tools.
+
+Not taken, on purpose:
+- **Several backends** (JVM, native, script, web). One backend until the language is proven; the IR is designed so a
+  second backend is possible, not promised.
+- **"The platform solves HTTP, ORM, DI and serialization."** Uira defers integrated HTTP, ORM, DI and serialization to
+  keep v1 small; it uses the Java ecosystem for them, and optional ecosystem adapters remain possible. The language
+  makes the *boundary* safe and short.
+- **"Drastically reduce complexity"** as a claim. Our promises are the three in section 1, each testable.
+
+Principles of Uira, in the same spirit: smaller than Java, no hidden null, recoverable failures as explicit values, one preferred way,
+every Java boundary visible in the types.
+
+## 2. Principle
+
+**Java compatibility without weakening our own type guarantees.** When Java's semantics conflict with ours, our
+guarantees survive and the friction is explicit, visible in the code at the boundary.
+
+## 3. Frozen decisions
+
+### Null and the Java boundary (F1)
+- `T` is never null in our code; `?T` is a `T` or `none`. No implicit conversion from `?T` to `T`.
+- On the JVM a `?T` of a reference type is the reference itself, with no option wrapper; a `?Int` is boxed.
+- Java return types of reference types: unannotated means `?T`. The nullness of type arguments, arrays and type
+  variables is specified separately (ADR 0001). Recognised nullness annotations (JSpecify, JetBrains and others) and
+  **stub files** shipped with the compiler refine them. Stubs are versioned with the library they describe; two
+  contracts that disagree are a diagnostic.
+- Annotations and stubs are compile-time contracts. Values arriving from Java as `T` are **checked at every
+  foreign-backed read and every Java-callable entry** (returns, fields, callbacks, array and generic reads); a broken
+  contract panics there and never puts null into `T`. Initialization rules keep an uninitialized non-null field from
+  being observed (a constructor must set every non-null field before `self` escapes).
+- Parameters: `T` for non-null and unknown parameters; `?T` is accepted only where the Java parameter is declared
+  nullable.
+- `x.expect("why")` turns `?T` into `T` or panics with the reason.
+- Patterns: `some(x)` and `none`. A `?T` is not an allocated wrapper object.
+
+### Errors (F1)
+- Java exceptions are not wrapped automatically. An exception that escapes is a panic: it keeps its identity and
+  stack trace. There are no `throws` clauses and no checked-exception effects.
+- `try[E] expr` evaluates `expr` and catches `E` and its subclasses, giving `Result[T, E]`; other exceptions
+  propagate. `E` must be a throwable class testable at run time (not an erased type parameter). Write `(try[E] expr)?` to catch and propagate; postfix `?` binds tighter than prefix `try`.
+- `Result[T, E]` is the foundation; `!T` is shorthand for `Result[T, Throwable]`. `?` on a result propagates when the
+  error type is a subtype of the function's error type. No implicit error conversions.
+- **Success injection (PROVISIONAL, confirmed in M1):** at return, tail and argument positions, where a `Result[T, E]` is expected, a `T` is
+  accepted and wrapped once. Ordinary assignability is tried first; nothing is wrapped recursively; when the success
+  payload is itself a `Result`, write `Result.Ok(...)`. `fail(e)` builds the error. `T` to `?T` is ordinary widening.
+- `return` is an expression of bottom type and `??` is lazy: `let id = s.toLongOrNull() ?? return fail(...)`.
+
+### Collections (F2)
+- `[T]` / `List[T]`, `Map[K, V]`, `Set[T]` are **read-only views**, not immutable snapshots.
+- `MutList`, `MutMap`, `MutSet` are the `java.util` types (`List`, `Map`, `Set` interfaces, with `ArrayList`, `LinkedHashMap`,
+  `LinkedHashSet` as the default factories): no conversion on Java calls. `let` fixes the binding only. Whether a
+  read-only view may be passed to a Java parameter that mutates it is decided in ADR 0006.
+- Builders produce read-only results without claiming deep immutability. Boundary element checks stay necessary.
+- Persistent collections are a future library, not the default.
+
+### Interop first (F3)
+- Milestone one is bidirectional interop: our code calls Java and Java calls ours. The compiler's implementation
+  language is chosen after that experiment (candidates: Kotlin, Java, Rust).
+- We guarantee predictable mappings and explicit adapters, not identical ergonomics in both directions.
+
+### Numbers and text
+- `Int` is 32-bit; `Long`, `Short`, `Byte` map exactly to the JVM primitives; `Char` is a UTF-16 unit and exists
+  for interop. `Float` and `Double`. `Decimal` is a library type.
+- Widening is implicit and lossless; narrowing is checked. A conversion and operator table (integers apart from
+  floating point, literal typing, integer division overflow, Java overload selection) is ADR 0005. Integer arithmetic panics on overflow; `+%`, `-%`, `*%` wrap at
+  every integer width. Integer division by zero always panics; floating point follows IEEE 754 (no panic).
+- `String` keeps Java's UTF-16 storage (no conversion crossing the boundary). Iteration and `.chars()` give `Rune`,
+  a Unicode scalar value; an unpaired surrogate gives U+FFFD, with a strict decoder that returns an error. Passing a
+  `Rune` to a Java `char` is a checked conversion. Graphemes are a library.
+- Strings: `"hello {name}"` interpolates; `\{` escapes; `r"..."` is raw; `"""..."""` is multi-line and
+  interpolated; `r"""..."""` is multi-line and raw. Multi-line indentation rules are in section 6.
+
+### Types and data
+- Braces; a newline ends a complete statement unless inside parentheses or brackets, or after a token that needs
+  continuation (binary operators go at the end of the line). No semicolons.
+- `let` immutable binding, `var` mutable. Local type inference.
+- `record` (components public and read-only; equality compares components and enums compare variant and payload,
+  with matching hashes: a Java collection inside contributes content equality, so mutating it changes the hash, and
+  generated `toString` guards against cycles; ordinary JVM objects, no promise of flat storage).
+- `enum` with data: a closed sum type, exhaustive `match`; payloadless variants take no parentheses. Variants are
+  qualified, or imported explicitly; no contextual lookup in v1.
+- `interface`, `class` (final by default, `open` explicit; mutable fields; explicit constructors; annotation
+  placement). A framework's no-arg-constructor needs are met by explicit constructors; there is no `lateinit`.
+- Generics use JVM erasure, no reified generics in v1; declaration-site variance `out` / `in`; mutable collections are
+  invariant; Java wildcards are imported as projections.
+- Types in brackets: `List[T]`, `Map[K, V]`; `[T]` is sugar for a read-only list. A bracket application in an
+  expression (`f[Int](x)` or `xs[i](x)`) is a neutral node that the checker resolves; an ambiguous one is an error and
+  parentheses force the value reading. The explicit type-application spelling for real collisions is `f::[T](x)`.
+- Named and default arguments for our functions (defaults evaluate at call time when omitted). No user-declared
+  overloads, except the distinct inherited Java signatures a class needs to implement; Java overloads are called
+  positionally.
+- No implicit tuples in `match` arms; tuple types, expressions and destructuring are deferred (records instead).
+- Extension functions are deferred.
+- `@Annotation(args)` with explicit targets when ambiguous (`@field:Name("id")`, on record components, getters,
+  parameters). Framework discovery is not automatic. A file `orders.uira` in package `shop` emits the class
+  `shop.OrdersFile` with public functions as static methods; method-target annotations go on those methods; class-target
+  annotations need an explicit file-owner target. Frameworks that need instance methods use a class.
+
+### Visibility
+- Two words: `pub` and `private`.
+- A **module is a build artifact** (compilation unit), not a package folder, so moving a file between packages does
+  not change who can access it. Packages are namespaces. **PROVISIONAL:** the JVM cannot enforce artifact-wide
+  visibility, so module-internal members are emitted public with a compiler-only marker, and the compiler enforces
+  the rule at compile time (ADR 0004).
+
+| Declaration | Default | Explicit |
+|---|---|---|
+| Top-level declaration | module-internal | `pub`; `private` = file-local |
+| Record component | public, read-only | none in v1 |
+| Class field | private to its class | `pub` |
+| Concrete method | module-internal | `pub` or `private` |
+| Interface requirement | public | none |
+
+Visibility is capped by the containing type. Constructors follow concrete methods.
+
+### Concurrency
+- Ordinary blocking code on virtual threads (Java 21+, **PROVISIONAL**). No new keywords in v1.
+- Structured task scopes are a **library API**: children cannot outlive the scope, a failing child requests
+  cancellation of its siblings, scope exit waits for its children, cancellation is cooperative. No promise of race
+  freedom: locks, atomics and queues come from Java. Channels and mutex wrappers come later.
+
+### Build and tooling
+- A standalone compiler CLI that takes sources and a resolved classpath, plus a thin Gradle plugin. Gradle handles
+  dependencies and packaging; no manifest, resolver or Maven plugin of our own in v1.
+- A formatter that aligns code automatically, error codes with help text, tests with every feature and short
+  decision records (ADRs): carried over from Harpia.
+
+## 4. Non-goals for v1
+
+Persistent collections by default; tuples; extensions; reified generics; macros; user overloads; implicit error
+conversions; checked-exception effects; automatic exception wrapping; deep immutability; race-freedom guarantees;
+concurrency keywords; native or JS targets; a package manager; universal framework compatibility; compatibility
+with arbitrary Java reflection or bytecode generation.
+
+## 5. Milestones
+
+Before M0 starts: a provisional JVM target, the emitted ABI, primitive boxing rules, the `Result` representation and
+wildcard capture are written down (ADRs 0002 and 0003).
+
+First M0 tasks, in order: (1) freeze (done in ADR 0002, provisional) the fixture's provisional ABI (descriptors, generic signatures, nullness, `Result`,
+owner names); (2) build adversarial Java fixtures (null returns and elements, callbacks, wildcard capture, exception
+identity, constructor callbacks); (3) sketch versioned stubs (method descriptors plus nested type paths, conflicts are
+diagnostics); (4) compare bytecode tooling with tiny emitters (verifier-valid classes callable from Java, signatures
+and annotations preserved); (5) implement the minimal round trip source -> typed IR -> bytecode -> Java, and record the
+implementation-language choice.
+
+| | Content | Acceptance |
+|---|---|---|
+| M0 | The first milestone: an interop experiment; pick the compiler's language | A Java -> language -> Java fixture covering signatures, nullness, callbacks, exceptions and generics |
+| M1 | Executable core | The CLI compiles multi-file programs with control flow, records, enums, classes and checked arithmetic; positive and negative tests pass |
+| M2 | Boundary guarantees | Adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads |
+| M3 | Backend integration | A Gradle-built HTTP service uses a published Java web framework, a database library, annotations and typed recovery; Java tests consume its API |
+| M4 | v1 readiness | Published compiler and plugin reproduce that service from a clean checkout; the specification and the conformance suite agree |
+
+## 6. Open questions
+
+1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
+2. Compiler implementation language (decided by M0).
+3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
+   plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
+4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
+   compiler-generated reader per record; decided with annotations in a later ADR.
+
+Settled in round 5 and written into the sections above: explicit type application `f::[T](x)` as the rare escape,
+multi-line string indentation, `private` as file-local, the class that holds top-level functions, equality and
+`Decimal` (wraps `BigDecimal`, exact `+ - *`, division needs explicit precision and rounding, scale-insensitive
+equality).
+
+### Multi-line strings
+
+`"""` strings: a block form begins with a newline after the opening delimiter; the newline next to each delimiter is
+removed; the exact whitespace prefix of the closing delimiter is stripped from every line; a non-blank line without
+that prefix is an error.
+# Architecture overview
+
+**Status: planned. Nothing is built.** The compiler's implementation language (Kotlin, Java or Rust) is chosen by M0, so
+this page names stages, not files.
+
+Uira turns `.uira` source into JVM class files directly: no Java source in between, no `javac`.
+
+```text
+source ──lexer──▶ tokens ──parser──▶ AST ──checker──▶ typed IR ──emitter──▶ class files ──▶ jar
+                                          ▲
+                       Java class files ──┴── stubs (nullness contracts)
+```
+
+| Stage | What it does |
+| ----- | ------------ |
+| Lexer, parser | Text to a syntax tree. It reads the whole language, even what the compiler cannot build yet. |
+| Java reader | Reads the class files on the classpath: descriptors, `Signature` attributes, annotations, wildcards. Gives each Java member its Uira type (`?T` for unannotated returns, `out`/`in` for wildcards). |
+| Stubs | Versioned files that say what a Java library's annotations do not (for example "this method never returns null"). A conflict between two contracts is a diagnostic. Format: M0 task 3. |
+| Checker | Resolves names, checks types, nullness, `match` exhaustiveness, success injection and `?` propagation. Builds the typed IR. |
+| Typed IR | A small IR that represents calls, boundary checks, catches and returns. It exists from M0; it is not multi-backend infrastructure. |
+| Emitter | IR to class files (Java 21 target), following [ADR 0002](../decisions/0002-jvm-target-and-abi.md). Bytecode tooling is compared in M0 task 4. |
+| Runtime | `uira-runtime`: `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. No dependencies. |
+| Tooling | A CLI that takes sources and a resolved classpath, and a thin Gradle plugin. A formatter and a language server come later. |
+
+## What is fixed already
+
+The bytecode shape, which Java sees: records are Java records, enums are sealed classes, `Result` is a sealed class,
+nullness is carried by type-use annotations that survive in jars. It is tested by `fixtures/` with the ABI written by hand
+(`make fixtures`).
+
+## Principles
+
+- The boundary with Java is where the language's promises are kept, so it is checked at run time and visible in types.
+- The emitted code is ordinary Java to a Java reader: tools, frameworks and debuggers see nothing foreign.
+- A feature the compiler does not support is an error that names the milestone, never a crash.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.gradle.org/current/userguide/compatibility.html
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.oracle.com/en/java/javase/25/docs/specs/man/jlink.html
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat docs/decisions/0008-stub-files.md' in /home/hope/Documents/projects/uira
+ exited 1 in 0ms:
+cat: docs/decisions/0008-stub-files.md: No such file or directory
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Pick Java 25, with a compiler process separate from Gradle.** Rust familiarity is a substantial advantage, but JVM interoperability—not parsing—is this project’s largest implementation risk.
+
+Three deciding reasons:
+
+1. **Read and write share supported tooling.** The Class-File API handles parsing, generation and frames; ADR 0009 already demonstrates the difficult hierarchy-resolution case. It does **not** implement Uira’s generic substitution, nullness interpretation or stub reconciliation for you. ([API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/classfile/ClassFile.html))
+2. **Lowest immediate setup cost.** JDK 25 is installed; `javac` and `jar` suffice. Kotlin adds an unfamiliar language and toolchain without improving class-file capabilities.
+3. **One portable compiler artifact.** CLI, Gradle subprocess and later LSP can share Java code without a native release matrix.
+
+The strongest objections: the owner’s Rust experience may outweigh Java’s library advantage in frontend productivity; requiring a second JDK creates genuine installation, CI and offline-build friction.
+
+**Rust’s actual bill:** source or implement constant-pool decoding, modified UTF-8, descriptors, generic signatures, annotation target/type paths, records, sealed/nest/module attributes, and robust unknown-attribute handling. Add JAR/multi-release selection and JMOD extraction/indexing. Writing requires constant-pool construction, instruction layout, branch widening, exception tables, maximum stack/locals, and verifier-compatible frame dataflow—including uninitialized objects and hierarchy merges. Library coverage and maintenance: **unverified; no crate recommendation**.
+
+Both languages still need classpath resolution, Java type semantics and versioned-stub conflict diagnostics. A Rust frontend could outsource class-file work to a Java helper, but that creates a protocol and two implementations to distribute.
+
+Use a thin JVM Gradle plugin invoking Rust through `ExecOperations`, with declared inputs/outputs and structured diagnostics. Costs: platform binaries, download/cache integrity, process startup, cancellation and incremental-build coordination. JNI adds native loading, lifecycle complexity and daemon crash exposure; it buys little here.
+
+**Java runtime separation is acceptable only if explicit.** “API available since 24” does not mean a compiler built normally with Java 25 runs on 24: its class files require 25. Supporting 24 requires deliberately targeting and testing 24.
+
+Loading that compiler inside a JDK17/21 Gradle daemon fails with `UnsupportedClassVersionError`; targeting older bytecode cannot conjure the missing API. Compile the plugin adapter for the supported daemon baseline and launch the compiler using a separately selected JDK25 toolchain. A project toolchain declaration alone does not change the daemon. Gradle officially supports Java25 toolchains from 9.1.0; provisioning also needs configured repositories or an installed JDK. ([Compatibility](https://docs.gradle.org/current/userguide/compatibility.html), [toolchains](https://docs.gradle.org/current/userguide/toolchains.html))
+
+`java -jar` is real distribution, not runtime provisioning. `jlink` bundles a runtime but requires platform artifacts and security updates. Native Image is plausible, not an M0 prerequisite: prove Class-File API compatibility and dynamic-feature metadata first. ([jlink](https://docs.oracle.com/en/java/javase/25/docs/specs/man/jlink.html), [Native Image](https://www.graalvm.org/latest/reference-manual/native-image/metadata/))
+
+Self-hosting does not change today’s pick: preserve a reproducible seed compiler and behavioral tests. A JVM-hosted Uira compiler can eventually call the same Java API.
+
+Smallest convincing proof:
+
+1. Parse one real `.uira` function; reject an ill-typed variant.
+2. Import a generic, annotated Java method from a separately built jar.
+3. Resolve target-JDK21 classes from its jmods, not host-JDK25 APIs.
+4. Apply one versioned stub; reject a conflicting contract.
+5. Produce inspectable typed IR with call, null check, branch and return.
+6. Emit version65 with computed frames; Java21 calls it under `-Xverify:all`.
+7. Assert success and hostile-null failure; inspect emitted metadata.
+8. Launch through a thin Gradle adapter on JDK21 using compiler JDK25.
+
+At M1, switch to Rust only if measured frontend productivity dominates **and** its backend passes this corpus. If deployment alone fails, switch Java to ASM/JDK21 first.
+
+PICK: Java 25
+hook: Stop
+hook: Stop Completed
+tokens used
+55,894
+**Pick Java 25, with a compiler process separate from Gradle.** Rust familiarity is a substantial advantage, but JVM interoperability—not parsing—is this project’s largest implementation risk.
+
+Three deciding reasons:
+
+1. **Read and write share supported tooling.** The Class-File API handles parsing, generation and frames; ADR 0009 already demonstrates the difficult hierarchy-resolution case. It does **not** implement Uira’s generic substitution, nullness interpretation or stub reconciliation for you. ([API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/classfile/ClassFile.html))
+2. **Lowest immediate setup cost.** JDK 25 is installed; `javac` and `jar` suffice. Kotlin adds an unfamiliar language and toolchain without improving class-file capabilities.
+3. **One portable compiler artifact.** CLI, Gradle subprocess and later LSP can share Java code without a native release matrix.
+
+The strongest objections: the owner’s Rust experience may outweigh Java’s library advantage in frontend productivity; requiring a second JDK creates genuine installation, CI and offline-build friction.
+
+**Rust’s actual bill:** source or implement constant-pool decoding, modified UTF-8, descriptors, generic signatures, annotation target/type paths, records, sealed/nest/module attributes, and robust unknown-attribute handling. Add JAR/multi-release selection and JMOD extraction/indexing. Writing requires constant-pool construction, instruction layout, branch widening, exception tables, maximum stack/locals, and verifier-compatible frame dataflow—including uninitialized objects and hierarchy merges. Library coverage and maintenance: **unverified; no crate recommendation**.
+
+Both languages still need classpath resolution, Java type semantics and versioned-stub conflict diagnostics. A Rust frontend could outsource class-file work to a Java helper, but that creates a protocol and two implementations to distribute.
+
+Use a thin JVM Gradle plugin invoking Rust through `ExecOperations`, with declared inputs/outputs and structured diagnostics. Costs: platform binaries, download/cache integrity, process startup, cancellation and incremental-build coordination. JNI adds native loading, lifecycle complexity and daemon crash exposure; it buys little here.
+
+**Java runtime separation is acceptable only if explicit.** “API available since 24” does not mean a compiler built normally with Java 25 runs on 24: its class files require 25. Supporting 24 requires deliberately targeting and testing 24.
+
+Loading that compiler inside a JDK17/21 Gradle daemon fails with `UnsupportedClassVersionError`; targeting older bytecode cannot conjure the missing API. Compile the plugin adapter for the supported daemon baseline and launch the compiler using a separately selected JDK25 toolchain. A project toolchain declaration alone does not change the daemon. Gradle officially supports Java25 toolchains from 9.1.0; provisioning also needs configured repositories or an installed JDK. ([Compatibility](https://docs.gradle.org/current/userguide/compatibility.html), [toolchains](https://docs.gradle.org/current/userguide/toolchains.html))
+
+`java -jar` is real distribution, not runtime provisioning. `jlink` bundles a runtime but requires platform artifacts and security updates. Native Image is plausible, not an M0 prerequisite: prove Class-File API compatibility and dynamic-feature metadata first. ([jlink](https://docs.oracle.com/en/java/javase/25/docs/specs/man/jlink.html), [Native Image](https://www.graalvm.org/latest/reference-manual/native-image/metadata/))
+
+Self-hosting does not change today’s pick: preserve a reproducible seed compiler and behavioral tests. A JVM-hosted Uira compiler can eventually call the same Java API.
+
+Smallest convincing proof:
+
+1. Parse one real `.uira` function; reject an ill-typed variant.
+2. Import a generic, annotated Java method from a separately built jar.
+3. Resolve target-JDK21 classes from its jmods, not host-JDK25 APIs.
+4. Apply one versioned stub; reject a conflicting contract.
+5. Produce inspectable typed IR with call, null check, branch and return.
+6. Emit version65 with computed frames; Java21 calls it under `-Xverify:all`.
+7. Assert success and hostile-null failure; inspect emitted metadata.
+8. Launch through a thin Gradle adapter on JDK21 using compiler JDK25.
+
+At M1, switch to Rust only if measured frontend productivity dominates **and** its backend passes this corpus. If deployment alone fails, switch Java to ASM/JDK21 first.
+
+PICK: Java 25
