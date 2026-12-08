@@ -20,7 +20,7 @@ need a Java generic class with known type arguments, so construction had to exis
 4. **Result.** A value of the class, never null, typed with the type arguments. What it returns is read as for any generic receiver: `get()` of
    `Cell[String]` is `?String` unless the class file or a stub says `@NonNull`, and then it is checked where it enters (`broken contract at fx.Hostile$Box.get`).
 5. **Checked before any code is made.** Each type argument must satisfy every bound of its type parameter (`Bound<T extends Number>` takes `Int`, not `String`,
-   U0202); a bound that is another type variable is U0901. An inner class (a non-`static` member class, which needs an outer instance) is U0901.
+   U0202); a bound that is another type variable or a parameterised type (`Comparable<String>`) is U0901; an array fits only `Object`. An inner class (a non-`static` member class, which needs an outer instance) is U0901.
 6. **Not done.** Type arguments Java infers (`Box<>`), `?T` arguments, wildcards, a constructor that mentions a type parameter inside another type, anonymous
    subclasses. Methods with type parameters of their own (`Optional.of`, `map`) stay U0901 until M3; a Java method that returns `Optional<String>` is usable.
 

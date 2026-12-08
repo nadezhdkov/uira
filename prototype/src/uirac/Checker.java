@@ -918,14 +918,15 @@ public final class Checker {
         };
     }
 
-    /** Every type argument must satisfy the bounds of its type parameter (`Bound<T extends Number>` takes `Int`, not `String`); a bound the prototype cannot read is U0901. */
+    /** Every type argument must satisfy the bounds of its type parameter (`Bound<T extends Number>` takes `Int`, not `String`); a bound the prototype cannot read (another type variable, a parameterised type) is U0901. */
     private boolean withinBounds(String cls, String simple, List<Ty> targs, Construct k) {
         List<List<String>> bounds = java.typeParamBounds(cls);
         for (int i = 0; i < targs.size() && i < bounds.size(); i++)
             for (String b : bounds.get(i)) {
-                if (b == null) { report(Diag.at("U0901", k.typeArgs().get(i).pos(), "`" + simple + "` has a type parameter bounded by another type variable: not supported yet")); return false; }
+                if (b == null) { report(Diag.at("U0901", k.typeArgs().get(i).pos(), "`" + simple + "` has a type parameter bounded by another type variable or a parameterised type: not supported yet")); return false; }
                 String have = boundClass(targs.get(i));
-                if (!isSub(have, b)) {
+                boolean array = targs.get(i) instanceof Ty.Ref ar && ar.isArray();            // an array only fits `Object` here: the IR does not pass it as a `Serializable` yet
+                if (array || !isSub(have, b)) {
                     report(Diag.at("U0202", k.typeArgs().get(i).pos(), "`" + targs.get(i).show() + "` is not a valid type argument for `" + simple + "`: it must be a `" + b.substring(b.lastIndexOf('/') + 1) + "`"));
                     return false;
                 }

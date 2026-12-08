@@ -281,7 +281,7 @@ public final class JavaIndex implements AutoCloseable {
 
     /**
      * The bounds of each type parameter of `cls`, as class names (`T extends Number` is [`java/lang/Number`]); empty for an unbounded one. A bound that is
-     * another type variable (`U extends T`) is reported as null: the prototype cannot check it.
+     * another type variable (`U extends T`) or a parameterised type (`Comparable<String>`) is reported as null: the prototype cannot check it.
      */
     public List<List<String>> typeParamBounds(String cls) {
         return find(cls).flatMap(m -> m.findAttribute(Attributes.signature())).map(a -> {
@@ -292,7 +292,7 @@ public final class JavaIndex implements AutoCloseable {
                 tp.classBound().ifPresent(all::add);
                 all.addAll(tp.interfaceBounds());
                 for (Signature.RefTypeSig b : all) {
-                    if (b instanceof Signature.ClassTypeSig ct) { if (!ct.className().equals("java/lang/Object")) bounds.add(ct.className()); }
+                    if (b instanceof Signature.ClassTypeSig ct && ct.typeArgs().isEmpty() && ct.outerType().isEmpty()) { if (!ct.className().equals("java/lang/Object")) bounds.add(ct.className()); }
                     else bounds.add(null);
                 }
                 out.add(bounds);
@@ -410,7 +410,10 @@ public final class JavaIndex implements AutoCloseable {
         MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
         Optional<SignatureAttribute> sigAttr = mm.findAttribute(Attributes.signature());
         MethodSignature msig = sigAttr.map(a -> MethodSignature.parseFrom(a.signature().stringValue())).orElse(null);
-        if (msig != null && msig.arguments().size() != s.params.size()) msig = null;          // synthetic parameters (inner classes, enums): the erasure only
+        if (msig != null && msig.arguments().size() != s.params.size()) {                      // synthetic parameters (inner classes, enums): the erasure only
+            if (name.equals("<init>") && !typeParams(cm).isEmpty()) return null;               // but a generic class's constructor would lose its type variables: not expressible
+            msig = null;
+        }
         List<Ty> params = new ArrayList<>();
         Merged said = new Merged(owner, name, desc, annotationNullness(mm));
         for (int k = 0; k < s.params.size(); k++) {

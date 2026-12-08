@@ -75,4 +75,12 @@ public final class Boxes {
         public Inner(T v) {}
     }
     public static String describe(Bound<Integer> b) { return "bound " + b.get(); }
+    public static class CmpStr<T extends Comparable<String>> {
+        public CmpStr(T v) {}
+    }
+    public static class Ser<T extends java.io.Serializable> {
+        public Ser(T v) {}
+        public String ok() { return "ser"; }
+    }
+    public static @NonNull String[] names() { return new String[] {"a"}; }
 }
