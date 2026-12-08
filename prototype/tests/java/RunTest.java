@@ -14,6 +14,13 @@ public final class RunTest {
     static int passed, failed;
     static Path jdk21, tests, m1, rtClasses;
     static String lib;
+
+    /** The stubs of a case: the corpus ones (none when the case has a `no-stub` file) and the case's own `*.stub` files. */
+    static List<Path> caseStubs(Path dir) throws IOException {
+        List<Path> out = new ArrayList<>(Files.exists(dir.resolve("no-stub")) ? List.<Path>of() : extraStubs);
+        try (var files = Files.list(dir)) { files.filter(f -> f.toString().endsWith(".stub")).sorted().forEach(out::add); }
+        return out;
+    }
     static List<Path> extraStubs = List.of();          // `corpus` mode: the stubs every case is compiled with
 
     static List<Path> classpath() { return Arrays.stream(lib.split(File.pathSeparator)).filter(s -> !s.isEmpty()).map(Path::of).toList(); }
@@ -26,7 +33,7 @@ public final class RunTest {
     }
 
     static void runCase(String label, Path dir, Path[] made) throws Exception {
-        List<Path> stubs = new ArrayList<>(extraStubs);
+        List<Path> stubs = caseStubs(dir);
         if (Files.exists(dir.resolve("stubs.txt"))) for (String l : Files.readAllLines(dir.resolve("stubs.txt"))) if (!l.isBlank()) stubs.add(tests.resolve(l.trim()));
         Path out = Files.createTempDirectory("uirarun");
         made[0] = out;
@@ -65,7 +72,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, classpath(), extraStubs, false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, jdk21, classpath(), caseStubs(dir), false); } finally { System.setErr(oldErr); }
         try {
         List<String> got = new ArrayList<>();
         var m = java.util.regex.Pattern.compile("(?m)^(\\S+?):(\\d+):\\d+: error\\[(U\\d+)\\]").matcher(cerr.toString());

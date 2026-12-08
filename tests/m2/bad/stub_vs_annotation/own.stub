@@ -1,0 +1,6 @@
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+
+class fx.NullReturns
+  fn orDefault (Ljava/lang/String;)Ljava/lang/String;
+    param 0 nonnull

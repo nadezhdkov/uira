@@ -5,6 +5,8 @@ a Java value that enters Uira code as `T` is never null, whether it comes from a
 rules as [the M1 corpus](../m1/README.md) (`ok/<case>/main.uira` with `expected.out`, `expected.exit`, `expected.stderr`; `bad/<case>/` with `expect`), and the same status files:
 `passing.txt` and `passing-bad.txt` list what the compiler already passes.
 
+A case with a `no-stub` file is compiled without the stub: `fx.stub` uses type paths (`return<0>`) that the stub reader learns in item 18, and until then it would reject every case. Item 18 deletes these files.
+
 `make m2` compiles every case with `--cp build/fx-lib.jar` and `--stub fixtures/stubs/fx.stub`, runs the passing ones on JDK 21 with `-Xverify:all`, and fails while any case is pending.
 
 | Case | What it checks | Needs (roadmap item) |
@@ -22,6 +24,7 @@ rules as [the M1 corpus](../m1/README.md) (`ok/<case>/main.uira` with `expected.
 | `constructor_escape` | a Java superclass constructor calls an override before the Uira subclass has set its fields | 23 |
 | `bad/nullable_to_java_param` | passing a `?String` where Java takes `String` is U0301 (passes already) | M1 |
 | `bad/contradictory_annotations` | `@NonNull @Nullable` on one member is a conflicting contract (U0401) | 17 |
+| `bad/stub_vs_annotation` | a stub that says `nonnull` where the class file says `@Nullable` is U0401 at the call | 17 |
 
 The cases of `try_checked`, `result_question`, `callback_null_argument` and `constructor_escape` use syntax that ADRs 0002 and 0003 propose and the owner has not seen in a program yet; they are
 the first thing to confirm when their PR lands. The fixtures that [round 8](../../rounds/08-codex.md) proposed and that are not here yet (deserialization, `Rune`, boxed arrays, varargs,
