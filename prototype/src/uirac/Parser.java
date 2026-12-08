@@ -197,15 +197,22 @@ public final class Parser {
         return out;
     }
 
-    private AnnotValue annotValue() {
+    private AnnotValue annotValue() { return annotValue(false); }
+
+    private static long annotInt(Tok n, boolean negative) {
+        try { return negative ? -Long.parseLong(n.text) : Long.parseLong(n.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0238", n.pos, "this number is too large for an annotation value")); }
+    }
+
+    private AnnotValue annotValue(boolean inArray) {
         Tok t = peek();
         if (accept("-")) {
             Tok n = peek();
             if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
             i++;
-            return new AVInt(t.pos, -Long.parseLong(n.text));
+            return new AVInt(t.pos, annotInt(n, true));
         }
-        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, Long.parseLong(t.text)); }
+        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, annotInt(t, false)); }
         if (t.kind.equals("str")) {
             StringBuilder b = new StringBuilder();
             for (Object part : t.parts) {
@@ -215,9 +222,11 @@ public final class Parser {
             i++;
             return new AVStr(t.pos, b.toString());
         }
-        if (accept("[")) {
+        if (is("[")) {
+            if (inArray) throw new ParseError(Diag.at("U0238", t.pos, "an annotation array does not contain arrays"));
+            i++;
             List<AnnotValue> items = new ArrayList<>();
-            while (!is("]")) { items.add(annotValue()); if (!accept(",")) break; }
+            while (!is("]")) { items.add(annotValue(true)); if (!accept(",")) break; }
             expect("]");
             return new AVArray(t.pos, items);
         }

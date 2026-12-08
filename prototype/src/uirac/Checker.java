@@ -1,5 +1,6 @@
 package uirac;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import uirac.Syntax.*;
 
@@ -43,7 +44,7 @@ public final class Checker {
         String name = a.name();
         if (name.equals("uira.compiler") || name.startsWith("uira.compiler.")) { report(Diag.at("U0901", a.pos(), "compiler attributes (`@" + name + "`) are not supported yet")); return null; }
         String cls;
-        if (name.contains(".")) cls = name.replace('.', '/');
+        if (name.contains(".")) cls = qualifiedClass(name);
         else if (classes.get(name) != null) cls = classes.get(name);
         else cls = "java/lang/" + name;
         if (module.classByClass(cls) != null || module.recordByClass(cls) != null || module.enumByClass(cls) != null) {
@@ -51,7 +52,26 @@ public final class Checker {
             return null;
         }
         if (java.find(cls).isEmpty()) { report(Diag.at("U0201", a.pos(), "unknown annotation `@" + name + "`", "import it with `import some.package." + name + "`")); return null; }
+        if (!accessible(cls)) { report(Diag.at("U0234", a.pos(), "`@" + name + "` is not public and cannot be used from package `" + pkg + "`")); return null; }
         return cls;
+    }
+
+    /** A class written with dots: `a.b.Outer.Inner` is `a/b/Outer$Inner` when `a/b/Outer/Inner` does not exist. */
+    private String qualifiedClass(String dotted) {
+        String cls = dotted.replace('.', '/');
+        while (java.find(cls).isEmpty()) {
+            int slash = cls.lastIndexOf('/');
+            if (slash < 0) return dotted.replace('.', '/');
+            cls = cls.substring(0, slash) + "$" + cls.substring(slash + 1);
+        }
+        return cls;
+    }
+
+    /** Public, or in the package being compiled. */
+    private boolean accessible(String cls) {
+        int slash = cls.lastIndexOf('/');
+        String p = slash < 0 ? "" : cls.substring(0, slash).replace('/', '.');
+        return p.equals(pkg) || java.isPublic(cls);
     }
 
     /** Checks the arguments of `a` against the annotation type and builds what to write; null (after reporting) when something is wrong. */
@@ -61,6 +81,7 @@ public final class Checker {
         Optional<JavaIndex.AnnotType> found = java.annotationType(cls);
         if (found.isEmpty()) { report(Diag.at("U0234", a.pos(), "`" + a.name() + "` is not an annotation type")); return null; }
         JavaIndex.AnnotType at = found.get();
+        if (at.targets() != null && at.targets().isEmpty()) { report(Diag.at("U0235", a.pos(), "`@" + a.name() + "` has an empty `@Target`: it applies to nothing")); return null; }
         if (at.targets() != null && Collections.disjoint(at.targets(), DECLARATION_TARGETS)) {
             report(Diag.at("U0901", a.pos(), "`@" + a.name() + "` applies to types (`TYPE_USE`): annotations on types are not supported yet"));
             return null;
@@ -91,6 +112,7 @@ public final class Checker {
             List<Syntax.AnnotValue> src = v instanceof Syntax.AVArray arr ? arr.items() : List.of(v);
             List<Ir.AnnotValue> items = new ArrayList<>();
             boolean ok = true;
+            if (src.size() > 65535) { report(Diag.at("U0238", v.pos(), "an annotation array holds at most 65535 values")); return null; }
             for (Syntax.AnnotValue x : src) { Ir.AnnotValue c = annotationValue(x, desc.substring(1)); if (c == null) ok = false; else items.add(c); }
             return ok ? new Ir.AnnotValue('[', null, null, items) : null;
         }
@@ -106,6 +128,7 @@ public final class Checker {
                 return null;
             }
             case "Ljava/lang/String;" -> {
+                if (v instanceof Syntax.AVStr s && s.value().getBytes(StandardCharsets.UTF_8).length > 65535) { report(Diag.at("U0238", v.pos(), "a string in an annotation is at most 65535 bytes")); return null; }
                 if (v instanceof Syntax.AVStr s) return new Ir.AnnotValue('s', s.value(), null, null);
                 report(Diag.at("U0238", v.pos(), "this element is a `String`: expected a string"));
                 return null;
@@ -119,7 +142,7 @@ public final class Checker {
                 if (!(v instanceof Syntax.AVName n) || !n.name().contains(".")) { report(Diag.at("U0238", v.pos(), "this element is the enum `" + ec.substring(ec.lastIndexOf('/') + 1) + "`: expected one of its constants, as `" + ec.substring(ec.lastIndexOf('/') + 1) + ".NAME`")); return null; }
                 int dot = n.name().lastIndexOf('.');
                 String typeName = n.name().substring(0, dot), constant = n.name().substring(dot + 1);
-                String named = typeName.contains(".") ? typeName.replace('.', '/') : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
+                String named = typeName.contains(".") ? qualifiedClass(typeName) : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
                 if (!named.equals(ec)) { report(Diag.at("U0238", v.pos(), "`" + n.name() + "` is not a constant of `" + ec.replace('/', '.') + "`")); return null; }
                 if (!consts.get().contains(constant)) { report(Diag.at("U0238", v.pos(), "`" + typeName + "` has no constant `" + constant + "`", "its constants are " + String.join(", ", new TreeSet<>(consts.get())))); return null; }
                 return new Ir.AnnotValue('e', constant, desc, null);

@@ -32,6 +32,7 @@ public final class AnnotCaller {
 
         Tag iface = notes.Job.class.getAnnotation(Tag.class);
         that(iface != null && iface.value().equals("iface"), "an annotation on an interface");
+        that(notes.Job.class.getAnnotation(Outer.Inner.class).value().equals("nested"), "a nested annotation type written with dots");
         Method go = notes.Job.class.getMethod("go", int.class);
         that(go.getAnnotation(Tag.class).value().equals("abstract") && go.getParameters()[0].getAnnotation(Tag.class).value().equals("job-arg"), "an interface method and its parameter");
 

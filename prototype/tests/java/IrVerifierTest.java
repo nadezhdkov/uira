@@ -157,6 +157,7 @@ public final class IrVerifierTest {
         that(IrVerifier.verify(annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('s', "x", null, null)),
                 new Ir.AnnotElem("n", new Ir.AnnotValue('[', null, null, List.of(new Ir.AnnotValue('I', 1, null, null)))), new Ir.AnnotElem("l", new Ir.AnnotValue('e', "HI", "Lp/Level;", null)))))).isEmpty(), "a well formed annotation");
         rejects("an annotation type that is not a descriptor", "not a class descriptor", annFile.apply(new Ir.Annot("p/Tag", true, List.of())));
+        rejects("an empty class descriptor", "not a class descriptor", annFile.apply(new Ir.Annot("L;", true, List.of())));
         rejects("an element given twice", "twice", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('s', "x", null, null)), new Ir.AnnotElem("v", new Ir.AnnotValue('s', "y", null, null))))));
         rejects("an Int value that is a String", "not an Integer", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('I', "x", null, null))))));
         rejects("an enum value without its type", "malformed enum", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('e', "A", null, null))))));

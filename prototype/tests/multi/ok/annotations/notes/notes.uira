@@ -30,6 +30,7 @@ open class Service {
 }
 
 @Tag("iface")
+@demo.ann.Outer.Inner("nested")
 interface Job {
     @Tag("abstract")
     fn go(@Tag("job-arg") n: Int) -> Int

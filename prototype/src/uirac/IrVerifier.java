@@ -58,13 +58,15 @@ public final class IrVerifier {
         return false;
     }
 
+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
+
     /** An annotation to write must be well formed: the emitter writes it as given. */
     private void notes(Ir.Annotations notes) {
         where = "annotations";
         for (Map<String, List<Ir.Annot>> slots : notes.all())
             for (List<Ir.Annot> as : slots.values())
                 for (Ir.Annot a : as) {
-                    if (!a.desc().startsWith("L") || !a.desc().endsWith(";")) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
                     Set<String> names = new HashSet<>();
                     for (Ir.AnnotElem e : a.elems()) {
                         if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
@@ -78,7 +80,7 @@ public final class IrVerifier {
             case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
             case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
             case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
-            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !v.enumDesc().startsWith("L") || !v.enumDesc().endsWith(";")) bad(at + ": a malformed enum constant"); }
+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
             case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
             default -> bad(at + ": unknown value kind `" + v.kind() + "`");
         }
