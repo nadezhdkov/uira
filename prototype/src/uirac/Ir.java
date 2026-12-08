@@ -28,6 +28,11 @@ public final class Ir {
 
     /** Reads a field of `recv` (an instance of `owner` or a subclass). */
     public record GetField(Expr recv, String owner, String name, Ty ty) implements Expr {}
+    /**
+     * Reads a public field of a Java class: `recv` is null for a static field. `owner` is the class the program names, `desc` the field's
+     * descriptor. `checked` means a contract promised non-null: the emitted code checks it (Boundary.nonNull), as for a `checked` call.
+     */
+    public record JavaField(Expr recv, String owner, String name, String desc, Ty ty, boolean checked) implements Expr {}
     /** The single instance of a variant without components (`Shape.Empty`); `ty` is the enum type. */
     public record Instance(String cls, Ty ty) implements Expr {}
     /** One component of a variant read into a new variable `slot`: `accessor` is called on the variant. */
@@ -150,6 +155,7 @@ public final class Ir {
             case LetIn l -> "(let " + l.name + "#" + l.slot + " = " + show(l.init) + " in " + show(l.body) + ")";
             case Cast k -> "(cast " + show(k.operand) + " : " + k.to.show() + ")";
             case GetField g -> "(field " + show(g.recv) + "." + g.name + " : " + g.ty.show() + ")";
+            case JavaField f -> "(java-field " + (f.recv == null ? f.owner : show(f.recv)) + "." + f.name + ":" + f.desc + (f.checked ? " [checked non-null]" : "") + " : " + f.ty.show() + ")";
             case Instance n -> "(instance " + n.cls + ")";
             case Match m -> {
                 StringBuilder sb = new StringBuilder("(match#" + m.slot + " " + show(m.scrutinee) + " : " + m.ty.show());

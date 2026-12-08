@@ -1,0 +1,6 @@
+package bad
+import demo.gen.Generic
+fn f() -> Int {
+    let xs = MutList[Int]()
+    return Generic.count(xs)
+}

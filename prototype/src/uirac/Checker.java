@@ -581,7 +581,9 @@ public final class Checker {
                     int vSlot = bodyEnv.next; bodyEnv.next += elem.width();
                     bodyEnv.types.put(f.var(), elem); bodyEnv.declared.put(f.var(), elem); bodyEnv.slots.put(f.var(), vSlot);
                     Ir.Expr it = new Ir.Local(itName, itSlot, iterTy);
-                    Ir.Expr next = new Ir.Call("interface", "java/util/Iterator", "next", "()Ljava/lang/Object;", it, List.of(), OBJECT_NONNULL, true);
+                    // An element is checked when it is read; a `MutList[?T]` (a contract said its elements may be null) is not.
+                    Ir.Expr next = elem.isNullableRef() ? new Ir.Call("interface", "java/util/Iterator", "next", "()Ljava/lang/Object;", it, List.of(), new Ty.Ref("java/lang/Object", true), false)
+                                                        : new Ir.Call("interface", "java/util/Iterator", "next", "()Ljava/lang/Object;", it, List.of(), OBJECT_NONNULL, true);
                     List<Ir.Stmt> bodyOut = new ArrayList<>();
                     bodyOut.add(new Ir.Let(f.var(), vSlot, elem, fromList(next, elem)));
                     loops.push(new boolean[1]);
@@ -679,7 +681,7 @@ public final class Checker {
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
             if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
-            if (!t.args().isEmpty() && !t.readOnly() && f.readOnly()) {          // a view cannot be written through
+            if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
                 report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
                 return;
             }
@@ -845,6 +847,9 @@ public final class Checker {
                     if (!v.comps.isEmpty()) { report(Diag.at("U0216", m.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + ": write `" + es.ast.name() + "." + v.name + "(...)`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                     return new Ir.Instance(v.cls, new Ty.Ref(es.cls, false));
                 }
+                if (m.recv() instanceof Name cn && !env.types.containsKey(cn.name()) && classes.containsKey(cn.name()) && module.classByClass(classes.get(cn.name())) == null
+                        && module.recordByClass(classes.get(cn.name())) == null && module.enumByClass(classes.get(cn.name())) == null)
+                    return javaField(m, classes.get(cn.name()), null);         // `NullReturns.field`: a static field of a Java class
                 Ir.Expr recv = m.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this") ? thisLocal(env) : expr(m.recv(), env);
                 if (recv.ty() == Ty.Prim.ERROR) return recv;
                 if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", m.pos(), "`" + recv.ty().show() + "` has no components")); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -856,7 +861,7 @@ public final class Checker {
                     return readField(recv, f, m.pos(), env, m.recv() instanceof Name tn && tn.name().equals("this"));
                 }
                 Module.RecordSym rs = module.recordByClass(r.cls());
-                if (rs == null) { report(Diag.at("U0901", m.pos(), "reading a field of a Java class (`." + m.name() + "`) is not supported yet", "call its method instead: `x." + m.name() + "()`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                if (rs == null) return javaField(m, r.cls(), recv);
                 for (Ir.Param p : rs.comps)
                     if (p.name().equals(m.name())) return p.ty() == Ty.Prim.ERROR ? new Ir.Lit(0, Ty.Prim.ERROR) : new Ir.Call("virtual", rs.cls, m.name(), "()" + descriptor(p.ty()), recv, List.of(), p.ty(), false);
                 report(Diag.at("U0203", m.pos(), "record `" + rs.ast.name() + "` has no component `" + m.name() + "`", "its components are " + String.join(", ", rs.comps.stream().map(Ir.Param::name).toList())));
@@ -867,7 +872,29 @@ public final class Checker {
         }
     }
 
-    private static final Set<String> OBJECT_METHODS = Set.of("getClass", "notify", "notifyAll", "wait", "clone", "finalize", "toString", "hashCode", "equals");
+    /**
+     * `Cls.field` (`recv` null) or `x.field` on a Java class: a public field. A reference is `?T` unless a contract says non-null, and then
+     * every read is checked: Java can store null in it at any time. The symbolic owner is the class the program names, as for calls.
+     */
+    private Ir.Expr javaField(Member m, String owner, Ir.Expr recv) {
+        String simple = owner.substring(owner.lastIndexOf('/') + 1);
+        if (java.find(owner).isEmpty()) { report(Diag.at("U0404", m.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!java.isPublic(owner)) { report(Diag.at("U0404", m.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        Optional<JavaIndex.Field> found = java.field(owner, m.name());
+        if (found.isEmpty()) {
+            report(Diag.at("U0203", m.pos(), "`" + simple + "` has no public field `" + m.name() + "` the prototype can read", recv == null ? "a static method is called: `" + simple + "." + m.name() + "()`" : "call its method instead: `x." + m.name() + "()`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        JavaIndex.Field f = found.get();
+        if (f.isStatic() != (recv == null)) {
+            report(Diag.at("U0203", m.pos(), "`" + m.name() + "` is " + (f.isStatic() ? "a static field: read it as `" + simple + "." + m.name() + "`" : "an instance field of `" + simple + "`: read it from an object")));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (f.conflict() != null) report(Diag.at("U0401", m.pos(), "conflicting nullness contracts for " + f.conflict(), "remove one of them, or settle it with a stub"));
+        return new Ir.JavaField(recv, owner, f.name(), f.desc(), f.ty(), f.checked());
+    }
+
+    private static final Set<String> OBJECT_METHODS =Set.of("getClass", "notify", "notifyAll", "wait", "clone", "finalize", "toString", "hashCode", "equals");
 
     private static String accessorName(Module.FieldSym f) { return accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name); }
     private static String accessorName(String prefix, Module.FieldSym f) { return accessor(prefix, f.name); }
@@ -1510,7 +1537,9 @@ public final class Checker {
                 if (!m.retChecked()) return unsupportedExpr(c.pos(), "a `?" + elem.show() + "` result (`" + c.name() + "` on a collection of `" + elem.show() + "`)");
                 return fromList(call, elem);
             }
-            return new Ir.Cast(call, ((Ty.Ref) elem).withNullable(!m.retChecked()));
+            if (elem.isNullableRef() && m.retChecked())                 // the elements may be null: the stub's promise is about a collection of `T`
+                call = new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret().withNullable(true), false);
+            return new Ir.Cast(call, ((Ty.Ref) elem).withNullable(elem.isNullableRef() || !m.retChecked()));
         }
         return call;
     }

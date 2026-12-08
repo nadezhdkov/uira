@@ -21,6 +21,12 @@ public final class NullReturns {
     /** The list is fine; one element is null. Reading element 1 as `String` must fail. */
     public static List<String> listWithNull() { return Arrays.asList("a", null, "c"); }
 
+    /**
+     * A non-null list that holds a null although `List<String>` promises strings: with no stub on its elements Uira reads it as
+     * `MutList[String]` and checks each element as it is read. (`listWithNull` has a stub that says its elements are nullable.)
+     */
+    public static @NonNull List<String> poisonedList() { return Arrays.asList("a", null, "c"); }
+
     /** An array with a null element. */
     public static String[] arrayWithNull() { return new String[] {"a", null}; }
 

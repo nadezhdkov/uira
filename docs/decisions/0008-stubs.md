@@ -88,6 +88,16 @@ A stub file is untrusted. Files over 1 MB, lines over 2000 characters, invalid U
 - **Kotlin-style "platform types"** (`T!`): fewer annotations, but it lets a null in without a check, and breaks the
   promise of ADR 0001.
 
+## Implementation (M2 PR 18)
+
+The compiler (`prototype/src/uirac/JavaIndex.java`) reads this format from class files, not by reflection: `fn` and `field` members,
+type paths, `override`, the 2000-character line limit, at most 16 steps and 4-digit indices (U0403). A path is checked against the
+member's generic `Signature` (the erasure when there is none, or when it hides synthetic parameters); a missing type argument, a step
+that is not an array or a wildcard, a `? super` bound, a contract on a primitive, `return` on a constructor or a `void` method, and
+`type` on a method (or `return`/`param` on a field) are U0402. The contracts under a member that does not exist are not reported again.
+Type annotations in the class file map to the same paths (`List<@Nullable String>` is `return<0>`); a path through an owner type
+(`Outer.@A Inner`) is ignored, as item 1 below says. Library coordinates and versions are still not checked.
+
 ## Consequences
 
 - A stub is data, versioned with the library, diffable, and checked against the real class, so it cannot silently rot.

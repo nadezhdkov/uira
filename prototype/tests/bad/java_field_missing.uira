@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Generic
+fn f() -> String {
+    return Generic.nothing ?? ""
+}

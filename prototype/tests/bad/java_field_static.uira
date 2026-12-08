@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Generic
+fn f() -> Int {
+    return Generic.size
+}

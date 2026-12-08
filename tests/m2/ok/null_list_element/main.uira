@@ -1,10 +1,10 @@
-// case: null_list_element. A Java List<String> is a list of String: a null element is found when it is read, never stored in a String.
+// case: null_list_element. A Java List<String> is a MutList[String]: a null element is found when it is read, never stored in a String.
 package null_list_element
 
 import fx.NullReturns
 
 fn main() {
-    for s in NullReturns.listWithNull() {
+    for s in NullReturns.poisonedList() {
         println(s)
     }
 }

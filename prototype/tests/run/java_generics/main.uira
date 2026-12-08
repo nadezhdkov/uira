@@ -1,0 +1,28 @@
+package java_generics
+
+import demo.gen.Generic
+
+// Java generic signatures are typed collections; public fields are read; contracts on type paths refine the elements.
+fn main() {
+    let names = Generic.names()                // MutList[String] (the stub says the list itself is non-null)
+    for n in names { print("{n} ") }
+    println("")
+    names.add("caio")
+    println(Generic.count(names))
+    let groups = Generic.groups()
+    if groups != null {
+        let odd = groups.get("odd")
+        if odd != null { for x in odd { print("{x + 1} ") } }
+        println("")
+    }
+    let maybe = Generic.maybeNames()
+    if maybe != null { for m in maybe { print("{m ?? "none"} ") } }
+    println("")
+    println(Generic.label ?? "no label")
+    Generic.setLabel("changed")
+    println(Generic.label ?? "no label")
+    println(Generic.VERSION)
+    println(Generic.annotated)                // `type nonnull override`: the stub settles it, and the read is checked
+    let g = Generic.make()                    // the stub says non-null
+    println("{g.size} {g.name ?? "?"}")
+}

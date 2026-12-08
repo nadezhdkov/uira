@@ -43,9 +43,9 @@ behave as [the fixtures README](../fixtures/README.md) says. It fails while any 
 
 | # | Content | Status |
 | - | ------- | ------ |
-| 16 | M2 plan, the corpus and the gate | in review |
-| 17 | Nullness from the class files: `@NonNull` / `@Nullable` (the fixtures', JSpecify, JetBrains, `javax.annotation`) on returns, parameters and fields; conflicting contracts are U0401; a `@NonNull` return is checked | in review: returns and parameters (fields come with public fields in 18, nullness inside type arguments and arrays in 18 and 19); cases `unannotated`, `lying_return`, `contradictory_annotations`, `stub_vs_annotation` |
-| 18 | Stub type paths (`return<0>`, `return[]`, `param 1<0>`), Java generic signatures for returns and parameters (`List<String>` is a typed collection), public fields (`?T`), static fields | not started |
+| 16 | M2 plan, the corpus and the gate | done ([#29](https://github.com/nadezhdkov/uira/pull/29)) |
+| 17 | Nullness from the class files: `@NonNull` / `@Nullable` (the fixtures', JSpecify, JetBrains, `javax.annotation`) on returns, parameters and fields; conflicting contracts are U0401; a `@NonNull` return is checked | done ([#30](https://github.com/nadezhdkov/uira/pull/30)): returns and parameters (fields and type arguments in 18, arrays in 19); cases `unannotated`, `lying_return`, `contradictory_annotations`, `stub_vs_annotation` |
+| 18 | Stub type paths (`return<0>`, `return[]`, `param 1<0>`), Java generic signatures for returns and parameters (`List<String>` is a typed collection), public fields (`?T`), static fields | in review: contracts on type paths (`<i>`, `[]`, `?`, checked against the class file's generic signature), `field`/`type`, `override`; `List<String>` is `MutList[String]` when every type argument is an exact class type (a wildcard or type variable keeps the raw type); annotations on type arguments (`List<@Nullable String>`); static and instance field reads; cases `null_list_element`, `public_field` |
 | 19 | Java arrays `T[]`: element reads checked, boxed elements, varargs | not started |
 | 20 | Implementing Java interfaces and lambdas: parameters checked on entry, exceptions through callbacks | not started |
 | 21 | Generic reads: Java generic classes (`Hostile.Box[String]()`), type-variable returns checked, bridges and default methods, `Optional` | not started |
