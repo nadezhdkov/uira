@@ -1,0 +1,32 @@
+package uira.rt;
+
+/** What ADR 0002 says `Result[T, E]` is, written by hand: a sealed class with `Ok` and `Err`. */
+public abstract sealed class Result<T, E extends Throwable> permits Result.Ok, Result.Err {
+    private Result() {}
+
+    public abstract boolean isOk();
+
+    public static final class Ok<T, E extends Throwable> extends Result<T, E> {
+        private final T value;
+
+        public Ok(T value) { this.value = value; }
+
+        public T value() { return value; }
+
+        @Override public boolean isOk() { return true; }
+
+        @Override public String toString() { return "Ok(" + value + ")"; }
+    }
+
+    public static final class Err<T, E extends Throwable> extends Result<T, E> {
+        private final E error;
+
+        public Err(E error) { this.error = Boundary.nonNull(error, "Err.error"); }
+
+        public E error() { return error; }
+
+        @Override public boolean isOk() { return false; }
+
+        @Override public String toString() { return "Err(" + error + ")"; }
+    }
+}
