@@ -1,0 +1,8 @@
+package bad
+fn f(s: String) -> Int {
+    return match s {
+        some(x) => 1
+        none => 0
+    }
+}
+fn main() {}

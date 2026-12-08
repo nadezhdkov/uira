@@ -185,6 +185,10 @@ public final class IrVerifierTest {
         rejects("a cast of an Int", "a cast between", file(UNIT, List.of(), new Ir.Do(new Ir.Cast(i(1), STR))));
         rejects("a cast of a nullable to a non-null", "non-null", file(UNIT, List.of(new Ir.Param("p", new Ty.Ref("java/lang/String", true))), new Ir.Do(new Ir.Cast(new Ir.Local("p", 0, new Ty.Ref("java/lang/String", true)), STR))));
         rejects("a let of [String] initialised with [Int]", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, Ty.list(STR), new Ir.Call("virtual", "uira/rt/ListBuilder", "build", "()Ljava/util/List;", new Ir.New("uira/rt/ListBuilder", "()V", List.of(), new Ty.Ref("uira/rt/ListBuilder", false)), List.of(), Ty.list(INT), false))));
+        rejects("an if-expression on an Int", "not Bool", file(INT, List.of(), new Ir.Return(new Ir.IfExpr(i(1), i(1), i(2), INT))));
+        rejects("an if-expression whose branch lies", "the `else` of an `if`", file(INT, List.of(), new Ir.Return(new Ir.IfExpr(new Ir.Lit(true, BOOL), i(1), new Ir.Lit("s", STR), INT))));
+        rejects("a let-in over a live slot", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("a", 0, INT, i(1)), new Ir.Do(new Ir.LetIn("b", 0, INT, i(2), i(3)))));
+        rejects("a let-in initialised with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Do(new Ir.LetIn("b", 0, INT, new Ir.Lit("s", STR), i(3)))));
         rejects("a Long literal holding an Integer", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit(1, Ty.Prim.LONG))));
         rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
         rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));

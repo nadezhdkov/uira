@@ -9,6 +9,10 @@ public final class Ir {
     public sealed interface Expr { Ty ty(); }
     public record Lit(Object value, Ty ty) implements Expr {}
     public record Local(String name, int slot, Ty ty) implements Expr {}
+    /** `if c { a } else { b }` as a value: `ty` is the type both branches fit. */
+    public record IfExpr(Expr cond, Expr then, Expr otherwise, Ty ty) implements Expr {}
+    /** Stores `init` in `slot`, then is `body` (which may read it): the value of `match` on a `?T`, and `??`. */
+    public record LetIn(String name, int slot, Ty slotTy, Expr init, Expr body) implements Expr { public Ty ty() { return body.ty(); } }
     /** `checkcast`: the value is a `to` (a generic element read back as its type). Nullness is kept from `to`. */
     public record Cast(Expr operand, Ty to) implements Expr { public Ty ty() { return to; } }
     /** `Int` to `Long` (`i2l`): the implicit widening of ADR 0005. */
@@ -142,6 +146,8 @@ public final class Ir {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : l.value instanceof Long n ? n + "L" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
             case Widen w -> "(widen " + show(w.operand) + ")";
+            case IfExpr i -> "(if " + show(i.cond) + " " + show(i.then) + " " + show(i.otherwise) + " : " + i.ty.show() + ")";
+            case LetIn l -> "(let " + l.name + "#" + l.slot + " = " + show(l.init) + " in " + show(l.body) + ")";
             case Cast k -> "(cast " + show(k.operand) + " : " + k.to.show() + ")";
             case GetField g -> "(field " + show(g.recv) + "." + g.name + " : " + g.ty.show() + ")";
             case Instance n -> "(instance " + n.cls + ")";

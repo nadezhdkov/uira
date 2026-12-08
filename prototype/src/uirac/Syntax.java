@@ -17,12 +17,19 @@ public final class Syntax {
     /** `match x { P => e ... }`: an expression; every variant of the enum must be covered (U0212), or a `_` arm must be present. */
     public record Match(Pos pos, Expr scrutinee, List<Arm> arms) implements Expr {}
     /** `Shape.Circle(r)`, `Shape.Empty` (binders null when the variant has no parentheses) or `_` (variant null). A binder `_` ignores the component. */
-    public record Pattern(Pos pos, String enumName, String variant, List<String> binders, List<Pos> binderPos) {}
+    public record Pattern(Pos pos, String enumName, String variant, List<String> binders, List<Pos> binderPos) {
+        /** `some(x)` and `none` match a `?T`; they have no enum name. */
+        public boolean isOption() { return enumName == null && variant != null; }
+    }
     public record Arm(Pos pos, Pattern pattern, Expr body) {}
     /** `recv.name` (no parentheses): a component of a record. */
     public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
+    /** `if c { a } else { b }` as a value. */
+    public record IfExpr(Pos pos, Expr cond, Expr then, Expr otherwise) implements Expr {}
+    /** `a ?? b`: `a` when it is not null, otherwise `b`. */
+    public record Coalesce(Pos pos, Expr left, Expr right) implements Expr {}
     /** `[a, b, c]`: a read-only list. */
     public record ListLit(Pos pos, List<Expr> items) implements Expr {}
     /** `5L`: a `Long`. The checker accepts 0..9223372036854775808 and only `-` in front of it admits the last. */
