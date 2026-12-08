@@ -1,7 +1,8 @@
 # 0008: Stub files, the nullness contracts of Java libraries
 
-Status: proposed. The format is implemented as a prototype checker (`fixtures/stubs/StubReader.java`) and tested by
-`StubTest` (M0 task 3). The compiler will read the same format from class files instead of by reflection.
+Status: proposed, **not frozen**. The format is implemented as a prototype checker (`fixtures/stubs/StubReader.java`) and
+tested by `StubTest` (41 checks, M0 task 3). The compiler will read the same format from class files instead of by
+reflection. A review by Codex (round 10) found the gaps listed under "Not frozen"; what could be fixed now is in the text.
 
 ## Context
 
@@ -36,9 +37,12 @@ class fx.Legacy
 - A member is named by **name and JVM descriptor**: exact, no overload ambiguity, and what the compiler already has in the
   class file. (The prototype of the stub generator, a later tool, writes the descriptor so a person does not have to.)
 - A contract is `target [path] nullable|nonnull [override]`. The target is `return`, `param N` (from 0) or `type` (a field).
-  The **type path** goes into the type: `<i>` is the i-th type argument, `[]` the element of an array, nested as deep as
-  needed: `return<0><1>` is the second argument of the first argument. A contract without a path is on the type itself.
-- Primitives are never null: a contract on one is an error.
+  The **type path** goes into the type: `<i>` is the i-th type argument, `[]` the element of an array, `?` the upper bound
+  of a wildcard (`List<? extends Number>` is `return<0>?`), nested up to 16 steps: `return<0><1>` is the second argument of
+  the first argument. A contract without a path is on the type itself.
+- **Constructors** are `fn <init> (descriptor)V`. Parameter indices follow the JVM descriptor, so the outer instance of an
+  inner-class constructor is `param 0`. A constructor has no `return`.
+- Primitives are never null: a contract on one is an error. Varargs are arrays: `param N` and `param N[]`.
 
 ### Defaults
 
@@ -52,9 +56,24 @@ In order, and merged: stubs shipped with the compiler for the JDK and the popula
 already carries (JSpecify, JetBrains, `javax.annotation`, `fx.*` in the fixtures, ours). Resolving the library version
 comes from the jar (`pom.properties` or the manifest).
 
+### Library identity and versions
+
+`library group:artifact range` must match the library being compiled against, by coordinate **and** version, or the file is read
+and checked for syntax and then ignored: a stub for another library that names the same class cannot apply. Versions follow
+Maven's ordering (`1.0-alpha < beta < milestone < rc < snapshot < 1.0 < sp`); the prototype implements a subset, and the compiler
+should adopt `maven-artifact`'s `ComparableVersion`. Text that is not a version is in no range, so a library of unknown
+version gets no stubs rather than wrong ones. A singleton range is `[1.5]`; `(1.5)` and empty ranges are invalid.
+
+### Hostile input
+
+A stub file is untrusted. Files over 1 MB, lines over 2000 characters, invalid UTF-8, indices over 4 digits and paths over
+16 steps are U0403, never an exception.
+
 ### Conflicts
 
 - Two stubs that disagree about the same place: **U0401**, naming both files and lines. Nothing is guessed.
+- Two Java annotations that contradict each other (`@Nullable` and `@NonNull`) at a place a stub mentions: **U0401**, even with
+  `override`: the library has to be fixed. The reading order of the stubs never changes the result.
 - A stub against a Java annotation: **U0401**, unless the stub says `override`: the annotation of a library can be wrong, and
   the stub's author must say so on purpose. A stub that agrees with the annotation is fine.
 - A stub that does not match the Java code (no such class, method, descriptor, field, parameter or type path, a primitive
@@ -76,6 +95,18 @@ comes from the jar (`pom.properties` or the manifest).
   are needed before M3.
 - A stub cannot yet say anything about wildcard bounds, type variables, `throws`, or constructors (a constructor would be
   `fn <init>`). Those are open.
+
+## Not frozen (found by review, still to decide)
+
+1. **Owner types**: `Outer<A>.Inner<B>` needs an owner step; today `<0>` reaches `B` only.
+2. **Wildcard lower bounds** (`? super`), type-variable declarations and intersection bounds have no target (explicit U0402).
+3. **Annotation semantics**: JSpecify `@NullMarked` and `@NullUnmarked` scopes, parametric nullness of an unannotated type
+   variable, and CLASS-retained annotations (JetBrains) that reflection cannot see: the class-file reader must handle them.
+4. **Inherited members and bridge or synthetic methods**: a contract is resolved at the declaring class; a propagation policy
+   for synthetic methods is still to be written.
+5. **Record components** and the canonical constructor, and enum constructors (hidden parameters).
+
+Acceptance tests exist for everything not listed here (exact expected contracts, both reading orders, hostile input).
 
 ## Open questions
 

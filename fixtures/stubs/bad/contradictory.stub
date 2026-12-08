@@ -1,0 +1,6 @@
+# The Java member has both @NonNull and @Nullable. A stub cannot decide for the library.
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.NullReturns
+  fn contradictory ()Ljava/lang/String;
+    return nonnull override

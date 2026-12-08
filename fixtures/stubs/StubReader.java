@@ -1,5 +1,8 @@
+import java.io.IOException;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.regex.*;
@@ -17,8 +20,10 @@ final class StubReader {
     /** One statement about the nullness of one place. `where` says which file and line, or `annotation`. */
     record Contract(String nullness, boolean override, String where) {}
 
+    static final int MAX_FILE_BYTES = 1_000_000, MAX_LINE = 2_000;
+    private static final String STEP = "<\\d{1,4}>|\\[\\]|\\?";
     private static final Pattern CONTRACT =
-            Pattern.compile("(return|param (\\d+)|type)((?:<\\d+>|\\[\\])*) (nullable|nonnull)( override)?");
+            Pattern.compile("(return|param (\\d{1,4})|type)((?:" + STEP + "){0,16}) (nullable|nonnull)( override)?");
     private static final Set<String> NULLABLE = Set.of("fx.Nullable", "org.jspecify.annotations.Nullable",
             "org.jetbrains.annotations.Nullable", "javax.annotation.Nullable");
     private static final Set<String> NONNULL = Set.of("fx.NonNull", "org.jspecify.annotations.NonNull",
@@ -27,10 +32,12 @@ final class StubReader {
     final List<Diagnostic> diagnostics = new ArrayList<>();
     /** Everything said about each place, in reading order. */
     private final Map<String, List<Contract>> said = new LinkedHashMap<>();
-    private final String libraryVersion;
+    private final String coordinate, libraryVersion;
     private final ClassLoader loader;
 
-    StubReader(String libraryVersion, ClassLoader loader) {
+    /** `coordinate` is `group:artifact` of the library being compiled against; a stub for another library is ignored. */
+    StubReader(String coordinate, String libraryVersion, ClassLoader loader) {
+        this.coordinate = coordinate;
         this.libraryVersion = libraryVersion;
         this.loader = loader;
     }
@@ -38,20 +45,29 @@ final class StubReader {
     /** The nullness when nothing says otherwise: references returned from Java are `?T`, parameters are `T`. */
     static String defaultNullness(String target) { return target.startsWith("param") ? "nonnull" : "nullable"; }
 
-    void read(Path file) throws java.io.IOException {
+    void read(Path file) throws IOException {
         String name = file.getFileName().toString();
-        List<String> lines = Files.readAllLines(file);
+        if (Files.size(file) > MAX_FILE_BYTES) { diagnostics.add(new Diagnostic("U0403", name + ": the file is larger than " + MAX_FILE_BYTES + " bytes")); return; }
+        String content;
+        try {
+            content = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(Files.readAllBytes(file))).toString();
+        } catch (CharacterCodingException e) {
+            diagnostics.add(new Diagnostic("U0403", name + ": the file is not valid UTF-8"));
+            return;
+        }
+        String[] lines = content.split("\r?\n", -1);
         boolean header = false, applies = true;
         Class<?> cls = null;
         String className = null;
         String memberKind = null, memberName = null, memberDesc = null;
-        Set<String> reported = new HashSet<>();
-        for (int i = 0; i < lines.size(); i++) {
-            String raw = lines.get(i);
+        for (int i = 0; i < lines.length; i++) {
+            String raw = lines[i];
+            String where = name + ":" + (i + 1);
+            if (raw.length() > MAX_LINE) { syntax(where, "the line is longer than " + MAX_LINE + " characters"); continue; }
             int hash = raw.indexOf('#');
             String line = (hash >= 0 ? raw.substring(0, hash) : raw).stripTrailing();
             if (line.isBlank()) continue;
-            String where = name + ":" + (i + 1);
             int indent = line.length() - line.stripLeading().length();
             String text = line.strip();
             if (indent == 0) {
@@ -59,17 +75,21 @@ final class StubReader {
                 if (text.equals("stubs 1")) { header = true; continue; }
                 if (text.startsWith("library ")) {
                     String[] p = text.split(" +");
-                    if (p.length != 3 || !validRange(p[2])) { syntax(where, "expected `library group:artifact [from,to)`"); continue; }
-                    applies = inRange(libraryVersion, p[2]);
+                    if (p.length != 3 || !p[1].matches("[\\w.\\-]+:[\\w.\\-]+") || !validRange(p[2])) {
+                        syntax(where, "expected `library group:artifact [from,to)`");
+                        applies = false;
+                        continue;
+                    }
+                    applies = p[1].equals(coordinate) && inRange(libraryVersion, p[2]);
                     continue;
                 }
                 if (text.startsWith("class ")) {
                     className = text.substring(6).trim();
                     cls = null;
+                    if (!applies) continue;
                     try { cls = Class.forName(className, false, loader); }
-                    catch (ClassNotFoundException e) {
-                        if (applies) diagnostics.add(new Diagnostic("U0402", where + ": there is no class `" + className + "`"));
-                    }
+                    catch (ClassNotFoundException e) { diagnostics.add(new Diagnostic("U0402", where + ": there is no class `" + className + "`")); }
+                    catch (LinkageError e) { diagnostics.add(new Diagnostic("U0402", where + ": `" + className + "` cannot be loaded: " + e)); }
                     continue;
                 }
                 syntax(where, "expected `stubs 1`, `library ...` or `class ...`");
@@ -83,11 +103,11 @@ final class StubReader {
                 memberKind = p[0]; memberName = p[1]; memberDesc = p[2];
             } else if (indent == 4 && memberKind != null) {
                 Matcher m = CONTRACT.matcher(text);
-                if (!m.matches()) { syntax(where, "expected `return|param N|type`, an optional path (`<i>` or `[]`), `nullable|nonnull`, and optionally `override`"); continue; }
+                if (!m.matches()) { syntax(where, "expected `return|param N|type`, an optional path (`<i>`, `[]` or `?`), `nullable|nonnull`, and optionally `override`"); continue; }
                 if (!applies || cls == null) continue;
                 String target = m.group(1), path = m.group(3);
                 String key = className + "#" + memberKind + " " + memberName + " " + memberDesc + "#" + target + path;
-                String reason = place(cls, memberKind, memberName, memberDesc, target, m.group(2), path, m.group(4), key, where);
+                String reason = place(cls, memberKind, memberName, memberDesc, target, m.group(2), path, key);
                 if (reason != null) diagnostics.add(new Diagnostic("U0402", where + ": " + reason));
                 else said.computeIfAbsent(key, k -> new ArrayList<>()).add(new Contract(m.group(4), m.group(5) != null, where));
             } else {
@@ -100,27 +120,36 @@ final class StubReader {
     private void syntax(String where, String what) { diagnostics.add(new Diagnostic("U0403", where + ": " + what)); }
 
     /**
-     * Checks that the place exists in the class and can hold the contract; records the Java annotation on it, if any.
+     * Checks that the place exists in the class and can hold the contract; records what the Java annotations say about it.
      * Returns the reason it cannot, or null.
      */
     private String place(Class<?> cls, String kind, String name, String desc, String target, String paramIndex,
-            String path, String nullness, String key, String where) {
+            String path, String key) {
         AnnotatedType type;
         AnnotatedElement declaration;
         if (kind.equals("fn")) {
-            Method method = null;
-            for (Method m : cls.getDeclaredMethods())
-                if (m.getName().equals(name) && MethodType.methodType(m.getReturnType(), m.getParameterTypes()).toMethodDescriptorString().equals(desc)) method = m;
-            if (method == null) return "`" + cls.getName() + "` has no method `" + name + "` with descriptor `" + desc + "`";
+            Executable exec = null;
+            if (name.equals("<init>")) {
+                for (Constructor<?> c : cls.getDeclaredConstructors())
+                    if (MethodType.methodType(void.class, c.getParameterTypes()).toMethodDescriptorString().equals(desc)) exec = c;
+            } else {
+                for (Method m : cls.getDeclaredMethods())
+                    if (m.getName().equals(name) && MethodType.methodType(m.getReturnType(), m.getParameterTypes()).toMethodDescriptorString().equals(desc)) exec = m;
+            }
+            if (exec == null) return "`" + cls.getName() + "` has no " + (name.equals("<init>") ? "constructor" : "method `" + name + "`") + " with descriptor `" + desc + "`";
             if (target.equals("return")) {
+                if (!(exec instanceof Method method)) return "a constructor has no `return`";
                 if (method.getReturnType() == void.class) return "`" + name + "` returns void";
                 type = method.getAnnotatedReturnType();
                 declaration = method;
             } else if (target.startsWith("param")) {
                 int n = Integer.parseInt(paramIndex);
-                if (n >= method.getParameterCount()) return "`" + name + "` has " + method.getParameterCount() + " parameters, not " + (n + 1);
-                type = method.getAnnotatedParameterTypes()[n];
-                declaration = method.getParameters()[n];
+                if (n >= exec.getParameterCount()) return "`" + name + "` has " + exec.getParameterCount() + " parameters, not " + (n + 1);
+                // Reflection drops the implicit parameters of inner-class and enum constructors from this list.
+                if (exec.getAnnotatedParameterTypes().length != exec.getParameterCount())
+                    return "`" + name + "` has hidden parameters (an inner class or an enum): reflection cannot index it; the class-file reader will";
+                type = exec.getAnnotatedParameterTypes()[n];
+                declaration = exec.getParameters()[n];
             } else return "`type` is for fields";
         } else {
             Field field = null;
@@ -132,29 +161,34 @@ final class StubReader {
             declaration = field;
         }
         boolean root = path.isEmpty();
-        Matcher steps = Pattern.compile("<(\\d+)>|\\[\\]").matcher(path);
+        Matcher steps = Pattern.compile("<(\\d+)>|\\[\\]|\\?").matcher(path);
         while (steps.find()) {
+            String so_far = target + path.substring(0, steps.end());
             if (steps.group(1) != null) {
                 int n = Integer.parseInt(steps.group(1));
                 if (!(type instanceof AnnotatedParameterizedType p) || n >= p.getAnnotatedActualTypeArguments().length)
-                    return "there is no type argument " + n + " at `" + target + path.substring(0, steps.end()) + "`";
+                    return "there is no type argument " + n + " at `" + so_far + "`";
                 type = ((AnnotatedParameterizedType) type).getAnnotatedActualTypeArguments()[n];
+            } else if (steps.group().equals("?")) {
+                if (!(type instanceof AnnotatedWildcardType w)) return "`" + so_far + "` is not a wildcard";
+                if (w.getAnnotatedLowerBounds().length > 0) return "`" + so_far + "` has a lower bound (`? super`); a stub cannot address it yet";
+                type = w.getAnnotatedUpperBounds()[0];
             } else {
-                if (!(type instanceof AnnotatedArrayType a)) return "`" + target + path.substring(0, steps.end()) + "` is not an array";
+                if (!(type instanceof AnnotatedArrayType a)) return "`" + so_far + "` is not an array";
                 type = a.getAnnotatedGenericComponentType();
             }
         }
         if (type.getType() instanceof Class<?> c && c.isPrimitive()) return "a primitive (`" + c.getName() + "`) is never null";
-        String fromJava = null;
+        Set<String> fromJava = new TreeSet<>();
         List<java.lang.annotation.Annotation> all = new ArrayList<>(Arrays.asList(type.getAnnotations()));
         if (root) all.addAll(Arrays.asList(declaration.getAnnotations()));
         for (var a : all) {
             String n = a.annotationType().getName();
-            if (NULLABLE.contains(n)) fromJava = "nullable";
-            else if (NONNULL.contains(n)) fromJava = "nonnull";
+            if (NULLABLE.contains(n)) fromJava.add("nullable");
+            else if (NONNULL.contains(n)) fromJava.add("nonnull");
         }
-        if (fromJava != null && said.computeIfAbsent(key, k -> new ArrayList<>()).stream().noneMatch(c -> c.where.equals("annotation")))
-            said.get(key).add(0, new Contract(fromJava, false, "annotation"));
+        if (!fromJava.isEmpty() && said.computeIfAbsent(key, k -> new ArrayList<>()).stream().noneMatch(c -> c.where.equals("annotation")))
+            said.get(key).add(0, new Contract(fromJava.size() > 1 ? "contradiction" : fromJava.iterator().next(), false, "annotation"));
         return null;
     }
 
@@ -166,6 +200,11 @@ final class StubReader {
             Contract java = list.stream().filter(c -> c.where.equals("annotation")).findFirst().orElse(null);
             List<Contract> stubs = list.stream().filter(c -> !c.where.equals("annotation")).toList();
             if (stubs.isEmpty()) continue;
+            if (java != null && java.nullness.equals("contradiction")) {
+                diagnostics.add(new Diagnostic("U0401", "the Java annotations contradict each other (both nullable and non-null) at " + e.getKey()
+                        + "; a stub cannot settle it, the library has to be fixed"));
+                continue;
+            }
             Set<String> values = new LinkedHashSet<>();
             stubs.forEach(c -> values.add(c.nullness));
             if (values.size() > 1) {
@@ -185,25 +224,57 @@ final class StubReader {
         return result;
     }
 
-    // --- version ranges: [1.0,2.0)  (1.0,)  [1.5] ------------------------------------------------------------------
+    // --- versions: a subset of Maven's ordering (1.0-alpha < beta < milestone < rc < snapshot < 1.0 < sp) ---------------
+    // The compiler should adopt maven-artifact's ComparableVersion; this is enough to test the rules.
 
-    static boolean validRange(String r) { return r.matches("[\\[(][0-9A-Za-z.\\-]*(,[0-9A-Za-z.\\-]*)?[\\])]"); }
+    private static final List<String> QUALIFIERS = List.of("alpha", "beta", "milestone", "rc", "snapshot", "", "sp");
 
-    static boolean inRange(String version, String range) {
-        boolean lowIncl = range.charAt(0) == '[', highIncl = range.charAt(range.length() - 1) == ']';
-        String[] parts = range.substring(1, range.length() - 1).split(",", -1);
-        if (parts.length == 1) return compare(version, parts[0]) == 0;
-        boolean low = parts[0].isEmpty() || (lowIncl ? compare(version, parts[0]) >= 0 : compare(version, parts[0]) > 0);
-        boolean high = parts[1].isEmpty() || (highIncl ? compare(version, parts[1]) <= 0 : compare(version, parts[1]) < 0);
-        return low && high;
+    /** Numbers and a qualifier rank, or null when the text is not a version. */
+    private record Version(List<Long> numbers, int rank, String tail) {}
+
+    private static Version parse(String text) {
+        if (text.isEmpty() || text.length() > 64) return null;
+        String[] dash = text.split("-", 2);
+        List<Long> numbers = new ArrayList<>();
+        for (String part : dash[0].split("\\.", -1)) {
+            if (!part.matches("\\d{1,9}")) return null;
+            numbers.add(Long.parseLong(part));
+        }
+        String qualifier = dash.length > 1 ? dash[1].toLowerCase(Locale.ROOT) : "";
+        int rank = QUALIFIERS.indexOf("");
+        String tail = qualifier;
+        for (String q : QUALIFIERS) if (!q.isEmpty() && qualifier.startsWith(q)) { rank = QUALIFIERS.indexOf(q); tail = qualifier.substring(q.length()); }
+        if (!qualifier.isEmpty() && rank == QUALIFIERS.indexOf("")) return null;   // an unknown qualifier: refuse rather than guess
+        return new Version(numbers, rank, tail);
     }
 
-    static int compare(String a, String b) {
-        String[] x = a.split("-")[0].split("\\."), y = b.split("-")[0].split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int p = i < x.length ? Integer.parseInt(x[i]) : 0, q = i < y.length ? Integer.parseInt(y[i]) : 0;
-            if (p != q) return Integer.compare(p, q);
+    private static int compare(Version a, Version b) {
+        for (int i = 0; i < Math.max(a.numbers.size(), b.numbers.size()); i++) {
+            long p = i < a.numbers.size() ? a.numbers.get(i) : 0, q = i < b.numbers.size() ? b.numbers.get(i) : 0;
+            if (p != q) return Long.compare(p, q);
         }
-        return 0;
+        if (a.rank != b.rank) return Integer.compare(a.rank, b.rank);
+        return a.tail.compareTo(b.tail);
+    }
+
+    static boolean validRange(String r) {
+        if (!r.matches("[\\[(][^\\[\\]()]*[\\])]")) return false;
+        boolean lo = r.charAt(0) == '[', hi = r.charAt(r.length() - 1) == ']';
+        String[] parts = r.substring(1, r.length() - 1).split(",", -1);
+        if (parts.length == 1) return lo && hi && parse(parts[0]) != null;          // `[1.5]`, never `(1.5)`
+        if (parts.length != 2 || (parts[0].isEmpty() && parts[1].isEmpty())) return false;
+        return (parts[0].isEmpty() || parse(parts[0]) != null) && (parts[1].isEmpty() || parse(parts[1]) != null);
+    }
+
+    /** False when `version` is not a version, so a library of an unknown version gets no stubs rather than wrong ones. */
+    static boolean inRange(String version, String range) {
+        Version v = parse(version);
+        if (v == null || !validRange(range)) return false;
+        boolean lowIncl = range.charAt(0) == '[', highIncl = range.charAt(range.length() - 1) == ']';
+        String[] parts = range.substring(1, range.length() - 1).split(",", -1);
+        if (parts.length == 1) return compare(v, parse(parts[0])) == 0;
+        boolean low = parts[0].isEmpty() || (lowIncl ? compare(v, parse(parts[0])) >= 0 : compare(v, parse(parts[0])) > 0);
+        boolean high = parts[1].isEmpty() || (highIncl ? compare(v, parse(parts[1])) <= 0 : compare(v, parse(parts[1])) < 0);
+        return low && high;
     }
 }

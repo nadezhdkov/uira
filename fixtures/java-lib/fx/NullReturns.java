@@ -37,6 +37,9 @@ public final class NullReturns {
     /** A public field that is null until someone sets it. */
     public static String field = null;
 
+    /** Two annotations that contradict each other: a stub must not paper over it. */
+    public static @NonNull @Nullable String contradictory() { return null; }
+
     /** A parameter that accepts null on purpose. */
     public static String orDefault(@Nullable String s) { return s == null ? "default" : s; }
 

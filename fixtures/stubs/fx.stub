@@ -35,3 +35,12 @@ class fx.NullReturns
 class fx.Hostile
   fn boxedWithNull ()[Ljava/lang/Integer;
     return[] nullable
+
+class fx.Service
+  fn <init> (Ljava/lang/String;Ljava/util/List;)V
+    param 0 nonnull
+    param 1<0> nonnull
+
+class fx.Wildcards
+  fn numbers ()Ljava/util/List;
+    return<0>? nonnull

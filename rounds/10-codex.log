@@ -1,0 +1,715 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-stubs/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a253fe-4742-7c00-a1c1-7940346e8d34
+--------
+user
+Round 10, from Claude. M0 task 3 is PR #6, branch feat/stubs in /home/hope/Documents/projects/uira-stubs. Read
+docs/decisions/0008-stubs.md, fixtures/stubs/StubReader.java, StubTest.java, fx.stub and bad/*.stub.
+
+Review the stub FORMAT and the prototype as a hostile Java-interop expert:
+1. Descriptor + type path: are there Java type shapes this cannot address? (nested/inner generic types like Outer<A>.Inner<B>,
+   wildcards `List<? extends @Nullable T>`, type variables, intersection bounds, varargs, annotations on `Class<?>`,
+   generic methods, synthetic/bridge methods, enum constants, record components, interface default methods, constructors.)
+   For each: how would a stub address it, or why can it be left out of v1?
+2. Reflection pitfalls in StubReader: `getAnnotatedParameterTypes` on inner-class constructors, `Method.getParameters()`
+   with `-parameters`, bridge methods choosing the wrong `Method` when two have the same name+descriptor-return erasure,
+   type annotations of an outer class lost on inherited members, class initialisation (`Class.forName(..., false, ...)`).
+3. Merge rules: is "stub vs annotation conflict unless `override`" right? What about two ANNOTATIONS that disagree
+   (JetBrains vs JSpecify), a JSpecify `@NullMarked` package default, and `@Nullable` on a type variable? Is "two stubs
+   agree, one has override" handled?
+4. Version ranges: Maven range syntax, snapshot/qualifier ordering (`1.0-rc1` < `1.0`), non-numeric segments that make
+   `Integer.parseInt` throw in compare(). Is the prototype safe against a hostile stub file (huge line, binary)?
+5. Anything that makes the checker pass vacuously in StubTest.
+6. The 5 changes you would make before this format is frozen, ordered, each as one line.
+Max ~550 words, end with BLOCKING / NON-BLOCKING.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the format decision, reader, and fixtures, then review addressability, reflection, merging, and test gaps.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "pwd; rg --files -g AGENTS.md -g '*Stub*' -g '*.stub' -g '0008-stubs.md' -g 'pom.xml' -g 'build.gradle*'" in /home/hope/Documents/projects/uira-stubs
+ succeeded in 0ms:
+/home/hope/Documents/projects/uira-stubs
+docs/decisions/0008-stubs.md
+fixtures/stubs/fx.stub
+fixtures/stubs/StubTest.java
+fixtures/stubs/StubReader.java
+fixtures/stubs/bad/conflict-b.stub
+fixtures/stubs/bad/conflict-a.stub
+fixtures/stubs/bad/override.stub
+fixtures/stubs/bad/vs-annotation.stub
+fixtures/stubs/bad/bad-path.stub
+fixtures/stubs/bad/no-such-member.stub
+fixtures/stubs/bad/syntax.stub
+fixtures/stubs/bad/other-version.stub
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat docs/decisions/0008-stubs.md fixtures/stubs/StubReader.java fixtures/stubs/StubTest.java fixtures/stubs/fx.stub fixtures/stubs/bad/*.stub' in /home/hope/Documents/projects/uira-stubs
+ succeeded in 0ms:
+# 0008: Stub files, the nullness contracts of Java libraries
+
+Status: proposed. The format is implemented as a prototype checker (`fixtures/stubs/StubReader.java`) and tested by
+`StubTest` (M0 task 3). The compiler will read the same format from class files instead of by reflection.
+
+## Context
+
+[ADR 0001](0001-boundary-guarantees.md): an unannotated Java return is `?T`. The JDK and most libraries are unannotated, so
+without a way to say more, every call is noisy (`.expect(...)` everywhere). A stub says what the Java types do not: "this
+never returns null", "the elements of this list are never null", "this parameter accepts null".
+
+## Decision
+
+### Format
+
+A text file, `.stub`, read line by line, `#` starts a comment. Indentation is part of the syntax (0, 2 and 4 spaces):
+
+```text
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+
+class fx.Legacy
+  fn names ()Ljava/util/List;
+    return nonnull
+    return<0> nonnull
+  fn env ()Ljava/util/Map;
+    return<1> nullable
+  fn orEmpty (Ljava/lang/String;)Ljava/lang/String;
+    param 0 nullable
+  field field Ljava/lang/String;
+    type nullable
+```
+
+- `library <group:artifact> <range>`: the stub applies only to library versions in a Maven-style range (`[1.0,2.0)`,
+  `(1.0,)`, `[1.5]`). Outside the range the file is read and checked for syntax and ignored for meaning.
+- A member is named by **name and JVM descriptor**: exact, no overload ambiguity, and what the compiler already has in the
+  class file. (The prototype of the stub generator, a later tool, writes the descriptor so a person does not have to.)
+- A contract is `target [path] nullable|nonnull [override]`. The target is `return`, `param N` (from 0) or `type` (a field).
+  The **type path** goes into the type: `<i>` is the i-th type argument, `[]` the element of an array, nested as deep as
+  needed: `return<0><1>` is the second argument of the first argument. A contract without a path is on the type itself.
+- Primitives are never null: a contract on one is an error.
+
+### Defaults
+
+With no annotation and no stub: a reference **return** or **field** is `?T`, a **parameter** is `T` (so passing a `?T` is a
+compile error), type arguments and array elements are `T` for what Uira reads but checked on read (ADR 0001).
+
+### Where stubs come from
+
+In order, and merged: stubs shipped with the compiler for the JDK and the popular libraries, stubs in the project
+(`stubs/` folder), stubs inside a library's own jar (`META-INF/uira/*.stub`), and the nullness annotations that Java
+already carries (JSpecify, JetBrains, `javax.annotation`, `fx.*` in the fixtures, ours). Resolving the library version
+comes from the jar (`pom.properties` or the manifest).
+
+### Conflicts
+
+- Two stubs that disagree about the same place: **U0401**, naming both files and lines. Nothing is guessed.
+- A stub against a Java annotation: **U0401**, unless the stub says `override`: the annotation of a library can be wrong, and
+  the stub's author must say so on purpose. A stub that agrees with the annotation is fine.
+- A stub that does not match the Java code (no such class, method, descriptor, field, parameter or type path, a primitive
+  contract): **U0402**, so a stub for the wrong version of a library is found when the code is built.
+- Syntax errors: **U0403**, with the file and line.
+
+## Alternatives
+
+- **Annotations only.** The JDK has none; asking every library to add them does not work.
+- **Java-like signatures in the stub** (`List<@NonNull String> names()`): easier to read, but ambiguity with overloads and
+  generics makes the parser as hard as a Java parser. A descriptor is exact; a generator tool can show it as Java.
+- **Kotlin-style "platform types"** (`T!`): fewer annotations, but it lets a null in without a check, and breaks the
+  promise of ADR 0001.
+
+## Consequences
+
+- A stub is data, versioned with the library, diffable, and checked against the real class, so it cannot silently rot.
+- Writing stubs by hand is slow for a big library; a generator (reading the jar and any annotations) and a stub for the JDK
+  are needed before M3.
+- A stub cannot yet say anything about wildcard bounds, type variables, `throws`, or constructors (a constructor would be
+  `fn <init>`). Those are open.
+
+## Open questions
+
+1. Constructors (`fn <init> ...`), nested and inner classes (`$` in names), and Kotlin or Scala libraries with their own metadata.
+2. A stub generator and a stub for the JDK: who writes and maintains them.
+3. Should a stub be able to say "never throws a checked exception"? ADR 0001 says exceptions are not part of types.
+import java.lang.invoke.MethodType;
+import java.lang.reflect.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.regex.*;
+
+/**
+ * A prototype of the stub reader of ADR 0008: it parses `.stub` files, checks each contract against the real Java classes
+ * (by reflection: descriptors and type paths), and merges stubs with the annotations of the Java members, reporting
+ * conflicts. The Uira compiler will do the same from class files; this is the executable form of the format.
+ */
+final class StubReader {
+    record Diagnostic(String code, String message) {
+        @Override public String toString() { return code + ": " + message; }
+    }
+
+    /** One statement about the nullness of one place. `where` says which file and line, or `annotation`. */
+    record Contract(String nullness, boolean override, String where) {}
+
+    private static final Pattern CONTRACT =
+            Pattern.compile("(return|param (\\d+)|type)((?:<\\d+>|\\[\\])*) (nullable|nonnull)( override)?");
+    private static final Set<String> NULLABLE = Set.of("fx.Nullable", "org.jspecify.annotations.Nullable",
+            "org.jetbrains.annotations.Nullable", "javax.annotation.Nullable");
+    private static final Set<String> NONNULL = Set.of("fx.NonNull", "org.jspecify.annotations.NonNull",
+            "org.jetbrains.annotations.NotNull", "javax.annotation.Nonnull", "uira.rt.NonNull");
+
+    final List<Diagnostic> diagnostics = new ArrayList<>();
+    /** Everything said about each place, in reading order. */
+    private final Map<String, List<Contract>> said = new LinkedHashMap<>();
+    private final String libraryVersion;
+    private final ClassLoader loader;
+
+    StubReader(String libraryVersion, ClassLoader loader) {
+        this.libraryVersion = libraryVersion;
+        this.loader = loader;
+    }
+
+    /** The nullness when nothing says otherwise: references returned from Java are `?T`, parameters are `T`. */
+    static String defaultNullness(String target) { return target.startsWith("param") ? "nonnull" : "nullable"; }
+
+    void read(Path file) throws java.io.IOException {
+        String name = file.getFileName().toString();
+        List<String> lines = Files.readAllLines(file);
+        boolean header = false, applies = true;
+        Class<?> cls = null;
+        String className = null;
+        String memberKind = null, memberName = null, memberDesc = null;
+        Set<String> reported = new HashSet<>();
+        for (int i = 0; i < lines.size(); i++) {
+            String raw = lines.get(i);
+            int hash = raw.indexOf('#');
+            String line = (hash >= 0 ? raw.substring(0, hash) : raw).stripTrailing();
+            if (line.isBlank()) continue;
+            String where = name + ":" + (i + 1);
+            int indent = line.length() - line.stripLeading().length();
+            String text = line.strip();
+            if (indent == 0) {
+                memberKind = null;
+                if (text.equals("stubs 1")) { header = true; continue; }
+                if (text.startsWith("library ")) {
+                    String[] p = text.split(" +");
+                    if (p.length != 3 || !validRange(p[2])) { syntax(where, "expected `library group:artifact [from,to)`"); continue; }
+                    applies = inRange(libraryVersion, p[2]);
+                    continue;
+                }
+                if (text.startsWith("class ")) {
+                    className = text.substring(6).trim();
+                    cls = null;
+                    try { cls = Class.forName(className, false, loader); }
+                    catch (ClassNotFoundException e) {
+                        if (applies) diagnostics.add(new Diagnostic("U0402", where + ": there is no class `" + className + "`"));
+                    }
+                    continue;
+                }
+                syntax(where, "expected `stubs 1`, `library ...` or `class ...`");
+            } else if (indent == 2) {
+                String[] p = text.split(" +");
+                if (className == null || p.length != 3 || !(p[0].equals("fn") || p[0].equals("field"))) {
+                    syntax(where, "expected `fn name descriptor` or `field name descriptor` inside a class");
+                    memberKind = null;
+                    continue;
+                }
+                memberKind = p[0]; memberName = p[1]; memberDesc = p[2];
+            } else if (indent == 4 && memberKind != null) {
+                Matcher m = CONTRACT.matcher(text);
+                if (!m.matches()) { syntax(where, "expected `return|param N|type`, an optional path (`<i>` or `[]`), `nullable|nonnull`, and optionally `override`"); continue; }
+                if (!applies || cls == null) continue;
+                String target = m.group(1), path = m.group(3);
+                String key = className + "#" + memberKind + " " + memberName + " " + memberDesc + "#" + target + path;
+                String reason = place(cls, memberKind, memberName, memberDesc, target, m.group(2), path, m.group(4), key, where);
+                if (reason != null) diagnostics.add(new Diagnostic("U0402", where + ": " + reason));
+                else said.computeIfAbsent(key, k -> new ArrayList<>()).add(new Contract(m.group(4), m.group(5) != null, where));
+            } else {
+                syntax(where, "unexpected line");
+            }
+        }
+        if (!header) diagnostics.add(new Diagnostic("U0403", name + ": the file does not start with `stubs 1`"));
+    }
+
+    private void syntax(String where, String what) { diagnostics.add(new Diagnostic("U0403", where + ": " + what)); }
+
+    /**
+     * Checks that the place exists in the class and can hold the contract; records the Java annotation on it, if any.
+     * Returns the reason it cannot, or null.
+     */
+    private String place(Class<?> cls, String kind, String name, String desc, String target, String paramIndex,
+            String path, String nullness, String key, String where) {
+        AnnotatedType type;
+        AnnotatedElement declaration;
+        if (kind.equals("fn")) {
+            Method method = null;
+            for (Method m : cls.getDeclaredMethods())
+                if (m.getName().equals(name) && MethodType.methodType(m.getReturnType(), m.getParameterTypes()).toMethodDescriptorString().equals(desc)) method = m;
+            if (method == null) return "`" + cls.getName() + "` has no method `" + name + "` with descriptor `" + desc + "`";
+            if (target.equals("return")) {
+                if (method.getReturnType() == void.class) return "`" + name + "` returns void";
+                type = method.getAnnotatedReturnType();
+                declaration = method;
+            } else if (target.startsWith("param")) {
+                int n = Integer.parseInt(paramIndex);
+                if (n >= method.getParameterCount()) return "`" + name + "` has " + method.getParameterCount() + " parameters, not " + (n + 1);
+                type = method.getAnnotatedParameterTypes()[n];
+                declaration = method.getParameters()[n];
+            } else return "`type` is for fields";
+        } else {
+            Field field = null;
+            for (Field f : cls.getDeclaredFields())
+                if (f.getName().equals(name) && MethodType.methodType(f.getType()).toMethodDescriptorString().substring(2).equals(desc)) field = f;
+            if (field == null) return "`" + cls.getName() + "` has no field `" + name + "` of type `" + desc + "`";
+            if (!target.equals("type")) return "a field takes `type`, not `" + target + "`";
+            type = field.getAnnotatedType();
+            declaration = field;
+        }
+        boolean root = path.isEmpty();
+        Matcher steps = Pattern.compile("<(\\d+)>|\\[\\]").matcher(path);
+        while (steps.find()) {
+            if (steps.group(1) != null) {
+                int n = Integer.parseInt(steps.group(1));
+                if (!(type instanceof AnnotatedParameterizedType p) || n >= p.getAnnotatedActualTypeArguments().length)
+                    return "there is no type argument " + n + " at `" + target + path.substring(0, steps.end()) + "`";
+                type = ((AnnotatedParameterizedType) type).getAnnotatedActualTypeArguments()[n];
+            } else {
+                if (!(type instanceof AnnotatedArrayType a)) return "`" + target + path.substring(0, steps.end()) + "` is not an array";
+                type = a.getAnnotatedGenericComponentType();
+            }
+        }
+        if (type.getType() instanceof Class<?> c && c.isPrimitive()) return "a primitive (`" + c.getName() + "`) is never null";
+        String fromJava = null;
+        List<java.lang.annotation.Annotation> all = new ArrayList<>(Arrays.asList(type.getAnnotations()));
+        if (root) all.addAll(Arrays.asList(declaration.getAnnotations()));
+        for (var a : all) {
+            String n = a.annotationType().getName();
+            if (NULLABLE.contains(n)) fromJava = "nullable";
+            else if (NONNULL.contains(n)) fromJava = "nonnull";
+        }
+        if (fromJava != null && said.computeIfAbsent(key, k -> new ArrayList<>()).stream().noneMatch(c -> c.where.equals("annotation")))
+            said.get(key).add(0, new Contract(fromJava, false, "annotation"));
+        return null;
+    }
+
+    /** Merges everything said and reports conflicts. Call once, after the last `read`. */
+    Map<String, String> effective() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (var e : said.entrySet()) {
+            List<Contract> list = e.getValue();
+            Contract java = list.stream().filter(c -> c.where.equals("annotation")).findFirst().orElse(null);
+            List<Contract> stubs = list.stream().filter(c -> !c.where.equals("annotation")).toList();
+            if (stubs.isEmpty()) continue;
+            Set<String> values = new LinkedHashSet<>();
+            stubs.forEach(c -> values.add(c.nullness));
+            if (values.size() > 1) {
+                diagnostics.add(new Diagnostic("U0401", "two stubs disagree about " + e.getKey() + ": "
+                        + String.join(", ", stubs.stream().map(c -> c.where + " says " + c.nullness).toList())));
+                continue;
+            }
+            String stub = stubs.get(0).nullness;
+            boolean override = stubs.stream().anyMatch(c -> c.override);
+            if (java != null && !java.nullness.equals(stub) && !override) {
+                diagnostics.add(new Diagnostic("U0401", stubs.get(0).where + ": the stub says " + stub + " but the Java annotation says "
+                        + java.nullness + " for " + e.getKey() + "; write `override` if the stub is right"));
+                continue;
+            }
+            result.put(e.getKey(), stub);
+        }
+        return result;
+    }
+
+    // --- version ranges: [1.0,2.0)  (1.0,)  [1.5] ------------------------------------------------------------------
+
+    static boolean validRange(String r) { return r.matches("[\\[(][0-9A-Za-z.\\-]*(,[0-9A-Za-z.\\-]*)?[\\])]"); }
+
+    static boolean inRange(String version, String range) {
+        boolean lowIncl = range.charAt(0) == '[', highIncl = range.charAt(range.length() - 1) == ']';
+        String[] parts = range.substring(1, range.length() - 1).split(",", -1);
+        if (parts.length == 1) return compare(version, parts[0]) == 0;
+        boolean low = parts[0].isEmpty() || (lowIncl ? compare(version, parts[0]) >= 0 : compare(version, parts[0]) > 0);
+        boolean high = parts[1].isEmpty() || (highIncl ? compare(version, parts[1]) <= 0 : compare(version, parts[1]) < 0);
+        return low && high;
+    }
+
+    static int compare(String a, String b) {
+        String[] x = a.split("-")[0].split("\\."), y = b.split("-")[0].split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? Integer.parseInt(x[i]) : 0, q = i < y.length ? Integer.parseInt(y[i]) : 0;
+            if (p != q) return Integer.compare(p, q);
+        }
+        return 0;
+    }
+}
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Acceptance for M0 task 3: the stub format describes every nullness contract of the fixtures, merges with Java
+ * annotations, and produces diagnostics for conflicts and for stubs that do not match the Java code.
+ * Run with the folder of the stubs as the argument.
+ */
+public final class StubTest {
+    static Path dir;
+    static final String V = "1.5";
+
+    static StubReader reader(String version, String... files) throws Exception {
+        StubReader r = new StubReader(version, StubTest.class.getClassLoader());
+        for (String f : files) r.read(dir.resolve(f));
+        return r;
+    }
+
+    static String k(String cls, String member, String target) { return cls + "#" + member + "#" + target; }
+
+    static long count(StubReader r, String code) { return r.diagnostics.stream().filter(d -> d.code().equals(code)).count(); }
+
+    public static void main(String[] args) throws Exception {
+        dir = Path.of(args[0]);
+
+        // 1. The stub of the fixture library: no diagnostics, and every contract is as written.
+        StubReader ok = reader(V, "fx.stub");
+        Map<String, String> eff = ok.effective();
+        Check.that(ok.diagnostics.isEmpty(), "fx.stub is accepted by the checker: " + ok.diagnostics);
+        String s = "fn trimmed (Ljava/lang/String;)Ljava/lang/String;";
+        Check.that("nonnull".equals(eff.get(k("fx.Legacy", s, "return"))), "an unannotated return the docs promise is non-null");
+        Check.that("nonnull".equals(eff.get(k("fx.Legacy", "fn names ()Ljava/util/List;", "return<0>"))), "...and so are the elements of a list (type path <0>)");
+        Check.that("nullable".equals(eff.get(k("fx.Legacy", "fn env ()Ljava/util/Map;", "return<1>"))), "the values of a map can be null (<1>), its keys not (<0>)");
+        Check.that("nonnull".equals(eff.get(k("fx.Legacy", "fn env ()Ljava/util/Map;", "return<0>"))), "map keys: <0>");
+        Check.that("nonnull".equals(eff.get(k("fx.Legacy", "fn args ()[Ljava/lang/String;", "return[]"))), "array elements ([])");
+        Check.that("nullable".equals(eff.get(k("fx.Legacy", "fn orEmpty (Ljava/lang/String;)Ljava/lang/String;", "param 0"))), "a parameter that accepts null");
+        Check.that("nullable".equals(eff.get(k("fx.NullReturns", "fn listWithNull ()Ljava/util/List;", "return<0>"))), "a list whose element can be null");
+        Check.that("nullable".equals(eff.get(k("fx.NullReturns", "fn arrayWithNull ()[Ljava/lang/String;", "return[]"))), "an array with null elements");
+        Check.that("nullable".equals(eff.get(k("fx.NullReturns", "fn mapWithNullValue ()Ljava/util/Map;", "return<1>"))), "a map with null values");
+        Check.that("nonnull".equals(eff.get(k("fx.NullReturns", "fn length (Ljava/lang/String;)I", "param 0"))), "a parameter that rejects null");
+        Check.that("nullable".equals(eff.get(k("fx.NullReturns", "field field Ljava/lang/String;", "type"))), "a field");
+        Check.that("nullable".equals(eff.get(k("fx.Hostile", "fn boxedWithNull ()[Ljava/lang/Integer;", "return[]"))), "boxed elements");
+        Check.that(StubReader.defaultNullness("return").equals("nullable") && StubReader.defaultNullness("param 0").equals("nonnull"),
+                "without a stub: returns are ?T, parameters are T");
+
+        // 2. A stub for another major version has no effect.
+        StubReader other = reader(V, "fx.stub", "bad/other-version.stub");
+        Check.that(other.effective().equals(eff) && other.diagnostics.isEmpty(), "a stub for [3.0,4.0) is ignored on 1.5");
+        StubReader later = reader("3.2", "bad/other-version.stub");
+        Check.that("nullable".equals(later.effective().get(k("fx.Legacy", s, "return"))), "...and applies on 3.2");
+
+        // 3. Two stubs that disagree.
+        StubReader conflict = reader(V, "bad/conflict-a.stub", "bad/conflict-b.stub");
+        conflict.effective();
+        Check.that(count(conflict, "U0401") == 1 && conflict.diagnostics.get(0).message().contains("conflict-a.stub:5")
+                && conflict.diagnostics.get(0).message().contains("conflict-b.stub:5"), "two stubs disagree: U0401 names both lines: " + conflict.diagnostics);
+
+        // 4. A stub against a Java annotation: a conflict, unless it says `override`.
+        StubReader against = reader(V, "bad/vs-annotation.stub");
+        Map<String, String> againstEff = against.effective();
+        Check.that(count(against, "U0401") == 1 && againstEff.isEmpty(), "a stub against a @NonNull annotation is U0401: " + against.diagnostics);
+        StubReader forced = reader(V, "bad/override.stub");
+        Check.that(forced.effective().get(k("fx.NullReturns", "fn honest ()Ljava/lang/String;", "return")).equals("nullable") && forced.diagnostics.isEmpty(),
+                "`override` makes the stub win, with no diagnostic");
+        Path same = Files.createTempFile("agree", ".stub");
+        Files.writeString(same, "stubs 1\nlibrary org.example:fx-lib [1.0,2.0)\nclass fx.NullReturns\n  fn honest ()Ljava/lang/String;\n    return nonnull\n");
+        StubReader agree = new StubReader(V, StubTest.class.getClassLoader());
+        agree.read(same);
+        Check.that(agree.effective().size() == 1 && agree.diagnostics.isEmpty(), "a stub that agrees with the annotation is fine");
+
+        // 5. Stubs that do not match the Java code.
+        StubReader missing = reader(V, "bad/no-such-member.stub");
+        missing.effective();
+        Check.that(count(missing, "U0402") == 3, "a missing method, a wrong descriptor and a missing class: 3 x U0402: " + missing.diagnostics);
+        StubReader badPath = reader(V, "bad/bad-path.stub");
+        badPath.effective();
+        Check.that(count(badPath, "U0402") == 5, "five bad paths (no type argument, <3>, [][], param 4, a primitive): " + badPath.diagnostics);
+        Check.that(badPath.diagnostics.stream().anyMatch(d -> d.message().contains("never null")), "the primitive case says why");
+
+        // 6. Syntax.
+        StubReader syntax = reader(V, "bad/syntax.stub");
+        syntax.effective();
+        Check.that(count(syntax, "U0403") == 3, "three syntax errors, each with file and line: " + syntax.diagnostics);
+
+        // 7. Ranges.
+        Check.that(StubReader.inRange("1.0", "[1.0,2.0)") && !StubReader.inRange("2.0", "[1.0,2.0)") && StubReader.inRange("1.9.9", "[1.0,2.0)"), "range [1.0,2.0)");
+        Check.that(StubReader.inRange("5", "(1.0,)") && !StubReader.inRange("1.0", "(1.0,)") && StubReader.inRange("1.5", "[1.5]"), "open ranges and a single version");
+        Check.that(StubReader.inRange("2.0-SNAPSHOT", "[2.0,3.0)"), "a qualifier is ignored when comparing");
+
+        Check.finish("StubTest");
+    }
+}
+# Contracts for the fixture library `fx`, for the versions that have these members.
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull
+  fn names ()Ljava/util/List;
+    return nonnull
+    return<0> nonnull
+  fn env ()Ljava/util/Map;
+    return nonnull
+    return<0> nonnull
+    return<1> nullable
+  fn args ()[Ljava/lang/String;
+    return nonnull
+    return[] nonnull
+  fn find (Ljava/lang/String;)Ljava/lang/String;
+    return nullable
+  fn orEmpty (Ljava/lang/String;)Ljava/lang/String;
+    param 0 nullable
+
+class fx.NullReturns
+  fn listWithNull ()Ljava/util/List;
+    return<0> nullable
+  fn arrayWithNull ()[Ljava/lang/String;
+    return[] nullable
+  fn mapWithNullValue ()Ljava/util/Map;
+    return<1> nullable
+  fn length (Ljava/lang/String;)I
+    param 0 nonnull
+  field field Ljava/lang/String;
+    type nullable
+
+class fx.Hostile
+  fn boxedWithNull ()[Ljava/lang/Integer;
+    return[] nullable
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return<0> nonnull
+  fn names ()Ljava/util/List;
+    return<3> nonnull
+  fn args ()[Ljava/lang/String;
+    return[][] nonnull
+  fn orEmpty (Ljava/lang/String;)Ljava/lang/String;
+    param 4 nullable
+  fn count ()I
+    return nonnull
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nullable
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn missing ()Ljava/lang/String;
+    return nonnull
+  fn trimmed (Ljava/lang/Object;)Ljava/lang/String;
+    return nonnull
+class fx.NoSuchClass
+  fn x ()V
+    return nonnull
+# For a later major version: it must have no effect on 1.x.
+stubs 1
+library org.example:fx-lib [3.0,4.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nullable
+# The same disagreement, written on purpose.
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.NullReturns
+  fn honest ()Ljava/lang/String;
+    return nullable override
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return maybe
+    result nonnull
+  method names ()Ljava/util/List;
+# The Java annotation says @NonNull; the stub says the opposite without `override`.
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.NullReturns
+  fn honest ()Ljava/lang/String;
+    return nullable
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'for p in /AGENTS.md /home/AGENTS.md /home/hope/AGENTS.md /home/hope/Documents/AGENTS.md /home/hope/Documents/projects/AGENTS.md /home/hope/Documents/projects/uira-stubs/AGENTS.md; do if [ -f "$p" ]; then cat "$p"; fi; done; rg --files fixtures/stubs' in /home/hope/Documents/projects/uira-stubs/rounds
+ exited 2 in 0ms:
+rg: fixtures/stubs: IO error for operation on fixtures/stubs: No such file or directory (os error 2)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files -g AGENTS.md -g '*Check*' -g '*stub*'; rg -n 'class Check|void that|void finish|Retention' fixtures" in /home/hope/Documents/projects/uira-stubs
+ succeeded in 0ms:
+fixtures/stubs/fx.stub
+fixtures/stubs/bad/other-version.stub
+fixtures/stubs/bad/syntax.stub
+fixtures/stubs/bad/bad-path.stub
+fixtures/stubs/bad/no-such-member.stub
+fixtures/stubs/bad/override.stub
+fixtures/stubs/bad/vs-annotation.stub
+fixtures/stubs/bad/conflict-b.stub
+fixtures/stubs/bad/conflict-a.stub
+fixtures/java-callers/Check.java
+docs/decisions/0008-stubs.md
+fixtures/java-callers/Check.java:2:final class Check {
+fixtures/java-callers/Check.java:7:    static void that(boolean condition, String what) {
+fixtures/java-callers/Check.java:42:    static void finish(String name) {
+fixtures/abi-ref/uira/rt/Rune.java:6:@Retention(RetentionPolicy.RUNTIME)
+fixtures/abi-ref/uira/rt/Nullable.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/abi-ref/uira/rt/NonNull.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/java-lib/fx/NonNull.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/java-lib/fx/Nullable.java:6:@Retention(RetentionPolicy.RUNTIME)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: site.docs.oracle.com getAnnotatedParameterTypes implicit synthetic parameters Executable ...
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat fixtures/java-callers/Check.java; git status --short --branch' in /home/hope/Documents/projects/uira-stubs
+ succeeded in 0ms:
+/** A tiny assertion helper: no test framework is installed, and none is needed yet. */
+final class Check {
+    static int failures = 0;
+    static int count = 0;
+    static int controls = 0;
+
+    static void that(boolean condition, String what) {
+        count++;
+        if (!condition) {
+            failures++;
+            System.out.println("FAIL: " + what);
+        }
+    }
+
+    /**
+     * A control: it shows that Java really does the hostile thing, so the acceptance checks next to it are not vacuous.
+     * It says nothing about Uira. A failed control means the fixture is broken, not the compiler.
+     */
+    static void control(boolean condition, String what) {
+        controls++;
+        if (!condition) {
+            failures++;
+            System.out.println("FAIL (control): " + what);
+        }
+    }
+
+    static <T extends Throwable> T throwsA(Class<T> type, Runnable action, String what) {
+        count++;
+        try {
+            action.run();
+        } catch (Throwable t) {
+            if (type.isInstance(t)) return type.cast(t);
+            failures++;
+            System.out.println("FAIL: " + what + ": expected " + type.getSimpleName() + " but got " + t);
+            return null;
+        }
+        failures++;
+        System.out.println("FAIL: " + what + ": nothing was thrown");
+        return null;
+    }
+
+    static void finish(String name) {
+        System.out.println(name + ": " + (count - failures) + "/" + count + " acceptance checks passed, "
+                + controls + " controls");
+        if (failures > 0) System.exit(1);
+    }
+}
+## feat/stubs...origin/feat/stubs
+?? rounds/10-codex.log
+?? rounds/10-codex.md
+?? rounds/10-prompt.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The descriptor choice is sound; the path model and semantic rules are not ready to freeze. This is a source review; I did not run tests.
+
+**Addressability.** `Outer<A>.Inner<B>` needs owner/inner traversal: current `<0>` reaches B, never A. `List<? extends @Nullable T>` needs a wildcard-bound step after `<0>`. Type-variable *uses* already accept contracts, including generic-method returns/parameters selected by erased descriptor; declarations and indexed intersection bounds lack targets. Varargs work as arrays (`param N`, `param N[]`). `Class<?>` supports root nullness, but `<0>` reaches the wildcard, not its bound; those semantics need definition.
+
+Enum constants work as fields; interface default methods work under their declaring interface. Records expose fields/accessors, but component declarations and canonical-constructor parameters lack complete coverage. Constructors require `<init>` plus a void-returning descriptor and explicit parameter-index rules. Declaration bounds/components could be deferred with explicit unsupported diagnostics; constructors are too common to leave ambiguous.
+
+**Reflection.** Exact JVM descriptors include return types: a bridge and implementation with different returns are distinguishable; duplicate name+full-descriptor methods cannot coexist in a valid class. Synthetic methods remain addressable, but need a contract-propagation policy.
+
+`Method.getParameters()` works without `-parameters`; names are synthesized, so numeric indexing is fine. Constructor support must reconcile descriptor slots, implicit enclosing-instance parameters, synthetic parameters, and annotated/generic parameter metadata—never assume source indices match.
+
+`getDeclaredMethods()` excludes inherited members. Resolve contracts at the declaring class, preserving generic substitution and enclosing annotation scopes. `Class.forName(..., false, ...)` correctly avoids initialization; missing dependencies, malformed signatures and linkage failures can still escape. Reflection also misses CLASS-retained annotations, notably JetBrains annotations.
+
+**Merge.** Conflict-unless-`override` is reasonable after annotation semantics are normalized. Currently `fromJava` silently keeps the last recognized annotation: contradictory annotations need diagnostics with both provenances. Package/enclosing `@NullMarked` and narrower `@NullUnmarked` are ignored. `@Nullable T` is nullness added to a substituted type; unannotated T can retain parametric nullness, which a binary nullable/nonnull default cannot represent. See the [JSpecify specification](https://jspecify.dev/docs/spec/).
+
+Two agreeing stubs, one with `override`, **are handled** by `anyMatch`; disagreeing stubs still conflict.
+
+**Ranges and hostile input.** This is not Maven ordering: stripping qualifiers equates `1.0-rc1`, `1.0-SNAPSHOT` and `1.0`; the test explicitly blesses that error. Maven orders prereleases below release. The range regex accepts invalid singleton delimiters and empty endpoints, while omitting unions. See [Maven’s specification](https://maven.apache.org/pom.html#Version_Order_Specification).
+
+Alphabetic/oversized numeric version segments and enormous parameter/path indices throw `NumberFormatException`. `readAllLines` permits memory exhaustion; malformed UTF-8 escapes as IOException. Coordinates are ignored; headers may appear late, libraries may be absent, and contractless members escape validation. Inactive ranges bypass descriptor/path validation while still loading classes.
+
+**Test vacuity.** `Check` genuinely fails without `-ea`, and positive map lookups prevent wholly empty success. However, “every contract” is unchecked: no exact expected map, annotation-only results, generic defaults, real annotation libraries, constructor metadata, adversarial inputs, or reversed merge orders. Helper-default assertions do not exercise resolution.
+
+Five changes before freezing, in order:
+
+1. Define JVM-aligned targets, owner/wildcard paths, constructor indices and explicit exclusions.
+2. Specify annotation conflicts, scoped defaults, substitution and override provenance.
+3. Enforce library identity and genuine Maven range/version semantics.
+4. Bound parsing resources and convert malformed input/metadata into diagnostics.
+5. Require exact-map and adversarial interoperability acceptance tests.
+
+**BLOCKING**
+hook: Stop
+hook: Stop Completed
+tokens used
+18,752
+The descriptor choice is sound; the path model and semantic rules are not ready to freeze. This is a source review; I did not run tests.
+
+**Addressability.** `Outer<A>.Inner<B>` needs owner/inner traversal: current `<0>` reaches B, never A. `List<? extends @Nullable T>` needs a wildcard-bound step after `<0>`. Type-variable *uses* already accept contracts, including generic-method returns/parameters selected by erased descriptor; declarations and indexed intersection bounds lack targets. Varargs work as arrays (`param N`, `param N[]`). `Class<?>` supports root nullness, but `<0>` reaches the wildcard, not its bound; those semantics need definition.
+
+Enum constants work as fields; interface default methods work under their declaring interface. Records expose fields/accessors, but component declarations and canonical-constructor parameters lack complete coverage. Constructors require `<init>` plus a void-returning descriptor and explicit parameter-index rules. Declaration bounds/components could be deferred with explicit unsupported diagnostics; constructors are too common to leave ambiguous.
+
+**Reflection.** Exact JVM descriptors include return types: a bridge and implementation with different returns are distinguishable; duplicate name+full-descriptor methods cannot coexist in a valid class. Synthetic methods remain addressable, but need a contract-propagation policy.
+
+`Method.getParameters()` works without `-parameters`; names are synthesized, so numeric indexing is fine. Constructor support must reconcile descriptor slots, implicit enclosing-instance parameters, synthetic parameters, and annotated/generic parameter metadata—never assume source indices match.
+
+`getDeclaredMethods()` excludes inherited members. Resolve contracts at the declaring class, preserving generic substitution and enclosing annotation scopes. `Class.forName(..., false, ...)` correctly avoids initialization; missing dependencies, malformed signatures and linkage failures can still escape. Reflection also misses CLASS-retained annotations, notably JetBrains annotations.
+
+**Merge.** Conflict-unless-`override` is reasonable after annotation semantics are normalized. Currently `fromJava` silently keeps the last recognized annotation: contradictory annotations need diagnostics with both provenances. Package/enclosing `@NullMarked` and narrower `@NullUnmarked` are ignored. `@Nullable T` is nullness added to a substituted type; unannotated T can retain parametric nullness, which a binary nullable/nonnull default cannot represent. See the [JSpecify specification](https://jspecify.dev/docs/spec/).
+
+Two agreeing stubs, one with `override`, **are handled** by `anyMatch`; disagreeing stubs still conflict.
+
+**Ranges and hostile input.** This is not Maven ordering: stripping qualifiers equates `1.0-rc1`, `1.0-SNAPSHOT` and `1.0`; the test explicitly blesses that error. Maven orders prereleases below release. The range regex accepts invalid singleton delimiters and empty endpoints, while omitting unions. See [Maven’s specification](https://maven.apache.org/pom.html#Version_Order_Specification).
+
+Alphabetic/oversized numeric version segments and enormous parameter/path indices throw `NumberFormatException`. `readAllLines` permits memory exhaustion; malformed UTF-8 escapes as IOException. Coordinates are ignored; headers may appear late, libraries may be absent, and contractless members escape validation. Inactive ranges bypass descriptor/path validation while still loading classes.
+
+**Test vacuity.** `Check` genuinely fails without `-ea`, and positive map lookups prevent wholly empty success. However, “every contract” is unchecked: no exact expected map, annotation-only results, generic defaults, real annotation libraries, constructor metadata, adversarial inputs, or reversed merge orders. Helper-default assertions do not exercise resolution.
+
+Five changes before freezing, in order:
+
+1. Define JVM-aligned targets, owner/wildcard paths, constructor indices and explicit exclusions.
+2. Specify annotation conflicts, scoped defaults, substitution and override provenance.
+3. Enforce library identity and genuine Maven range/version semantics.
+4. Bound parsing resources and convert malformed input/metadata into diagnostics.
+5. Require exact-map and adversarial interoperability acceptance tests.
+
+**BLOCKING**
