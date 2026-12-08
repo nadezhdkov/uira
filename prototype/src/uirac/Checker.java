@@ -32,6 +32,8 @@ public final class Checker {
         }
     }
 
+    private Module.ClassSym curClass;          // the class whose members are being checked, or null
+    private boolean inInit;                    // checking the body of an `init`
     private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
     private int hidden;                                           // numbers the hidden variables of `for`
 
@@ -61,7 +63,7 @@ public final class Checker {
 
     public List<Diag> diags() { return diags; }
 
-    private void report(Diag d) { diags.add(d.withFile(unit.fileName())); }
+    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x)) diags.add(x); }       // a field initializer is checked once per constructor
 
     /**
      * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,
@@ -73,6 +75,7 @@ public final class Checker {
         for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
         for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
         for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
+        for (Module.ClassSym c : module.classesOf(pkg)) classes.put(c.ast.name(), c.cls);       // and its classes
         for (Import imp : f.imports()) {
             String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
             String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
@@ -80,7 +83,10 @@ public final class Checker {
             Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
             Module.RecordSym rec = module.recordOf(owner, simple);
             Module.EnumSym en = module.enumOf(owner, simple);
-            if (rec != null && sym == null) {                            // a record of the program being compiled
+            Module.ClassSym cl = module.classOf(owner, simple);
+            if (cl != null && sym == null) {                             // a class of the program being compiled
+                classes.put(simple, cl.cls);
+            } else if (rec != null && sym == null) {                            // a record of the program being compiled
                 classes.put(simple, rec.cls);
             } else if (en != null && sym == null) {                      // an enum of the program being compiled
                 classes.put(simple, en.cls);
@@ -104,6 +110,7 @@ public final class Checker {
                 v.comps = components(v.ast.comps(), e.name() + "." + v.name);
             }
         }
+        for (Syntax.ClassDecl cd : f.classes()) prepareClass(cd);
         for (Fn fn : f.fns()) {
             if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
                 report(Diag.at("U0219", fn.pos(), "`main` takes no parameters and returns nothing (the prototype)", "write `fn main() { ... }`"));
@@ -144,7 +151,55 @@ public final class Checker {
             if (module.enumByClass(es.cls) != es) continue;
             enums.add(new Ir.EnumDef(es.cls, es.variants.stream().map(v -> new Ir.VariantDef(v.name, v.cls, v.comps)).toList()));
         }
-        return new Ir.File(pkg, fileClass, out, records, enums);
+        List<Ir.ClassDef> classDefs = new ArrayList<>();
+        for (Syntax.ClassDecl cd : unit.ast().classes()) {
+            Module.ClassSym cs = module.classSymOf(cd);
+            if (module.classByClass(cs.cls) == cs) classDefs.add(checkClass(cs));
+        }
+        return new Ir.File(pkg, fileClass, out, records, enums, classDefs);
+    }
+
+    /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
+    private void prepareClass(Syntax.ClassDecl cd) {
+        Module.ClassSym cs = module.classSymOf(cd);
+        if (cd.superName() != null) {
+            String sc = classes.get(cd.superName());
+            if (sc == null) report(Diag.at("U0201", cd.superPos(), "unknown type `" + cd.superName() + "`", "import it with `import some.package." + cd.superName() + "`"));
+            else {
+                Module.ClassSym sup = module.classByClass(sc);
+                if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
+                        module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending a Java class (`" + cd.superName() + "`) is not supported yet"));
+                else if (!sup.open) report(Diag.at("U0218", cd.superPos(), "class `" + cd.superName() + "` is final", "declare it `open class " + cd.superName() + "` to extend it"));
+                else cs.superSym = sup;
+            }
+        }
+        Set<String> names = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!names.add(f.name)) report(Diag.at("U0206", f.ast.pos(), "`" + f.name + "` is already a field of `" + cd.name() + "`"));
+            f.ty = type(f.ast.type());
+            if (f.ty == Ty.Prim.UNIT) { report(Diag.at("U0202", f.ast.pos(), "a field cannot be `Unit`")); f.ty = Ty.Prim.ERROR; }
+        }
+        Set<Integer> arities = new HashSet<>();
+        for (Module.CtorSym k : cs.ctors) {
+            k.params = params(k.ast.params());
+            if (!arities.add(k.params.size())) report(Diag.at("U0207", k.ast.pos(), "`" + cd.name() + "` already has an `init` with " + k.params.size() + " parameters"));
+        }
+        Set<String> sigs = new HashSet<>();
+        for (Module.MethodSym m : cs.methods) {
+            m.params = params(m.ast.params());
+            m.ret = m.ast.ret() == null ? Ty.Prim.UNIT : type(m.ast.ret());
+            if (!sigs.add(m.name + "/" + m.params.size())) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is already declared in `" + cd.name() + "` with " + m.params.size() + " parameters"));
+        }
+    }
+
+    private List<Ir.Param> params(List<Param> ps) {
+        List<Ir.Param> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Param p : ps) {
+            if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a parameter"));
+            out.add(new Ir.Param(p.name(), type(p.type())));
+        }
+        return out;
     }
 
     /** The components of a record or of an enum variant: names Java allows, no duplicates, real types. */
@@ -205,6 +260,24 @@ public final class Checker {
                     if (init == null) env.uninit.add(l.name());
                     out.add(new Ir.Let(l.name(), slot, ty, init));
                 }
+                case Assign a when !env.declared.containsKey(a.name()) && curClass != null && env.types.containsKey("this") && curClass.field(a.name()) != null -> {
+                    assignField(thisLocal(env), curClass.field(a.name()), a.pos(), a.value(), true, env, out);
+                }
+                case AssignMember am -> {
+                    boolean thisRecv = am.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this");
+                    Ir.Expr recv = thisRecv ? thisLocal(env) : expr(am.recv(), env);
+                    if (recv.ty() == Ty.Prim.ERROR) { expr(am.value(), env); }
+                    else if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", am.pos(), "`" + recv.ty().show() + "` has no fields")); expr(am.value(), env); }
+                    else if (r.nullable()) { report(Diag.at("U0304", am.pos(), "`." + am.name() + "` on `" + recv.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); expr(am.value(), env); }
+                    else if (module.recordByClass(r.cls()) != null) { report(Diag.at("U0214", am.pos(), "`" + am.name() + "` is a component of a record and cannot be assigned", "records are immutable: build a new one")); expr(am.value(), env); }
+                    else if (module.classByClass(r.cls()) == null) { report(Diag.at("U0901", am.pos(), "assigning a field of a Java class is not supported yet")); expr(am.value(), env); }
+                    else {
+                        Module.FieldSym f = module.classByClass(r.cls()).field(am.name());
+                        if (f == null) { report(Diag.at("U0203", am.pos(), "class `" + module.classByClass(r.cls()).ast.name() + "` has no field `" + am.name() + "`")); expr(am.value(), env); }
+                        else assignField(recv, f, am.pos(), am.value(), thisRecv, env, out);
+                    }
+                }
+                case SuperCall sc -> report(Diag.at("U0224", sc.pos(), "`super(...)` must be the first statement of an `init`"));
                 case Assign a -> {
                     Ty t = env.declared.get(a.name());
                     Ir.Expr v = expr(a.value(), env);
@@ -271,6 +344,7 @@ public final class Checker {
                     terminates = true;
                 }
                 case Return r -> {
+                    if (inInit) report(Diag.at("U0901", r.pos(), "`return` inside an `init` is not supported yet"));
                     if (r.value() == null) {
                         if (ret != Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
                         out.add(new Ir.Return(null));
@@ -339,7 +413,7 @@ public final class Checker {
             return;
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
-            if (!t.cls().equals(f.cls()) && !t.cls().equals("java/lang/Object")) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!module.isSubclass(f.cls(), t.cls())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
             if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
                     "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
             return;
@@ -379,6 +453,12 @@ public final class Checker {
             case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
             case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
             case Name n -> {
+                if (n.name().equals("this") && env.types.containsKey("this") && inInit && env.uninit.stream().anyMatch(u -> u.startsWith("this."))) {
+                    report(Diag.at("U0223", n.pos(), "`this` cannot be used before every field is assigned", "assign the remaining fields first"));
+                    return new Ir.Lit(0, Ty.Prim.ERROR);
+                }
+                if (!env.types.containsKey(n.name()) && curClass != null && curClass.field(n.name()) != null && env.types.containsKey("this"))
+                    return readField(thisLocal(env), curClass.field(n.name()), n.pos(), env, true);
                 if (env.uninit.contains(n.name())) report(Diag.at("U0215", n.pos(), "`" + n.name() + "` can be read before it is assigned", "assign it on every path first, or give it a value where it is declared"));
                 Ty t = env.types.get(n.name());
                 if (t == null) {
@@ -396,10 +476,16 @@ public final class Checker {
                     if (!v.comps.isEmpty()) { report(Diag.at("U0216", m.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + ": write `" + es.ast.name() + "." + v.name + "(...)`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                     return new Ir.Instance(v.cls, new Ty.Ref(es.cls, false));
                 }
-                Ir.Expr recv = expr(m.recv(), env);
+                Ir.Expr recv = m.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this") ? thisLocal(env) : expr(m.recv(), env);
                 if (recv.ty() == Ty.Prim.ERROR) return recv;
                 if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", m.pos(), "`" + recv.ty().show() + "` has no components")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 if (r.nullable()) { report(Diag.at("U0304", m.pos(), "`." + m.name() + "` on `" + recv.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                Module.ClassSym cls = module.classByClass(r.cls());
+                if (cls != null) {
+                    Module.FieldSym f = cls.field(m.name());
+                    if (f == null) { report(Diag.at("U0203", m.pos(), "class `" + cls.ast.name() + "` has no field `" + m.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                    return readField(recv, f, m.pos(), env, m.recv() instanceof Name tn && tn.name().equals("this"));
+                }
                 Module.RecordSym rs = module.recordByClass(r.cls());
                 if (rs == null) { report(Diag.at("U0901", m.pos(), "reading a field of a Java class (`." + m.name() + "`) is not supported yet", "call its method instead: `x." + m.name() + "()`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 for (Ir.Param p : rs.comps)
@@ -410,6 +496,155 @@ public final class Checker {
             case Bin b -> { return bin(b, env); }
             case Call c -> { return call(c, env); }
         }
+    }
+
+    private Ir.Expr thisLocal(Env env) { return new Ir.Local("this", 0, env.types.get("this")); }
+
+    private static String accessor(String prefix, String field) { return prefix + Character.toUpperCase(field.charAt(0)) + field.substring(1); }
+
+    /** Reads field `f` of `recv`: directly inside its own class, through its public getter elsewhere. */
+    private Ir.Expr readField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Env env, boolean viaThis) {
+        if (f.ty == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        boolean own = curClass == f.owner;
+        if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`", "declare it `pub " + (f.mutable ? "var" : "let") + " " + f.name + "` to expose it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (own && viaThis && inInit && env.uninit.contains("this." + f.name)) {
+            report(Diag.at("U0215", at, "field `" + f.name + "` can be read before it is assigned", "assign it first"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (own) return new Ir.GetField(recv, f.owner.cls, f.name, f.ty);
+        String getter = accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name);
+        return new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), getter, "()" + descriptor(f.ty), recv, List.of(), f.ty, false);
+    }
+
+    /** `recv.f = value`: a `let` only in an `init` (once), a `var` anywhere in its class, or through the public setter from outside. */
+    private void assignField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Expr valueAst, boolean viaThis, Env env, List<Ir.Stmt> out) {
+        Ir.Expr v = expr(valueAst, env);
+        boolean own = curClass == f.owner;
+        boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name);
+        if (own && viaThis) env.uninit.remove("this." + f.name);       // even when this statement has an error: one mistake, one report
+        if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`")); return; }
+        if (!f.mutable) {
+            boolean first = wasUninit;
+            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is a `let` field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
+        }
+        assign(f.ty, v.ty(), valueAst.pos());
+        if (f.ty == Ty.Prim.ERROR || v.ty() == Ty.Prim.ERROR) return;
+        if (own) {
+            out.add(new Ir.SetField(recv, f.owner.cls, f.name, f.ty, v));
+        } else out.add(new Ir.Do(new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), accessor("set", f.name), "(" + descriptor(f.ty) + ")V", recv, List.of(v), Ty.Prim.UNIT, false)));
+    }
+
+    private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
+        Module.MethodSym m = cs.method(c.name(), args.size());
+        if (m == null) {
+            report(Diag.at("U0203", c.pos(), "class `" + cs.ast.name() + "` has no method `" + c.name() + "` with " + args.size() + " parameters"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (m.isPrivate() && curClass != m.owner) { report(Diag.at("U0228", c.pos(), "method `" + m.name + "` is private to `" + m.owner.ast.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (viaThis && inInit && env.uninit.stream().anyMatch(u -> u.startsWith("this."))) {
+            report(Diag.at("U0223", c.pos(), "a method cannot be called before every field is assigned", "assign the remaining fields first"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        StringBuilder d = new StringBuilder("(");
+        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
+        if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        return new Ir.Call("virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
+    }
+
+    /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
+    private Ir.ClassDef checkClass(Module.ClassSym cs) {
+        curClass = cs;
+        // a cycle of superclasses is cut where it is found
+        Set<Module.ClassSym> seen = new HashSet<>();
+        for (Module.ClassSym k = cs; k != null; k = k.superSym) if (!seen.add(k)) { report(Diag.at("U0230", cs.ast.pos(), "class `" + cs.ast.name() + "` extends itself, directly or not")); cs.superSym = null; break; }
+        for (Module.MethodSym m : cs.methods) {
+            Module.MethodSym over = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+            else if (over != null && (!over.params.equals(m.params.stream().map(p -> new Ir.Param(over.params.get(m.params.indexOf(p)).name(), p.ty())).toList()) || !over.ret.equals(m.ret)))
+                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+        }
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.Fn> ctors = new ArrayList<>();
+        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+        List<Ir.Fn> methods = new ArrayList<>();
+        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+        curClass = null;
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods);
+    }
+
+    private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
+        Env env = new Env();
+        Ty self = new Ty.Ref(cs.cls, false);
+        env.types.put("this", self); env.declared.put("this", self); env.slots.put("this", 0); env.next = 1;
+        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+        return env;
+    }
+
+    private static List<Ir.Param> withThis(Module.ClassSym cs, List<Ir.Param> params) {
+        List<Ir.Param> all = new ArrayList<>();
+        all.add(new Ir.Param("this", new Ty.Ref(cs.cls, false)));
+        all.addAll(params);
+        return all;
+    }
+
+    private Ir.Fn checkMethod(Module.ClassSym cs, Module.MethodSym m) {
+        Env env = classEnv(cs, m.params);
+        List<Stmt> stmts = m.ast.body();
+        if (m.ret != Ty.Prim.UNIT && !stmts.isEmpty() && stmts.get(stmts.size() - 1) instanceof Do d && d.expr() instanceof Match) {
+            stmts = new ArrayList<>(stmts);
+            stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+        }
+        List<Ir.Stmt> body = new ArrayList<>();
+        boolean terminates = block(stmts, env, m.ret, body);
+        if (!terminates && m.ret != Ty.Prim.UNIT && m.ret != Ty.Prim.ERROR) report(Diag.at("U0210", m.ast.pos(), "method `" + m.name + "` can end without returning a `" + m.ret.show() + "`"));
+        return new Ir.Fn(m.vis, m.name, withThis(cs, m.params), m.ret, body);
+    }
+
+    /**
+     * A constructor: `super(...)` first (implicit when the superclass has a constructor without parameters), then the field initializers in
+     * order, then the body. Every field must be assigned by the end, and `this` cannot be used before that (U0222, U0223).
+     */
+    private Ir.Fn checkInit(Module.ClassSym cs, Module.CtorSym k) {
+        List<Ir.Param> params = k == null ? List.of() : k.params;
+        Syntax.Pos at = k == null ? cs.ast.pos() : k.ast.pos();
+        Env env = classEnv(cs, params);
+        for (Module.FieldSym f : cs.fields) { env.uninit.add("this." + f.name); env.declared.put("this." + f.name, f.ty); }
+        List<Ir.Stmt> out = new ArrayList<>();
+        List<Stmt> stmts = k == null ? List.of() : k.ast.body();
+        boolean saved = inInit;
+        inInit = true;
+        if (!stmts.isEmpty() && stmts.get(0) instanceof SuperCall sc) {
+            List<Ir.Expr> args = new ArrayList<>();
+            for (Expr a : sc.args()) args.add(expr(a, env));
+            stmts = stmts.subList(1, stmts.size());
+            Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
+            if (cs.superSym == null) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call"));
+            else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
+            else {
+                StringBuilder d = new StringBuilder("(");
+                if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); d.append(descriptor(target.params.get(j).ty())); }
+                out.add(new Ir.SuperInit(cs.superCls(), d + ")V", args));
+            }
+        } else {
+            if (cs.superSym != null && !cs.superSym.ctors.isEmpty() && cs.superSym.ctor(0) == null)
+                report(Diag.at("U0224", at, "`" + cs.superSym.ast.name() + "` has no `init` without parameters: call `super(...)` first"));
+            else out.add(new Ir.SuperInit(cs.superCls(), "()V", List.of()));
+        }
+        for (Module.FieldSym f : cs.fields) {
+            if (f.ast.init() == null) continue;
+            Ir.Expr v = expr(f.ast.init(), env);
+            assign(f.ty, v.ty(), f.ast.init().pos());
+            if (f.ty != Ty.Prim.ERROR && v.ty() != Ty.Prim.ERROR) out.add(new Ir.SetField(thisLocal(env), cs.cls, f.name, f.ty, v));
+            env.uninit.remove("this." + f.name);
+        }
+        block(stmts, env, Ty.Prim.UNIT, out);
+        for (Module.FieldSym f : cs.fields)
+            if (env.uninit.contains("this." + f.name) && f.ty != Ty.Prim.ERROR)
+                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + ": " + f.ty.show() + " = ...`"));
+        inInit = saved;
+        return new Ir.Fn("", "<init>", withThis(cs, params), Ty.Prim.UNIT, out);
     }
 
     /** `match`: the scrutinee is an enum value; every variant is covered or there is a `_` arm; the arms agree on a type. */
@@ -503,7 +738,7 @@ public final class Checker {
             default -> {   // == and !=
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
-                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls());
+                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
@@ -531,6 +766,21 @@ public final class Checker {
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             return new Ir.Print(args.get(0), c.name().equals("println"));
+        }
+        if (c.recv() == null && curClass != null && env.types.containsKey("this") && curClass.method(c.name(), args.size()) != null)
+            return callMethod(c, curClass, thisLocal(env), args, bad, env, true);
+        if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.classByClass(classes.get(c.name())) != null) {
+            Module.ClassSym cs = module.classByClass(classes.get(c.name()));
+            Module.CtorSym k = cs.ctors.isEmpty() && args.isEmpty() ? null : cs.ctor(args.size());
+            if (cs.ctors.isEmpty() ? !args.isEmpty() : k == null) {
+                String have = cs.ctors.isEmpty() ? "no parameters" : String.join(" or ", cs.ctors.stream().map(x -> x.params.size() + "").toList()) + " parameters";
+                report(Diag.at("U0216", c.pos(), "`" + cs.ast.name() + "` has an `init` with " + have + ", not " + args.size()));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+            StringBuilder d = new StringBuilder("(");
+            if (k != null) for (int j = 0; j < args.size(); j++) { assign(k.params.get(j).ty(), args.get(j).ty(), c.args().get(j).pos()); d.append(descriptor(k.params.get(j).ty())); }
+            if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
+            return new Ir.New(cs.cls, d + ")V", args, new Ty.Ref(cs.cls, false));
         }
         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.recordByClass(classes.get(c.name())) != null) {
             Module.RecordSym rs = module.recordByClass(classes.get(c.name()));
@@ -577,7 +827,8 @@ public final class Checker {
             String owner = classes.get(n.name());
             return member(c, owner, null, args, bad, true);
         }
-        Ir.Expr recv = expr(c.recv(), env);
+        boolean thisRecv = c.recv() instanceof Name tn && tn.name().equals("this") && env.types.containsKey("this");
+        Ir.Expr recv = thisRecv ? thisLocal(env) : expr(c.recv(), env);
         if (recv.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (r.nullable()) {
@@ -585,6 +836,7 @@ public final class Checker {
                     "check it first: `if x == null { return ... }`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
+        if (module.classByClass(r.cls()) != null) return callMethod(c, module.classByClass(r.cls()), recv, args, bad, env, thisRecv);
         if (module.recordByClass(r.cls()) != null) {
             report(Diag.at("U0203", c.pos(), "`" + r.cls().substring(r.cls().lastIndexOf('/') + 1) + "` is a record: read a component as `x." + c.name() + "`, not `x." + c.name() + "()`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);

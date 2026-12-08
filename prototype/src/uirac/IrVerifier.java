@@ -13,18 +13,38 @@ public final class IrVerifier {
     private Set<Integer> uninit = new HashSet<>();
     private String where = "";
 
-    private IrVerifier() {}
+    private final Map<String, String> superOf;        // the direct superclass of every class of the program
 
-    public static List<String> verify(Ir.File f) {
-        IrVerifier v = new IrVerifier();
+    private IrVerifier(Map<String, String> superOf) { this.superOf = superOf; }
+
+    public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+
+    /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+    public static List<String> verify(Ir.File f, Map<String, String> superOf) {
+        IrVerifier v = new IrVerifier(superOf);
         for (Ir.Fn fn : f.fns()) v.function(f, fn);
+        for (Ir.ClassDef c : f.classes()) {
+            for (Ir.Fn k : c.ctors()) {
+                v.function(f, k);
+                if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+            }
+            for (Ir.Fn m : c.methods()) v.function(f, m);
+        }
         return v.problems;
+    }
+
+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    private boolean sub(String a, String b) {
+        if (b.equals("java/lang/Object")) return true;
+        for (String c = a; c != null; c = superOf.get(c)) if (c.equals(b)) return true;
+        return false;
     }
 
     private void bad(String what) { problems.add(where + ": " + what); }
 
     private void function(Ir.File f, Ir.Fn fn) {
         where = f.pkg() + "." + f.className() + "." + fn.name();
+        loops.clear();
         Map<Integer, Ty> slots = new HashMap<>();
         for (int k = 0; k < fn.params().size(); k++) slots.put(k, fn.params().get(k).ty());
         for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
@@ -86,6 +106,28 @@ public final class IrVerifier {
                     uninit.remove(a.slot());
                 }
                 case Ir.Do d -> expr(d.expr(), slots);
+                case Ir.SetField sf -> {
+                    Ty rt = expr(sf.recv(), slots);
+                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), sf.owner())) bad("field `" + sf.name() + "` of " + sf.owner() + " assigned on " + rt.show());
+                    Ty vt = expr(sf.value(), slots);
+                    if (!accepts(sf.ty(), vt)) bad("field `" + sf.name() + "` of type " + sf.ty().show() + " assigned " + vt.show());
+                }
+                case Ir.SuperInit si -> {
+                    List<String> params = descriptorParams(si.desc());
+                    if (!si.desc().endsWith(")V")) bad("a constructor descriptor `" + si.desc() + "` does not return void");
+                    if (params.size() != si.args().size()) bad("`super` takes " + params.size() + " arguments, the call has " + si.args().size());
+                    for (int k = 0; k < Math.min(params.size(), si.args().size()); k++) {
+                        Ty a = expr(si.args().get(k), slots);
+                        String p = params.get(k);
+                        boolean ok = switch (p.charAt(0)) {
+                            case 'I' -> a == Ty.Prim.INT;
+                            case 'Z' -> a == Ty.Prim.BOOL;
+                            case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                            default -> false;
+                        };
+                        if (!ok) bad("argument " + k + " of `super` is " + a.show() + " for " + p);
+                    }
+                }
                 case Ir.Return r -> {
                     if (r.value() == null) { if (ret != Ty.Prim.UNIT) bad("`return` without a value in a function returning " + ret.show()); }
                     else {
@@ -145,9 +187,9 @@ public final class IrVerifier {
     }
 
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
-    static boolean accepts(Ty to, Ty from) {
+    boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return (t.cls().equals(f.cls()) || t.cls().equals("java/lang/Object")) && (t.nullable() || !f.nullable());
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable());
         return to == from && to != Ty.Prim.ERROR;
     }
 
@@ -179,13 +221,19 @@ public final class IrVerifier {
                     boolean ok = switch (p.charAt(0)) {
                         case 'I' -> a == Ty.Prim.INT;
                         case 'Z' -> a == Ty.Prim.BOOL;
-                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || p.equals("L" + ar.cls() + ";"));
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
                         default -> false;
                     };
                     if (!ok) bad("argument " + k + " of `new " + n.cls() + "` is " + a.show() + " for " + p);
                 }
                 if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("`new " + n.cls() + "` has type " + n.ty().show());
                 return n.ty();
+            }
+            case Ir.GetField g -> {
+                Ty rt = expr(g.recv(), slots);
+                if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), g.owner())) bad("field `" + g.name() + "` of " + g.owner() + " read from " + rt.show());
+                if (g.ty() == Ty.Prim.UNIT || g.ty() == Ty.Prim.NULL || g.ty() == Ty.Prim.ERROR) bad("field `" + g.name() + "` has type " + g.ty().show());
+                return g.ty();
             }
             case Ir.Instance n -> {
                 if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("instance of " + n.cls() + " has type " + n.ty().show());
@@ -238,7 +286,7 @@ public final class IrVerifier {
                     case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.INT) bad("`" + b.op() + "` is not Int, Int -> Int"); }
                     case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
                     case "==", "!=" -> {
-                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && a.cls().equals(c.cls());
+                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && (sub(a.cls(), c.cls()) || sub(c.cls(), a.cls()));
                         if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
                     }
                     default -> bad("unknown operator `" + b.op() + "`");
@@ -252,7 +300,7 @@ public final class IrVerifier {
                 if (c.recv() != null) {
                     Ty r = expr(c.recv(), slots);
                     if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
-                    else if (!rr.cls().equals(c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
+                    else if (!sub(rr.cls(), c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
                 }
                 List<String> params = descriptorParams(c.desc());
                 if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
@@ -262,7 +310,7 @@ public final class IrVerifier {
                     boolean ok = switch (p.charAt(0)) {
                         case 'I' -> a == Ty.Prim.INT;
                         case 'Z' -> a == Ty.Prim.BOOL;
-                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || p.equals("L" + ar.cls() + ";"));
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
                         default -> false;
                     };
                     if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);

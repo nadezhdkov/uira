@@ -1,0 +1,3 @@
+package bad
+record R(x: Int)
+class B : R {}

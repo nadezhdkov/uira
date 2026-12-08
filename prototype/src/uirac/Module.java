@@ -52,6 +52,69 @@ public final class Module {
         VariantSym variant(String name) { for (VariantSym v : variants) if (v.name.equals(name)) return v; return null; }
     }
 
+    /** A class: its fields, constructors and methods, resolved by the checker of its file (`superSym` too). */
+    public static final class FieldSym {
+        final Syntax.FieldDecl ast; final String name; final boolean pub, mutable; ClassSym owner; Ty ty = Ty.Prim.ERROR;
+        FieldSym(Syntax.FieldDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.pub = ast.pub(); this.mutable = ast.mutable(); this.owner = owner; }
+    }
+    public static final class CtorSym {
+        final Syntax.InitDecl ast; List<Ir.Param> params = List.of();
+        CtorSym(Syntax.InitDecl ast) { this.ast = ast; }
+    }
+    public static final class MethodSym {
+        final Syntax.MethodDecl ast; final String name, vis; final boolean override; List<Ir.Param> params = List.of(); Ty ret = Ty.Prim.UNIT; ClassSym owner;
+        MethodSym(Syntax.MethodDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.vis = ast.vis(); this.override = ast.override(); this.owner = owner; }
+        boolean isPrivate() { return vis.equals("private"); }
+    }
+    public static final class ClassSym {
+        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open;
+        ClassSym superSym;
+        final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
+        ClassSym(Unit unit, Syntax.ClassDecl ast) {
+            this.unit = unit; this.ast = ast; this.open = ast.open();
+            this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+            for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
+            for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
+            for (Syntax.MethodDecl m : ast.methods()) methods.add(new MethodSym(m, this));
+        }
+        String superCls() { return superSym == null ? "java/lang/Object" : superSym.cls; }
+        FieldSym ownField(String name) { for (FieldSym f : fields) if (f.name.equals(name)) return f; return null; }
+        /** The field `name` of this class or of the nearest superclass declaring it. */
+        FieldSym field(String name) { for (ClassSym c = this; c != null; c = c.superSym) { FieldSym f = c.ownField(name); if (f != null) return f; } return null; }
+        MethodSym ownMethod(String name, int arity) { for (MethodSym m : methods) if (m.name.equals(name) && m.params.size() == arity) return m; return null; }
+        /** The method `name/arity` of this class or of the nearest superclass declaring it (private ones of a superclass are not inherited). */
+        MethodSym method(String name, int arity) {
+            for (ClassSym c = this; c != null; c = c.superSym) { MethodSym m = c.ownMethod(name, arity); if (m != null && (c == this || !m.isPrivate())) return m; }
+            return null;
+        }
+        CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
+        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) if (c == o) return true; return false; }
+    }
+
+    private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
+    private final Map<String, ClassSym> classesByClass = new HashMap<>();
+    private final Map<Syntax.ClassDecl, ClassSym> classSymOf = new IdentityHashMap<>();
+    ClassSym classOf(String pkg, String name) { var m = classesByPackage.get(pkg); return m == null ? null : m.get(name); }
+    ClassSym classByClass(String cls) { return classesByClass.get(cls); }
+    ClassSym classSymOf(Syntax.ClassDecl c) { return classSymOf.get(c); }
+    Collection<ClassSym> classesOf(String pkg) { var m = classesByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
+    /** Is class `a` the same as `b`, a subclass of it, or is `b` `Object`? Only the classes of the program are known; others are only equal to themselves. */
+    boolean isSubclass(String a, String b) {
+        if (a.equals(b) || b.equals("java/lang/Object")) return true;
+        ClassSym c = classesByClass.get(a);
+        return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
+    }
+
+    /** The direct superclass of every class the program declares: what the verifier and the frame computation need. */
+    Map<String, String> superOf() {
+        Map<String, String> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) m.put(c.cls, c.superCls());
+        for (EnumSym e : enumsByClass.values()) { m.put(e.cls, "java/lang/Object"); for (VariantSym v : e.variants) m.put(v.cls, e.cls); }
+        for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
+        return m;
+    }
+
     private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
     private final Map<String, EnumSym> enumsByClass = new HashMap<>();
     private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
@@ -146,7 +209,22 @@ public final class Module {
             }
         }
         for (Unit u : units) {
+            Map<String, ClassSym> m = classesByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.ClassDecl c : u.ast().classes()) {
+                ClassSym s = new ClassSym(u, c);
+                classSymOf.put(c, s);
+                if (m.containsKey(c.name()) || recordOf(u.pkg(), c.name()) != null || enumOf(u.pkg(), c.name()) != null) {
+                    diags.add(Diag.at("U0207", c.pos(), "`" + c.name() + "` is already declared in package `" + u.pkg() + "`").withFile(u.fileName()));
+                    continue;
+                }
+                m.put(c.name(), s);
+                classesByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
             for (Syntax.Fn fn : u.ast().fns()) {
+                ClassSym cl = classOf(u.pkg(), fn.name());
+                if (cl != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as a class in package `" + u.pkg() + "`").withFile(u.fileName()));
                 EnumSym en = enumOf(u.pkg(), fn.name());
                 if (en != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as an enum in package `" + u.pkg() + "`").withFile(u.fileName()));
                 RecordSym r = recordOf(u.pkg(), fn.name());

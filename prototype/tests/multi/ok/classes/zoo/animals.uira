@@ -1,0 +1,18 @@
+package zoo
+
+open class Animal {
+    pub var energy: Int = 0
+    pub let name: String
+    pub var nick: ?String = null
+    init(name: String, energy: Int) {
+        this.name = name
+        this.energy = energy
+    }
+    fn sound() -> String { return "..." }
+    fn describe() -> String { return "{name} says {sound()}" }
+}
+
+class Dog : Animal {
+    init(name: String) { super(name, 10) }
+    override fn sound() -> String { return "woof" }
+}

@@ -1,0 +1,16 @@
+package app
+
+import zoo.Animal
+import zoo.Dog
+
+pub fn dog() -> Dog {
+    return Dog("rex")
+}
+
+pub fn describe(a: Animal) -> String {
+    return a.describe()
+}
+
+fn main() {
+    println(describe(dog()))
+}

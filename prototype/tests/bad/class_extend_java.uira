@@ -1,0 +1,3 @@
+package bad
+import java.lang.Thread
+class B : Thread {}

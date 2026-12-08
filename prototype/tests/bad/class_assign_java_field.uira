@@ -1,0 +1,4 @@
+package bad
+fn f(s: String) {
+    s.length = 1
+}

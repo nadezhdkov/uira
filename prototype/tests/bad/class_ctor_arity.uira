@@ -1,0 +1,7 @@
+package bad
+class A {
+    init(x: Int) {}
+}
+fn f() -> A {
+    return A()
+}

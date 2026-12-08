@@ -22,9 +22,21 @@ public final class Emitter {
 
     private Emitter() {}
 
-    /** Every class of a file: its file class and one class per record, by internal name. */
+    /** The class-file writer; frames of code that joins two program classes need to know the program's hierarchy (set by `emitAll`). */
+    private static ClassFile CF = ClassFile.of();
+
+    /** Every class of a file: its file class, its records, enums and classes, by internal name. `superOf` is the hierarchy of the whole program. */
+    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) {
+        Map<ClassDesc, ClassDesc> supers = new HashMap<>();
+        for (var e : superOf.entrySet()) supers.put(ClassDesc.ofInternalName(e.getKey()), ClassDesc.ofInternalName(e.getValue()));
+        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(List.of(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
+        return emitAll(f);
+    }
+
+    /** Every class of a file: its file class and one class per record, enum variant and class, by internal name. */
     public static Map<String, byte[]> emitAll(Ir.File f) {
         Map<String, byte[]> out = new LinkedHashMap<>();
+        for (Ir.ClassDef c : f.classes()) out.put(c.cls(), emitClass(c, f));
         out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
         for (Ir.RecordDef r : f.records()) out.put(r.cls(), emitRecord(r));
         for (Ir.EnumDef e : f.enums()) {
@@ -34,13 +46,80 @@ public final class Emitter {
         return out;
     }
 
+    private static String getter(Ir.FieldDef fd) { return (fd.ty() == Ty.Prim.BOOL ? "is" : "get") + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1); }
+
+    /**
+     * A class: `final` unless `open`, private fields (type markers on them), public accessors for `pub` fields (`getX` / `isX`, and `setX` for a
+     * `var`), constructors and instance methods. Slot 0 of every constructor and method is `this`.
+     */
+    private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
+        ClassDesc self = ClassDesc.ofInternalName(cd.cls()), sup = ClassDesc.ofInternalName(cd.superCls());
+        return CF.build(self, cb -> {
+            cb.withVersion(65, 0);
+            if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(sup);
+            for (Ir.FieldDef fd : cd.fields()) {
+                cb.withField(fd.name(), desc(fd.ty()), fb -> {
+                    if (fd.mutable()) fb.withFlags(AccessFlag.PRIVATE); else fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                    if (fd.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofField())));
+                });
+                if (!fd.pub()) continue;
+                cb.withMethod(getter(fd), MethodTypeDesc.of(desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodReturn())));
+                    mb.withCode(c -> {
+                        c.aload(0).getfield(self, fd.name(), desc(fd.ty()));
+                        if (fd.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
+                    });
+                });
+                if (fd.mutable()) cb.withMethod("set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1), MethodTypeDesc.of(ConstantDescs.CD_void, desc(fd.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodFormalParameter(0))));
+                    mb.withCode(c -> {
+                        if (fd.ty() instanceof Ty.Ref r && !r.nullable()) {
+                            c.aload(1).loadConstant(cd.cls().replace('/', '.') + ".set" + Character.toUpperCase(fd.name().charAt(0)) + fd.name().substring(1) + "(" + fd.name() + ")");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
+                        c.aload(0);
+                        if (fd.ty() instanceof Ty.Ref) c.aload(1); else c.iload(1);
+                        c.putfield(self, fd.name(), desc(fd.ty())).return_();
+                    });
+                });
+            }
+            for (Ir.Fn k : cd.ctors()) instanceMember(cb, self, f, k, "<init>", ClassFile.ACC_PUBLIC);
+            for (Ir.Fn m : cd.methods()) instanceMember(cb, self, f, m, m.name(), m.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC);
+        });
+    }
+
+    /** A constructor or an instance method: `fn.params()[0]` is `this`; a non-null parameter is checked on entry because Java can pass null. */
+    private static void instanceMember(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn, String name, int flags) {
+        List<Ir.Param> ps = fn.params().subList(1, fn.params().size());
+        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new));
+        cb.withMethod(name, mt, flags, mb -> {
+            List<TypeAnnotation> marks = new ArrayList<>();
+            if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+            for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+            if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+            mb.withCode(c -> {
+                Deque<Label[]> loops = new ArrayDeque<>();
+                for (int k = 0; k < ps.size(); k++) {
+                    if (ps.get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
+                        // the check comes after `super(...)` would be wrong for a constructor: it must stop null before anything runs
+                        c.aload(k + 1).loadConstant(self.packageName().isEmpty() ? self.displayName() + "." + name + "(" + ps.get(k).name() + ")" : self.packageName() + "." + self.displayName() + "." + name + "(" + ps.get(k).name() + ")");
+                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                    }
+                }
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s, loops);
+                if (fn.ret() == Ty.Prim.UNIT) c.return_();
+            });
+        });
+    }
+
     private static final int NESTED = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL;
 
     /** An enum is a sealed abstract class (`PermittedSubclasses`) with one final nested class per variant (ADR 0002). */
     private static byte[] emitEnum(Ir.EnumDef e) {
         ClassDesc self = ClassDesc.ofInternalName(e.cls());
         List<ClassDesc> variants = e.variants().stream().map(v -> ClassDesc.ofInternalName(v.cls())).toList();
-        return ClassFile.of().build(self, cb -> {
+        return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.ABSTRACT, AccessFlag.SUPER);
             cb.withSuperclass(OBJECT);
@@ -66,7 +145,7 @@ public final class Emitter {
     private static byte[] emitVariant(Ir.EnumDef e, Ir.VariantDef v) {
         ClassDesc self = ClassDesc.ofInternalName(v.cls()), outer = ClassDesc.ofInternalName(e.cls());
         ClassDesc sb = ClassDesc.of("java.lang.StringBuilder"), objects = ClassDesc.of("java.util.Objects");
-        return ClassFile.of().build(self, cb -> {
+        return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(outer);
@@ -173,7 +252,7 @@ public final class Emitter {
         bsmArgs.add(self);
         bsmArgs.add(String.join(";", r.comps().stream().map(Ir.Param::name).toList()));
         for (Ir.Param p : r.comps()) bsmArgs.add(MethodHandleDesc.ofField(DirectMethodHandleDesc.Kind.GETTER, self, p.name(), desc(p.ty())));
-        return ClassFile.of().build(self, cb -> {
+        return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(ClassDesc.of("java.lang.Record"));
@@ -227,7 +306,7 @@ public final class Emitter {
 
     public static byte[] emit(Ir.File f) {
         ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
-        return ClassFile.of().build(self, cb -> {
+        return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(OBJECT);
@@ -291,6 +370,12 @@ public final class Emitter {
 
     private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s, Deque<Label[]> loops) {
         switch (s) {
+            case Ir.SetField sf -> { expr(c, self, sf.recv()); expr(c, self, sf.value()); c.putfield(ClassDesc.ofInternalName(sf.owner()), sf.name(), desc(sf.ty())); }
+            case Ir.SuperInit si -> {
+                c.aload(0);
+                for (Ir.Expr a : si.args()) expr(c, self, a);
+                c.invokespecial(ClassDesc.ofInternalName(si.cls()), "<init>", MethodTypeDesc.ofDescriptor(si.desc()));
+            }
             case Ir.Let l -> { if (l.init() != null) { expr(c, self, l.init()); store(c, l.ty(), l.slot()); } }
             case Ir.Assign a -> { expr(c, self, a.value()); store(c, a.ty(), a.slot()); }
             case Ir.Break b -> c.goto_(loops.peek()[1]);
@@ -388,6 +473,7 @@ public final class Emitter {
                 c.invokespecial(cd, "<init>", MethodTypeDesc.ofDescriptor(n.desc()));
                 widen(c, n.cls(), n.ty());
             }
+            case Ir.GetField g -> { expr(c, self, g.recv()); c.getfield(ClassDesc.ofInternalName(g.owner()), g.name(), desc(g.ty())); }
             case Ir.Instance i -> {
                 ClassDesc cd = ClassDesc.ofInternalName(i.cls());
                 c.getstatic(cd, "INSTANCE", cd);

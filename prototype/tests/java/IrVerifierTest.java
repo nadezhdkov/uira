@@ -126,6 +126,22 @@ public final class IrVerifierTest {
                 new Ir.Do(new Ir.Match(scr, 1, List.of(circle, wild), INT)), new Ir.Return(new Ir.Local("r", 2, INT))));
         rejects("an instance typed as another class", "instance of", file(UNIT, List.of(),
                 new Ir.Do(new Ir.Instance("t/S$Empty", STR))));
+        Ty ca = new Ty.Ref("t/A", false), cb = new Ty.Ref("t/B", false);
+        Ir.Local self = new Ir.Local("this", 0, ca);
+        Ir.Stmt sup = new Ir.SuperInit("java/lang/Object", "()V", List.of());
+        java.util.function.Function<List<Ir.Stmt>, Ir.File> ctorFile = body -> new Ir.File("t", "TFile", List.of(), List.of(), List.of(), List.of(new Ir.ClassDef("t/A", "java/lang/Object", true,
+                List.of(new Ir.FieldDef("x", INT, false, true)), List.of(new Ir.Fn("", "<init>", List.of(new Ir.Param("this", ca)), UNIT, body)), List.of())));
+        that(IrVerifier.verify(ctorFile.apply(List.of(sup, new Ir.SetField(self, "t/A", "x", INT, i(1))))).isEmpty(), "a constructor with super and a field assignment");
+        rejects("a constructor without super", "first statement is not `super", ctorFile.apply(List.of(new Ir.SetField(self, "t/A", "x", INT, i(1)))));
+        rejects("a constructor whose super is not first", "first statement is not `super", ctorFile.apply(List.of(new Ir.SetField(self, "t/A", "x", INT, i(1)), sup)));
+        rejects("a constructor calling the wrong super", "first statement is not `super", ctorFile.apply(List.of(new Ir.SuperInit("t/Other", "()V", List.of()))));
+        rejects("a field set to the wrong type", "assigned", ctorFile.apply(List.of(sup, new Ir.SetField(self, "t/A", "x", INT, new Ir.Lit("s", STR)))));
+        rejects("a field of another class", "assigned on", ctorFile.apply(List.of(sup, new Ir.SetField(new Ir.Lit("s", STR), "t/A", "x", INT, i(1)))));
+        rejects("a field read on a nullable receiver", "read from", ctorFile.apply(List.of(sup, new Ir.Do(new Ir.Print(new Ir.GetField(new Ir.Lit(null, Ty.Prim.NULL), "t/A", "x", INT), true)))));
+        rejects("super with the wrong argument count", "`super` takes", ctorFile.apply(List.of(new Ir.SuperInit("java/lang/Object", "(I)V", List.of()))));
+        Ir.File subUse = file(UNIT, List.of(p("b", cb), p("a", ca)), new Ir.Do(new Ir.Call("static", "t/TFile", "g", "(Lt/A;)V", null, List.of(new Ir.Local("b", 0, cb)), UNIT, false)));
+        that(IrVerifier.verify(subUse, Map.of("t/B", "t/A")).isEmpty(), "a subclass is accepted where its superclass is expected");
+        that(!IrVerifier.verify(subUse, Map.of()).isEmpty(), "and rejected when the hierarchy does not say so");
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));

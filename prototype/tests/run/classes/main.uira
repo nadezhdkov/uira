@@ -1,0 +1,95 @@
+package classes
+
+open class Animal {
+    pub var energy: Int = 0
+    let name: String
+    init(name: String, energy: Int) {
+        this.name = name
+        this.energy = energy
+    }
+    fn eat(n: Int) { energy = energy + n }
+    fn sound() -> String { return "..." }
+    fn describe() -> String { return "{name} says {sound()} with {energy}" }
+}
+
+class Dog : Animal {
+    var tricks: Int = 0
+    init(name: String) { super(name, 10) }
+    override fn sound() -> String { return "woof" }
+    fn learn() { tricks = tricks + 1 }
+    fn tricksLearned() -> Int { return tricks }
+}
+
+class Cat : Animal {
+    init(name: String) { super(name, 7) }
+    override fn sound() -> String { return "meow" }
+}
+
+fn make(flag: Bool) -> Animal {
+    var a: Animal = Dog("d")
+    if flag { a = Cat("c") }
+    return a
+}
+
+class Counter {
+    var n: Int = 0
+    fn inc() -> Int {
+        n = n + 1
+        return n
+    }
+}
+
+class Box {
+    var v: Int = 5
+    var label: ?String = null
+    fn value() -> Int { return v }
+    fn same(other: Box) -> Bool { return other.v == v }
+    fn name() -> String {
+        let l = label
+        if l == null { return "unnamed" }
+        return l
+    }
+}
+
+class Node {
+    pub let value: Int
+    pub var next: ?Node
+    init(value: Int) {
+        this.value = value
+        this.next = null
+    }
+}
+
+fn main() {
+    let d = Dog("rex")
+    d.eat(5)
+    println(d.describe())
+    println(d.energy)
+    d.energy = 99
+    println(d.energy)
+    let a: Animal = d
+    println(a.sound())
+    println(a == d)
+    let c = Counter()
+    c.inc()
+    println(c.inc())
+    d.learn()
+    d.learn()
+    println(d.tricksLearned())
+    var pet: Animal = Animal("generic", 1)
+    println(pet.describe())
+    pet = Dog("fido")
+    println(pet.describe())
+    let b = Box()
+    println(b.value())
+    println(b.name())
+    println(b.same(Box()))
+    let n1 = Node(1)
+    let n2 = Node(2)
+    n1.next = n2
+    let nx = n1.next
+    if nx != null { println(nx.value) }
+    println(n2.next == null)
+    println(make(true).describe())
+    println(make(false).describe())
+}
