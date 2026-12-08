@@ -72,14 +72,18 @@ public final class Checker {
         // java.lang is implicit, as in Java.
         for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
         for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
+        for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
         for (Import imp : f.imports()) {
             String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
             String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
             Module.FnSym sym = module.lookup(owner, simple);
             Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
             Module.RecordSym rec = module.recordOf(owner, simple);
+            Module.EnumSym en = module.enumOf(owner, simple);
             if (rec != null && sym == null) {                            // a record of the program being compiled
                 classes.put(simple, rec.cls);
+            } else if (en != null && sym == null) {                      // an enum of the program being compiled
+                classes.put(simple, en.cls);
             } else if (sym != null) {                                           // a function of the program being compiled
                 imported.put(simple, sym);
             } else if (hidden != null) {
@@ -90,18 +94,15 @@ public final class Checker {
                 report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
             }
         }
-        for (Syntax.RecordDecl r : f.records()) {
-            Module.RecordSym rs = module.recordSymOf(r);
-            List<Ir.Param> cs = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
-            for (Param p : r.comps()) {
-                if (FORBIDDEN_COMPONENTS.contains(p.name())) report(Diag.at("U0220", p.pos(), "`" + p.name() + "` cannot be a component of a record: Java reserves it", "pick another name"));
-                if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a component of `" + r.name() + "`"));
-                Ty t = type(p.type());
-                if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a component cannot be `Unit`")); t = Ty.Prim.ERROR; }
-                cs.add(new Ir.Param(p.name(), t));
+        for (Syntax.RecordDecl r : f.records()) module.recordSymOf(r).comps = components(r.comps(), r.name());
+        for (Syntax.EnumDecl e : f.enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+            if (e.variants().isEmpty()) report(Diag.at("U0221", e.pos(), "enum `" + e.name() + "` has no variants", "an enum is a closed set of at least one variant"));
+            Set<String> seenVariants = new HashSet<>();
+            for (Module.VariantSym v : es.variants) {
+                if (!seenVariants.add(v.name)) report(Diag.at("U0206", v.ast.pos(), "`" + v.name + "` is already a variant of `" + e.name() + "`"));
+                v.comps = components(v.ast.comps(), e.name() + "." + v.name);
             }
-            rs.comps = cs;
         }
         for (Fn fn : f.fns()) {
             if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
@@ -122,7 +123,13 @@ public final class Checker {
             if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
             for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
             List<Ir.Stmt> body = new ArrayList<>();
-            boolean terminates = block(fn.body(), env, sig.ret(), body);
+            List<Stmt> stmts = fn.body();
+            // a `match` at the end of a function body is its value
+            if (sig.ret() != Ty.Prim.UNIT && !stmts.isEmpty() && stmts.get(stmts.size() - 1) instanceof Do d && d.expr() instanceof Match) {
+                stmts = new ArrayList<>(stmts);
+                stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+            }
+            boolean terminates = block(stmts, env, sig.ret(), body);
             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
             out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
         }
@@ -131,7 +138,27 @@ public final class Checker {
             Module.RecordSym rs = module.recordSymOf(r);
             if (module.recordByClass(rs.cls) == rs) records.add(new Ir.RecordDef(rs.cls, rs.comps));      // a duplicate is reported, not emitted
         }
-        return new Ir.File(pkg, fileClass, out, records);
+        List<Ir.EnumDef> enums = new ArrayList<>();
+        for (Syntax.EnumDecl e : unit.ast().enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+            if (module.enumByClass(es.cls) != es) continue;
+            enums.add(new Ir.EnumDef(es.cls, es.variants.stream().map(v -> new Ir.VariantDef(v.name, v.cls, v.comps)).toList()));
+        }
+        return new Ir.File(pkg, fileClass, out, records, enums);
+    }
+
+    /** The components of a record or of an enum variant: names Java allows, no duplicates, real types. */
+    private List<Ir.Param> components(List<Param> ps, String owner) {
+        List<Ir.Param> cs = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Param p : ps) {
+            if (FORBIDDEN_COMPONENTS.contains(p.name())) report(Diag.at("U0220", p.pos(), "`" + p.name() + "` cannot be a component of `" + owner + "`: Java reserves it", "pick another name"));
+            if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a component of `" + owner + "`"));
+            Ty t = type(p.type());
+            if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a component cannot be `Unit`")); t = Ty.Prim.ERROR; }
+            cs.add(new Ir.Param(p.name(), t));
+        }
+        return cs;
     }
 
     /** Names Java does not allow for a record component (JLS 8.10.1). */
@@ -360,7 +387,15 @@ public final class Checker {
                 }
                 return new Ir.Local(n.name(), env.slots.get(n.name()), t);
             }
+            case Match m -> { return matchExpr(m, env); }
             case Member m -> {
+                if (m.recv() instanceof Name en && !env.types.containsKey(en.name()) && enumNamed(en.name()) != null) {
+                    Module.EnumSym es = enumNamed(en.name());
+                    Module.VariantSym v = es.variant(m.name());
+                    if (v == null) { report(Diag.at("U0203", m.pos(), "enum `" + es.ast.name() + "` has no variant `" + m.name() + "`", "its variants are " + String.join(", ", es.variants.stream().map(x -> x.name).toList()))); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                    if (!v.comps.isEmpty()) { report(Diag.at("U0216", m.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + ": write `" + es.ast.name() + "." + v.name + "(...)`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                    return new Ir.Instance(v.cls, new Ty.Ref(es.cls, false));
+                }
                 Ir.Expr recv = expr(m.recv(), env);
                 if (recv.ty() == Ty.Prim.ERROR) return recv;
                 if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", m.pos(), "`" + recv.ty().show() + "` has no components")); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -375,6 +410,77 @@ public final class Checker {
             case Bin b -> { return bin(b, env); }
             case Call c -> { return call(c, env); }
         }
+    }
+
+    /** `match`: the scrutinee is an enum value; every variant is covered or there is a `_` arm; the arms agree on a type. */
+    private Ir.Expr matchExpr(Match m, Env env) {
+        Ir.Expr scr = expr(m.scrutinee(), env);
+        if (scr.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
+        if (es == null) { report(Diag.at("U0202", m.pos(), "`match` needs an enum value, found `" + scr.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (((Ty.Ref) scr.ty()).nullable()) { report(Diag.at("U0304", m.pos(), "`match` on `" + scr.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        int tmp = env.next++;
+        Set<String> covered = new HashSet<>();
+        boolean wildcard = false;
+        List<Ir.MatchArm> arms = new ArrayList<>();
+        List<Syntax.Pos> bodyPos = new ArrayList<>();
+        int maxNext = env.next;
+        for (Arm arm : m.arms()) {
+            Pattern p = arm.pattern();
+            Env armEnv = env.copy();
+            List<Ir.Binding> bindings = new ArrayList<>();
+            String variantCls = null;
+            if (wildcard) { report(Diag.at("U0211", arm.pos(), "unreachable arm: an earlier `_` covers everything")); continue; }
+            if (p.variant() == null) wildcard = true;
+            else {
+                if (!es.cls.equals(classes.get(p.enumName()))) { report(Diag.at("U0202", p.pos(), "this pattern is for `" + p.enumName() + "`, but the value is a `" + es.ast.name() + "`")); continue; }
+                Module.VariantSym v = es.variant(p.variant());
+                if (v == null) { report(Diag.at("U0203", p.pos(), "enum `" + es.ast.name() + "` has no variant `" + p.variant() + "`", "its variants are " + String.join(", ", es.variants.stream().map(x -> x.name).toList()))); continue; }
+                if (!covered.add(v.name)) { report(Diag.at("U0211", arm.pos(), "unreachable arm: `" + es.ast.name() + "." + v.name + "` is already covered")); continue; }
+                variantCls = v.cls;
+                int given = p.binders() == null ? 0 : p.binders().size();
+                if (given != v.comps.size()) {
+                    report(Diag.at("U0216", p.pos(), "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + (v.comps.isEmpty() ? "" : " (" + String.join(", ", v.comps.stream().map(x -> x.name() + ": " + x.ty().show()).toList()) + ")") + ", the pattern names " + given,
+                            v.comps.isEmpty() ? null : "name each one, or `_` to ignore it"));
+                    for (String name : p.binders() == null ? List.<String>of() : p.binders())         // the names exist (as errors) so the body does not cascade
+                        if (!name.equals("_") && !armEnv.types.containsKey(name)) { armEnv.types.put(name, Ty.Prim.ERROR); armEnv.declared.put(name, Ty.Prim.ERROR); armEnv.slots.put(name, armEnv.next++); }
+                } else for (int k = 0; k < given; k++) {
+                    String name = p.binders().get(k);
+                    if (name.equals("_")) continue;
+                    if (armEnv.types.containsKey(name)) { report(Diag.at("U0206", p.binderPos().get(k), "`" + name + "` is already defined here")); continue; }
+                    Ty ty = v.comps.get(k).ty();
+                    int slot = armEnv.next++;
+                    armEnv.types.put(name, ty); armEnv.declared.put(name, ty); armEnv.slots.put(name, slot);
+                    bindings.add(new Ir.Binding(slot, name, ty, v.comps.get(k).name()));
+                }
+            }
+            Ir.Expr body = expr(arm.body(), armEnv);
+            maxNext = Math.max(maxNext, armEnv.next);
+            arms.add(new Ir.MatchArm(variantCls, bindings, body));
+            bodyPos.add(arm.body().pos());
+        }
+        env.next = maxNext;
+        if (!wildcard) {
+            List<String> missing = es.variants.stream().map(v -> v.name).filter(n -> !covered.contains(n)).toList();
+            if (!missing.isEmpty()) report(Diag.at("U0212", m.pos(), "`match` does not cover " + String.join(", ", missing.stream().map(n -> es.ast.name() + "." + n).toList()), "add the missing arms, or a `_ => ...` arm"));
+        }
+        // The arms agree on one type; `null` or a `?T` arm makes it `?T`.
+        Ty join = null; boolean sawNull = false, error = false;
+        for (int k = 0; k < arms.size(); k++) {
+            Ty t = arms.get(k).body().ty();
+            if (t == Ty.Prim.ERROR) { error = true; continue; }
+            if (t == Ty.Prim.NULL) { sawNull = true; continue; }
+            if (join == null) join = t;
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls())) join = a.withNullable(a.nullable() || b.nullable());
+            else if (!join.equals(t)) { report(Diag.at("U0202", bodyPos.get(k), "the arms of a `match` must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
+        }
+        if (sawNull) {
+            if (join instanceof Ty.Ref r) join = r.withNullable(true);
+            else if (join == null && !error) { report(Diag.at("U0202", m.pos(), "every arm is `null`: the `match` has no type")); error = true; }
+            else if (join != null) { report(Diag.at("U0301", m.pos(), "an arm is `null` but the others are `" + join.show() + "`")); error = true; }
+        }
+        if (error || join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+        return new Ir.Match(scr, tmp, arms, join);
     }
 
     private Ir.Expr bin(Bin b, Env env) {
@@ -401,7 +507,7 @@ public final class Checker {
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
-                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || module.recordByClass(a.cls()) != null)) {
+                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || module.recordByClass(a.cls()) != null || module.enumByClass(a.cls()) != null)) {
                     // text and records are compared by content, never by identity
                     Ir.Expr eq = new Ir.Call("static", "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", null, List.of(l, r), Ty.Prim.BOOL, false);
                     return b.op().equals("==") ? eq : new Ir.Bin("==", eq, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);
@@ -436,6 +542,20 @@ public final class Checker {
             for (int k = 0; k < args.size(); k++) { assign(rs.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(rs.comps.get(k).ty())); }
             if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
             return new Ir.New(rs.cls, d + ")V", args, new Ty.Ref(rs.cls, false));
+        }
+        if (c.recv() instanceof Name en && !env.types.containsKey(en.name()) && enumNamed(en.name()) != null) {
+            Module.EnumSym es = enumNamed(en.name());
+            Module.VariantSym v = es.variant(c.name());
+            if (v == null) { report(Diag.at("U0203", c.pos(), "enum `" + es.ast.name() + "` has no variant `" + c.name() + "`", "its variants are " + String.join(", ", es.variants.stream().map(x -> x.name).toList()))); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            if (v.comps.size() != args.size() || v.comps.isEmpty()) {
+                report(Diag.at("U0216", c.pos(), v.comps.isEmpty() ? "`" + es.ast.name() + "." + v.name + "` has no components: write it without parentheses"
+                        : "`" + es.ast.name() + "." + v.name + "` has " + v.comps.size() + " component" + (v.comps.size() == 1 ? "" : "s") + " (" + String.join(", ", v.comps.stream().map(p -> p.name() + ": " + p.ty().show()).toList()) + "), not " + args.size()));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+            StringBuilder d = new StringBuilder("(");
+            for (int k = 0; k < args.size(); k++) { assign(v.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(v.comps.get(k).ty())); }
+            if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
+            return new Ir.New(v.cls, d + ")V", args, new Ty.Ref(es.cls, false));
         }
         if (c.recv() == null && c.name().equals("main")) {
             report(Diag.at("U0219", c.pos(), "`main` is the entry point and cannot be called"));
@@ -476,6 +596,8 @@ public final class Checker {
      * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
      * Reports and returns null when there is none.
      */
+    private Module.EnumSym enumNamed(String simple) { return classes.get(simple) == null ? null : module.enumByClass(classes.get(simple)); }
+
     private boolean isRecordName(String name) { return classes.get(name) != null && module.recordByClass(classes.get(name)) != null; }
 
     private boolean isDeclared(String name) {

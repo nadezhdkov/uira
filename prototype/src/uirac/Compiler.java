@@ -30,12 +30,18 @@ public final class Compiler {
             if (java.find(u.internalName()).isPresent())
                 diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
                         "rename the file", u.fileName()));
-        for (Module.Unit u : module.units)
+        for (Module.Unit u : module.units) {
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                Module.EnumSym es = module.enumSymOf(e);
+                if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
+                    diags.add(Diag.at("U0501", e.pos(), "enum `" + e.name() + "` would become the class `" + es.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
             for (Syntax.RecordDecl r : u.ast().records()) {
                 Module.RecordSym rs = module.recordSymOf(r);
                 if (java.find(rs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(rs.cls)))
                     diags.add(Diag.at("U0501", r.pos(), "record `" + r.name() + "` would become the class `" + rs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
             }
+        }
         List<Checker> checkers = new ArrayList<>();
         for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
         for (Checker c : checkers) c.prepare();          // imports and signatures of every file first

@@ -18,6 +18,14 @@ public final class Ir {
      */
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
+    /** The single instance of a variant without components (`Shape.Empty`); `ty` is the enum type. */
+    public record Instance(String cls, Ty ty) implements Expr {}
+    /** One component of a variant read into a new variable `slot`: `accessor` is called on the variant. */
+    public record Binding(int slot, String name, Ty ty, String accessor) {}
+    /** An arm: `variantCls` null is the `_` arm. */
+    public record MatchArm(String variantCls, List<Binding> bindings, Expr body) {}
+    /** `match`: the scrutinee is kept in `slot`; the first arm that fits runs; no arm fitting is a Panic (cannot happen for a closed enum). */
+    public record Match(Expr scrutinee, int slot, List<MatchArm> arms, Ty ty) implements Expr {}
     /** `Point(1, 2)`: the canonical constructor of a record class. `desc` is the constructor descriptor. */
     public record New(String cls, String desc, List<Expr> args, Ty ty) implements Expr {}
     /** The built-in `print` / `println` (the one prelude of M1): writes an Int, a Bool, a String or an object to standard output. Its type is Unit. */
@@ -39,14 +47,19 @@ public final class Ir {
     public record Fn(String vis, String name, List<Param> params, Ty ret, List<Stmt> body) {}
     /** A Uira record: becomes a real Java record class `pkg/Name` (ADR 0002). */
     public record RecordDef(String cls, List<Param> comps) {}
-    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records) {
-        public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of()); }
+    /** An enum: a sealed abstract class `cls` and one final nested class per variant, named `cls$Variant` (ADR 0002). */
+    public record EnumDef(String cls, List<VariantDef> variants) {}
+    public record VariantDef(String name, String cls, List<Param> comps) {}
+    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums) {
+        public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of(), List.of()); }
+        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records) { this(pkg, className, fns, records, List.of()); }
     }
 
     // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
 
     public static String print(File f) {
         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
+        for (EnumDef e : f.enums) for (VariantDef v : e.variants) b.append("variant ").append(v.cls).append("(").append(String.join(", ", v.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
         for (RecordDef r : f.records) b.append("record ").append(r.cls).append("(").append(String.join(", ", r.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
         for (Fn fn : f.fns) {
             b.append(fn.vis.equals("private") ? "private fn " : "fn ").append(fn.name).append("(");
@@ -85,6 +98,16 @@ public final class Ir {
         return switch (e) {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case Instance n -> "(instance " + n.cls + ")";
+            case Match m -> {
+                StringBuilder sb = new StringBuilder("(match#" + m.slot + " " + show(m.scrutinee) + " : " + m.ty.show());
+                for (MatchArm a : m.arms) {
+                    sb.append(" [").append(a.variantCls == null ? "_" : a.variantCls);
+                    for (Binding b : a.bindings) sb.append(" ").append(b.name).append("#").append(b.slot).append("=").append(b.accessor).append(":").append(b.ty.show());
+                    sb.append(" => ").append(show(a.body)).append("]");
+                }
+                yield sb.append(")").toString();
+            }
             case New n -> "(new " + n.cls + n.desc + n.args.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Print p -> "(" + (p.newline ? "println" : "print") + " " + show(p.arg) + ")";
             case Concat c -> "(concat" + c.parts.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";

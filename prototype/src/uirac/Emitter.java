@@ -2,6 +2,11 @@ package uirac;
 
 import java.lang.classfile.*;
 import java.lang.classfile.TypeAnnotation.*;
+import java.lang.classfile.attribute.InnerClassInfo;
+import java.lang.classfile.attribute.InnerClassesAttribute;
+import java.lang.classfile.attribute.NestHostAttribute;
+import java.lang.classfile.attribute.NestMembersAttribute;
+import java.lang.classfile.attribute.PermittedSubclassesAttribute;
 import java.lang.classfile.attribute.RecordAttribute;
 import java.lang.classfile.attribute.RecordComponentInfo;
 import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
@@ -22,7 +27,134 @@ public final class Emitter {
         Map<String, byte[]> out = new LinkedHashMap<>();
         out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
         for (Ir.RecordDef r : f.records()) out.put(r.cls(), emitRecord(r));
+        for (Ir.EnumDef e : f.enums()) {
+            out.put(e.cls(), emitEnum(e));
+            for (Ir.VariantDef v : e.variants()) out.put(v.cls(), emitVariant(e, v));
+        }
         return out;
+    }
+
+    private static final int NESTED = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL;
+
+    /** An enum is a sealed abstract class (`PermittedSubclasses`) with one final nested class per variant (ADR 0002). */
+    private static byte[] emitEnum(Ir.EnumDef e) {
+        ClassDesc self = ClassDesc.ofInternalName(e.cls());
+        List<ClassDesc> variants = e.variants().stream().map(v -> ClassDesc.ofInternalName(v.cls())).toList();
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.ABSTRACT, AccessFlag.SUPER);
+            cb.withSuperclass(OBJECT);
+            cb.withMethodBody("<init>", MethodTypeDesc.of(ConstantDescs.CD_void), 0,      // package-private: only the variants extend it
+                    c -> c.aload(0).invokespecial(OBJECT, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void)).return_());
+            cb.with(PermittedSubclassesAttribute.ofSymbols(variants));
+            cb.with(NestMembersAttribute.ofSymbols(variants));
+            List<InnerClassInfo> inner = new ArrayList<>();
+            for (Ir.VariantDef v : e.variants()) inner.add(InnerClassInfo.of(ClassDesc.ofInternalName(v.cls()), Optional.of(self), Optional.of(v.name()), NESTED));
+            cb.with(InnerClassesAttribute.of(inner));
+        });
+    }
+
+    private static void appendTo(CodeBuilder c, Ty t) {      // the StringBuilder is on the stack, then the value
+        c.invokevirtual(ClassDesc.of("java.lang.StringBuilder"), "append", MethodTypeDesc.of(ClassDesc.of("java.lang.StringBuilder"), printed(t)));
+    }
+
+    /**
+     * A variant: a final nested class with record-like members (it cannot be a real record, it already extends the enum class). A variant with
+     * components has a public constructor that rejects null for non-null components, accessors, and hand-written `toString`, `equals`, `hashCode`;
+     * one without has a private constructor and `public static final INSTANCE` (matched as a type pattern, not as a constant).
+     */
+    private static byte[] emitVariant(Ir.EnumDef e, Ir.VariantDef v) {
+        ClassDesc self = ClassDesc.ofInternalName(v.cls()), outer = ClassDesc.ofInternalName(e.cls());
+        ClassDesc sb = ClassDesc.of("java.lang.StringBuilder"), objects = ClassDesc.of("java.util.Objects");
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(outer);
+            cb.with(NestHostAttribute.of(outer));
+            cb.with(InnerClassesAttribute.of(InnerClassInfo.of(self, Optional.of(outer), Optional.of(v.name()), NESTED)));
+            ClassDesc[] ps = v.comps().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+            for (Ir.Param p : v.comps())
+                cb.withField(p.name(), desc(p.ty()), fb -> {
+                    fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                    if (p.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
+                });
+            cb.withMethod("<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ps), v.comps().isEmpty() ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC, mb -> {
+                List<TypeAnnotation> marks = new ArrayList<>();
+                for (int k = 0; k < v.comps().size(); k++) if (v.comps().get(k).ty() instanceof Ty.Ref) marks.add(mark(v.comps().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+                if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+                mb.withCode(c -> {
+                    c.aload(0).invokespecial(outer, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+                    for (int k = 0; k < v.comps().size(); k++) {
+                        Ir.Param p = v.comps().get(k);
+                        if (p.ty() instanceof Ty.Ref rr && !rr.nullable()) {
+                            c.aload(k + 1).loadConstant(v.cls().replace('/', '.').replace('$', '.') + "(" + p.name() + ")");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
+                        c.aload(0);
+                        if (p.ty() instanceof Ty.Ref) c.aload(k + 1); else c.iload(k + 1);
+                        c.putfield(self, p.name(), desc(p.ty()));
+                    }
+                    c.return_();
+                });
+            });
+            if (v.comps().isEmpty()) {
+                cb.withField("INSTANCE", self, fb -> fb.withFlags(AccessFlag.PUBLIC, AccessFlag.STATIC, AccessFlag.FINAL));
+                cb.withMethodBody("<clinit>", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC,
+                        c -> c.new_(self).dup().invokespecial(self, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void)).putstatic(self, "INSTANCE", self).return_());
+                cb.withMethodBody("toString", MethodTypeDesc.of(STRING), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, c -> c.loadConstant(v.name()).areturn());
+                return;
+            }
+            for (Ir.Param p : v.comps()) {
+                cb.withMethod(p.name(), MethodTypeDesc.of(desc(p.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (p.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofMethodReturn())));
+                    mb.withCode(c -> {
+                        c.aload(0).getfield(self, p.name(), desc(p.ty()));
+                        if (p.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
+                    });
+                });
+            }
+            cb.withMethodBody("toString", MethodTypeDesc.of(STRING), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, c -> {      // Circle[radius=2]
+                c.new_(sb).dup().invokespecial(sb, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+                c.loadConstant(v.name() + "[");
+                appendTo(c, Ty.STRING);
+                for (int k = 0; k < v.comps().size(); k++) {
+                    Ir.Param p = v.comps().get(k);
+                    c.loadConstant((k > 0 ? ", " : "") + p.name() + "=");
+                    appendTo(c, Ty.STRING);
+                    c.aload(0).getfield(self, p.name(), desc(p.ty()));
+                    appendTo(c, p.ty());
+                }
+                c.loadConstant("]");
+                appendTo(c, Ty.STRING);
+                c.invokevirtual(sb, "toString", MethodTypeDesc.of(STRING)).areturn();
+            });
+            cb.withMethodBody("equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, OBJECT), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, c -> {
+                Label notSame = c.newLabel(), isType = c.newLabel(), no = c.newLabel();
+                c.aload(0).aload(1).if_acmpne(notSame).iconst_1().ireturn();
+                c.labelBinding(notSame);
+                c.aload(1).instanceOf(self).ifne(isType).iconst_0().ireturn();
+                c.labelBinding(isType);
+                c.aload(1).checkcast(self).astore(2);
+                for (Ir.Param p : v.comps()) {
+                    c.aload(0).getfield(self, p.name(), desc(p.ty())).aload(2).getfield(self, p.name(), desc(p.ty()));
+                    if (p.ty() instanceof Ty.Ref) { c.invokestatic(objects, "equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, OBJECT, OBJECT)); c.ifeq(no); }
+                    else c.if_icmpne(no);
+                }
+                c.iconst_1().ireturn();
+                c.labelBinding(no);
+                c.iconst_0().ireturn();
+            });
+            cb.withMethodBody("hashCode", MethodTypeDesc.of(ConstantDescs.CD_int), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, c -> {
+                c.iconst_0();
+                for (Ir.Param p : v.comps()) {
+                    c.bipush(31).imul();
+                    c.aload(0).getfield(self, p.name(), desc(p.ty()));
+                    if (p.ty() instanceof Ty.Ref) c.invokestatic(objects, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int, OBJECT));
+                    c.iadd();
+                }
+                c.ireturn();
+            });
+        });
     }
 
     /**
@@ -106,6 +238,11 @@ public final class Emitter {
     /** The overload of `print` / `StringBuilder.append` for a value: Int, Bool, String, or Object (its `toString`). */
     private static ClassDesc printed(Ty t) {
         return t == Ty.Prim.INT ? ConstantDescs.CD_int : t == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : t.equals(Ty.STRING.withNullable(false)) || t instanceof Ty.Ref r && r.cls().equals("java/lang/String") ? STRING : OBJECT;
+    }
+
+    /** A variant is typed as its enum: the cast keeps the stack-map frames from needing the class hierarchy of the program. */
+    private static void widen(CodeBuilder c, String actual, Ty t) {
+        if (t instanceof Ty.Ref r && !r.cls().equals(actual)) c.checkcast(ClassDesc.ofInternalName(r.cls()));
     }
 
     private static ClassDesc desc(Ty t) {
@@ -249,6 +386,37 @@ public final class Emitter {
                 c.new_(cd).dup();
                 for (Ir.Expr a : n.args()) expr(c, self, a);
                 c.invokespecial(cd, "<init>", MethodTypeDesc.ofDescriptor(n.desc()));
+                widen(c, n.cls(), n.ty());
+            }
+            case Ir.Instance i -> {
+                ClassDesc cd = ClassDesc.ofInternalName(i.cls());
+                c.getstatic(cd, "INSTANCE", cd);
+                widen(c, i.cls(), i.ty());
+            }
+            case Ir.Match m -> {
+                expr(c, self, m.scrutinee());
+                c.astore(m.slot());
+                Label end = c.newLabel();
+                boolean total = false;
+                for (Ir.MatchArm arm : m.arms()) {
+                    Label next = c.newLabel();
+                    if (arm.variantCls() != null) {
+                        ClassDesc v = ClassDesc.ofInternalName(arm.variantCls());
+                        c.aload(m.slot()).instanceOf(v).ifeq(next);
+                        for (Ir.Binding b : arm.bindings()) {
+                            c.aload(m.slot()).checkcast(v).invokevirtual(v, b.accessor(), MethodTypeDesc.of(desc(b.ty())));
+                            store(c, b.ty(), b.slot());
+                        }
+                    } else total = true;
+                    expr(c, self, arm.body());
+                    c.goto_(end);
+                    c.labelBinding(next);
+                    if (total) break;
+                }
+                if (!total) {          // a variant added after this code was compiled: the match is no longer exhaustive
+                    c.new_(PANIC).dup().loadConstant("no arm of the `match` fits").invokespecial(PANIC, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void, STRING)).athrow();
+                }
+                c.labelBinding(end);
             }
             case Ir.Print p -> {
                 c.getstatic(SYSTEM, "out", PRINT_STREAM);

@@ -51,7 +51,7 @@ public final class Parser {
                 col += e - k; k = e; continue;
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
-            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
             if ("(){}:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
@@ -178,10 +178,65 @@ public final class Parser {
         while (is("import")) { Pos p = peek().pos; i++; imports.add(new Import(p, qname())); }
         List<Fn> fns = new ArrayList<>();
         List<RecordDecl> records = new ArrayList<>();
+        List<EnumDecl> enums = new ArrayList<>();
         while (!peek().kind.equals("eof")) {
-            if (is("record")) records.add(record()); else fns.add(fn());
+            if (is("record")) records.add(record()); else if (is("enum")) enums.add(enumDecl()); else fns.add(fn());
         }
-        return new File(pkg, imports, fns, records);
+        return new File(pkg, imports, fns, records, enums);
+    }
+
+    private EnumDecl enumDecl() {
+        Tok kw = expect("enum");
+        Tok name = ident();
+        expect("{");
+        List<Variant> vs = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Tok vn = ident();
+            List<Param> comps = new ArrayList<>();
+            if (is("(") && peek().pos.line() == vn.pos.line()) {
+                i++;
+                while (!is(")")) {
+                    Tok pn = ident(); expect(":");
+                    comps.add(new Param(pn.pos, pn.text, type()));
+                    if (!accept(",")) break;
+                }
+                expect(")");
+            }
+            vs.add(new Variant(vn.pos, vn.text, comps));
+        }
+        expect("}");
+        return new EnumDecl(kw.pos, name.text, vs);
+    }
+
+    private Expr match() {
+        Tok kw = expect("match");
+        Expr scrutinee = expr();
+        expect("{");
+        List<Arm> arms = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Pos p = peek().pos;
+            Tok first = ident();
+            Pattern pat;
+            if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
+            else {
+                expect(".");
+                Tok variant = ident();
+                List<String> binders = null; List<Pos> bpos = null;
+                if (is("(") && peek().pos.line() == variant.pos.line()) {
+                    i++;
+                    binders = new ArrayList<>(); bpos = new ArrayList<>();
+                    while (!is(")")) { Tok b = ident(); binders.add(b.text); bpos.add(b.pos); if (!accept(",")) break; }
+                    expect(")");
+                }
+                pat = new Pattern(first.pos, first.text, variant.text, binders, bpos);
+            }
+            expect("=>");
+            arms.add(new Arm(p, pat, expr()));
+        }
+        expect("}");
+        return new Match(kw.pos, scrutinee, arms);
     }
 
     private RecordDecl record() {
@@ -381,6 +436,7 @@ public final class Parser {
                 return new Interp(t.pos, parts);
             }
             case "id" -> {
+                if (t.text.equals("match")) return match();
                 i++;
                 return switch (t.text) {
                     case "true" -> new BoolLit(t.pos, true);
