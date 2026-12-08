@@ -5,7 +5,7 @@ a Java value that enters Uira code as `T` is never null, whether it comes from a
 rules as [the M1 corpus](../m1/README.md) (`ok/<case>/main.uira` with `expected.out`, `expected.exit`, `expected.stderr`; `bad/<case>/` with `expect`), and the same status files:
 `passing.txt` and `passing-bad.txt` list what the compiler already passes.
 
-A case with a `no-stub` file is compiled without the stub: `fx.stub` uses type paths (`return<0>`) that the stub reader learns in item 18, and until then it would reject every case. Item 18 deletes these files.
+A case with a `no-stub` file is compiled without the stub (none needs it since item 18, which taught the stub reader the type paths of `fx.stub`).
 
 `make m2` compiles every case with `--cp build/fx-lib.jar` and `--stub fixtures/stubs/fx.stub`, runs the passing ones on JDK 21 with `-Xverify:all`, and fails while any case is pending.
 
@@ -13,7 +13,7 @@ A case with a `no-stub` file is compiled without the stub: `fx.stub` uses type p
 |---|---|---|
 | `unannotated` | an unannotated Java return is `?T`; `@Nullable` parameters accept null | 17 |
 | `lying_return` | a `@NonNull` return that is null panics where it enters (`broken contract at fx.NullReturns.lying`) | 17 |
-| `null_list_element` | a Java `List<String>` read element by element: a null element panics at the read | 18 |
+| `null_list_element` | a Java `List<String>` (`poisonedList`, no contract on its elements) is a `MutList[String]` read element by element: a null element panics at the read | 18 |
 | `public_field` | a public mutable Java field is a `?T` | 18 |
 | `null_array_element` | a Java `String[]`: a null element panics at the read | 19 |
 | `callback_null_argument` | a Uira class implementing a Java interface: a null argument from Java is stopped on entry | 20 |

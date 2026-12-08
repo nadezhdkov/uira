@@ -1,0 +1,170 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25666-ba01-7781-9d3a-e7f463f322f4
+--------
+user
+Follow-up on PR #31 (worktree /home/hope/Documents/projects/uira-stub-paths), commit after 6e7a6b9: `IrVerifier.accepts` now lets a read-only `[T]` flow into an `Iterable[T]` (same type arguments, nullness still checked, never into a `MutList[T]`/typed `List`), matching the checker; run test `java_generics` assigns `["x", "y"]` to a `?Iterable[String]` variable and passes it to Java. The comment on `listMayFlowTo` and the changelog now say the view is nominal (`iterator().remove()`). Confirm the round 32 BLOCKING item is resolved and whether anything is still BLOCKING. Short answer: BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check the verifier change and regression test, keeping the review read-only.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git log -2 --oneline; git diff 6e7a6b9..HEAD -- prototype/src/uirac/IrVerifier.java prototype/src/uirac/Checker.java prototype/tests/run/java_generics prototype/tests/lib/demo/gen/Generic.java changelog/0.0.22.md; git status --short' in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 0ms:
+1032cfb fix: the IR verifier accepts a [T] assigned to an Iterable[T] (review round 32)
+6e7a6b9 fix: field resolution order, Iterable views, override order, canonical indices (review round 31)
+diff --git a/changelog/0.0.22.md b/changelog/0.0.22.md
+index 3808c74..8490c66 100644
+--- a/changelog/0.0.22.md
++++ b/changelog/0.0.22.md
+@@ -16,7 +16,9 @@
+   any time) unless a stub or annotation says non-null, and then every read is checked. A `static final` constant is `T`. The field is the one
+   the JVM resolves (JVMS 5.4.3.2: the class, then its superinterfaces depth first, then its superclass). Writing a Java field is
+   still U0901.
+-- A read-only `[T]` can be passed to a Java `Iterable` parameter, raw or `Iterable<T>` (nothing in it can modify the list); before, only `Object` took it.
++- A read-only `[T]` can be passed to a Java `Iterable` parameter, raw or `Iterable<T>`, or assigned to an `Iterable[T]` (it has no method that
++  adds or sets an element); before, only `Object` took it. This does not make the list immutable: Java can call `iterator().remove()`. A `[T]`
++  literal is an unmodifiable `List.copyOf` and throws; a `MutList` seen as `[T]` does not (ADR 0006 treats the view as nominal).
+   The IR verifier knows the JDK facts this needs (`List` is a `Collection` and an `Iterable`).
+ 
+ ## Stubs (ADR 0008)
+@@ -51,4 +53,5 @@
+ 
+ Codex review (round 31) found four blocking issues, fixed here with a test each: field lookup in breadth-first order (the JVM searches
+ superinterfaces depth first, so the compiler could type a constant where the JVM reads null), `[T]` refused by overload matching for a typed
+-`Iterable<T>`, `override` lost when a plain stub was read first, and `<00>` accepted but stored under another key.
++`Iterable<T>`, `override` lost when a plain stub was read first, and `<00>` accepted but stored under another key. Round 32: the IR verifier
++still refused a `[T]` assigned to an `Iterable[T]` variable (an internal error); fixed and tested.
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 1a5c229..331386c 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -1551,7 +1551,11 @@ public final class Checker {
+         return var >= 0 && var < recv.args().size() ? recv.args().get(var) : m.params().get(k);
+     }
+ 
+-    /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */
++    /**
++     * The supertypes a read-only `[T]` may be passed as: they have no method that adds or sets an element. They do not make it immutable:
++     * Java can still call `iterator().remove()`, or cast. A `[T]` literal is an unmodifiable `List.copyOf` (that throws); a `MutList`
++     * seen as `[T]` is not. ADR 0006 treats the view as nominal.
++     */
+     private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
+ 
+     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index 1992151..683c2d5 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -240,7 +240,9 @@ public final class IrVerifier {
+     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
+     boolean accepts(Ty to, Ty from) {
+         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
+-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly()));
++        // A read-only `[T]` goes only where a view may go: a `[T]`, or an `Iterable[T]` (as the checker's `listMayFlowTo` allows), never a `MutList[T]`.
++        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable())
++                && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly() || t.cls().equals("java/lang/Iterable")));
+         return to == from && to != Ty.Prim.ERROR;
+     }
+ 
+diff --git a/prototype/tests/lib/demo/gen/Generic.java b/prototype/tests/lib/demo/gen/Generic.java
+index f161cc5..df8a9af 100644
+--- a/prototype/tests/lib/demo/gen/Generic.java
++++ b/prototype/tests/lib/demo/gen/Generic.java
+@@ -52,6 +52,9 @@ public final class Generic {
+     /** A typed `Iterable` parameter: a read-only `[String]` may be passed. */
+     public static String joinAll(Iterable<String> xs) { return String.join("+", xs); }
+ 
++    /** A typed `Iterable` result: a `[String]` may be assigned to a variable of this type. */
++    public static Iterable<String> items() { return List.of("i"); }
++
+     public static Generic make() { return new Generic(); }
+ 
+     public static void setLabel(String s) { label = s; }
+diff --git a/prototype/tests/run/java_generics/expected.out b/prototype/tests/run/java_generics/expected.out
+index 1bb871b..7d7fbb4 100644
+--- a/prototype/tests/run/java_generics/expected.out
++++ b/prototype/tests/run/java_generics/expected.out
+@@ -8,4 +8,5 @@ changed
+ a
+ null, as the JVM resolves it
+ a+b
++x+y
+ 3 gen
+diff --git a/prototype/tests/run/java_generics/main.uira b/prototype/tests/run/java_generics/main.uira
+index 19cb300..2ad6a31 100644
+--- a/prototype/tests/run/java_generics/main.uira
++++ b/prototype/tests/run/java_generics/main.uira
+@@ -26,6 +26,9 @@ fn main() {
+     println(Generic.annotated)                // `type nonnull override`: the stub settles it, and the read is checked
+     println(FieldC.X ?? "null, as the JVM resolves it")    // `FieldJ.X` through `FieldI`, not the constant `FieldB.X`
+     println(Generic.joinAll(["a", "b"]))      // a read-only `[String]` to a Java `Iterable<String>`
++    var items = Generic.items()               // ?Iterable[String]
++    items = ["x", "y"]                       // a read-only `[String]` is an `Iterable[String]`
++    println(Generic.joinAll(items))           // narrowed to `Iterable[String]` by the assignment
+     let g = Generic.make()                    // the stub says non-null
+     println("{g.size} {g.name ?? "?"}")
+ }
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'JAVA'
+import uirac.*;import java.util.*;import java.nio.file.*;
+class Review {public static void main(String[] a)throws Exception{
+var c=IrVerifier.class.getDeclaredConstructor(Map.class,Map.class);c.setAccessible(true);var v=c.newInstance(Map.of(),Map.of());var m=IrVerifier.class.getDeclaredMethod(\"accepts\",Ty.class,Ty.class);m.setAccessible(true);
+var list=Ty.list(Ty.STRING);
+System.out.println(\"Iterable assignment=\"+m.invoke(v,new Ty.Ref(\"java/lang/Iterable\",true,List.of(Ty.STRING),false),list));
+System.out.println(\"mutable List assignment=\"+m.invoke(v,new Ty.Ref(\"java/util/List\",false,List.of(Ty.STRING),false),list));
+System.out.println(\"different args=\"+m.invoke(v,new Ty.Ref(\"java/lang/Iterable\",true,List.of(Ty.Prim.INT),false),list));
+System.out.println(\"nullable to nonnull=\"+m.invoke(v,new Ty.Ref(\"java/lang/Iterable\",false,List.of(Ty.STRING),false),list.withNullable(true)));
+try(var j=new JavaIndex()){j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\"));j.addClasspath(Path.of(\"build/roundtrip/libclasses\"));var s=\"package probe\\nimport demo.gen.Generic\\nfn f() { var items = Generic.items()\\nitems = [\\\"x\\\", \\\"y\\\"]\\nprintln(Generic.joinAll(items))\\n}\";System.out.println(\"compile=\"+uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",s)),j).diags());}
+}}
+JAVA" in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 767ms:
+Iterable assignment=true
+mutable List assignment=false
+different args=false
+nullable to nonnull=false
+compile=[]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+- None found. Commit `1032cfb` resolves the round 32 blocker.
+
+**NON-BLOCKING**
+- Confirmed assignment to `?Iterable[String]` followed by the Java call compiles without diagnostics.
+- Verifier probes confirm mutable List assignment, mismatched type arguments, and nullable-to-non-null conversion remain rejected.
+- The regression test covers the previous failure; comments and changelog now accurately describe the nominal view.
+
+Read-only review with in-memory probes; no files written.
+hook: Stop
+hook: Stop Completed
+tokens used
+73,551
+**BLOCKING**
+- None found. Commit `1032cfb` resolves the round 32 blocker.
+
+**NON-BLOCKING**
+- Confirmed assignment to `?Iterable[String]` followed by the Java call compiles without diagnostics.
+- Verifier probes confirm mutable List assignment, mismatched type arguments, and nullable-to-non-null conversion remain rejected.
+- The regression test covers the previous failure; comments and changelog now accurately describe the nominal view.
+
+Read-only review with in-memory probes; no files written.

@@ -38,6 +38,13 @@ public final class IrVerifierTest {
                 new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Do(i(1))), List.of()),
                 new Ir.Return(new Ir.Local("s", 0, STR))));
         Ty obj = new Ty.Ref("java/lang/Object", false);
+        // Java fields (M2 PR 18).
+        that(IrVerifier.verify(file(STR, List.of(), new Ir.Return(new Ir.JavaField(null, "fx/F", "name", "Ljava/lang/String;", STR, true)))).isEmpty(), "a checked static Java field read as String is valid");
+        rejects("a checked Java field typed nullable", "is `checked`", file(NSTR, List.of(), new Ir.Return(new Ir.JavaField(null, "fx/F", "name", "Ljava/lang/String;", NSTR, true))));
+        rejects("a Java field typed against its descriptor", "but the read has type", file(INT, List.of(), new Ir.Return(new Ir.JavaField(null, "fx/F", "name", "Ljava/lang/String;", INT, false))));
+        rejects("a Java instance field read from a nullable receiver", "read from", file(INT, List.of(p("o", new Ty.Ref("fx/F", true))),
+                new Ir.Return(new Ir.JavaField(new Ir.Local("o", 0, new Ty.Ref("fx/F", true)), "fx/F", "size", "I", INT, false))));
+
         rejects("a receiver of another class", "belongs to", file(UNIT, List.of(p("o", obj)),
                 new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("o", 0, obj), List.of(), INT, false))));
         rejects("an Object passed as a String", "argument 0", file(UNIT, List.of(p("o", obj)),

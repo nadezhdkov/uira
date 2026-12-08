@@ -585,6 +585,15 @@ public final class Emitter {
                 widen(c, n.cls(), n.ty());
             }
             case Ir.GetField g -> { expr(c, self, g.recv()); c.getfield(ClassDesc.ofInternalName(g.owner()), g.name(), desc(g.ty())); }
+            case Ir.JavaField f -> {
+                ClassDesc owner = ClassDesc.ofInternalName(f.owner()), type = ClassDesc.ofDescriptor(f.desc());
+                if (f.recv() == null) c.getstatic(owner, f.name(), type);
+                else { expr(c, self, f.recv()); c.getfield(owner, f.name(), type); }
+                if (f.checked()) {          // a contract promised non-null; Java does not enforce it
+                    c.dup().loadConstant(f.owner().replace('/', '.') + "." + f.name());
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
             case Ir.Instance i -> {
                 ClassDesc cd = ClassDesc.ofInternalName(i.cls());
                 c.getstatic(cd, "INSTANCE", cd);

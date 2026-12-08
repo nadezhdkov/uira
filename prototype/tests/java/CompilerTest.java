@@ -167,7 +167,7 @@ public final class CompilerTest {
         rejects("record_fn_clash", "U0207", 3);
         rejects("record_nullable_member", "U0304", 4);
         rejects("member_on_int", "U0202", 3);
-        rejects("java_field", "U0901", 3);
+        rejects("java_field", "U0203", 3);         // `String` has no public field `length` (reading Java fields works since M2 PR 18)
         rejects("record_unknown_type", "U0201", 2);
         rejects("record_nullable_int", "U0901", 2);
         rejects("record_assign_component", "U0214", 4);
@@ -334,6 +334,35 @@ public final class CompilerTest {
                 "two stubs that disagree: U0401 naming both lines:\n" + conflict.getValue());
         var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
         that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
+
+        // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
+        var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
+        for (String want : List.of("paths.stub:6: there is no type argument 1 at `return<1>`", "paths.stub:7: `return[]` is not an array",
+                "paths.stub:8: `return<0>?` is not a wildcard", "paths.stub:9: `type` is for fields", "paths.stub:13: a primitive (`int`) is never null",
+                "paths.stub:14: `count` has 1 parameter: there is no `param 1`", "paths.stub:18: `param 0<0>?` has a lower bound", "paths.stub:20: `setLabel` returns void",
+                "paths.stub:22: a constructor has no `return`", "paths.stub:24: a field takes `type`, not `return`", "paths.stub:25: `demo.gen.Generic` has no field `nothing`"))
+            that(paths.getValue().contains("error[U0402]: " + want), "stub type paths: U0402 `" + want + "`:\n" + paths.getValue());
+        that(paths.getValue().contains("error[U0403]: paths.stub:10: a type path has at most 16 steps"), "a type path of 17 steps is U0403:\n" + paths.getValue());
+        that(paths.getValue().contains("error[U0403]: paths.stub:11: expected `return`"), "a malformed contract is U0403:\n" + paths.getValue());
+        that(!paths.getValue().contains("paths.stub:16") && !paths.getValue().contains("paths.stub:26"), "a valid wildcard path, and the contracts under a member already reported, say nothing:\n" + paths.getValue());
+        that(paths.getValue().contains("error[U0403]: paths.stub:28: expected `return`") && paths.getValue().contains("error[U0403]: paths.stub:29: expected `return`"),
+                "an index with a leading zero (`<01>`, `param 00`) is U0403, so one place has one spelling:\n" + paths.getValue());
+        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 15, "paths.stub: exactly 15 diagnostics:\n" + paths.getValue());
+        // `override` counts in either order of two stubs that agree.
+        for (String[] order : new String[][] {{"stubs/override_first.stub", "stubs/override_plain.stub"}, {"stubs/override_plain.stub", "stubs/override_first.stub"}}) {
+            var ov = compile("ok/java_field_override.uira", order);
+            that(ov.getKey() == 0 && ov.getValue().isEmpty(), "`override` settles the class file's @Nullable with the stubs in the order " + Arrays.toString(order) + ":\n" + ov.getValue());
+        }
+
+        // Java fields and generic signatures (M2 PR 18).
+        rejects("java_field_static", "U0203", 4);        // an instance field read from the class
+        rejects("java_field_instance", "U0203", 4);      // a static field read from an object
+        rejects("java_field_nullable", "U0301", 4);      // a mutable Java field is `?T`
+        rejects("java_field_missing", "U0203", 4);
+        rejects("java_field_conflict", "U0401", 4, "stubs/field_conflict.stub");
+        rejects("java_generic_arg", "U0202", 5);         // `List<String>` is not a `MutList[Int]`
+        rejects("java_generic_view", "U0202", 4);        // a read-only `[String]` must not reach Java code that can modify it
+        rejects("java_elem_nullable", "U0301", 6);       // `List<@Nullable String>`: the elements are `?String`
 
         // Programs of several files: each folder under multi/bad has an `expect` file with one `CODE file:line` per error, and the
         // compiler must print exactly those, in that order, every time.

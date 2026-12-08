@@ -1,0 +1,842 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25666-ba01-7781-9d3a-e7f463f322f4
+--------
+user
+Follow-up on PR #31 (branch feat/stub-paths, worktree /home/hope/Documents/projects/uira-stub-paths). Commit 6e7a6b9 answers your round 31 BLOCKING list: (1) `JavaIndex.field` now uses `resolveField`, JVMS 5.4.3.2 order (declared, then each direct superinterface recursively, then the superclass), with a run test `FieldC.X` (FieldC extends FieldB implements FieldI, FieldI extends FieldJ; FieldB.X a constant, FieldJ.X null) that would not compile with the old order; (2) `sameShape` matches a `[T]` against `Object`/`Iterable` raw or typed and a typed `List<T>`, `assign` accepts `[T]` to `Iterable[T]` (Module.isSubclass only knows Uira classes), and IrVerifier.sub has a small JDK_SUPERS table (List -> Collection, Iterable); run test `Generic.joinAll(["a", "b"])`; (3) `override` is kept when any agreeing stub says it, tested in both orders; (4) indices with leading zeros are U0403 (regex), tested. The changelog was corrected (a `[T]` never reached a raw `Iterable` before; only `Object`). Check that each fix is correct and complete, that the JDK_SUPERS table cannot let the verifier accept something unsound, and whether anything new is BLOCKING. Give a BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check the four fixes, trace the new subtype rules through the checker and verifier, and look for regressions. I’ll keep the review read-only.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git status --short; git show --stat 6e7a6b9; git show 6e7a6b9 -- prototype/src/uirac/JavaIndex.java prototype/src/uirac/Checker.java prototype/src/uirac/IrVerifier.java' in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 0ms:
+commit 6e7a6b98dc4326c20d076049f809742fc09660fe
+Author: nadezhdkov <rickmviana.dev@outlook.com>
+Date:   Tue Dec 8 13:12:29 2026 -0300
+
+    fix: field resolution order, Iterable views, override order, canonical indices (review round 31)
+    
+    - Java fields are resolved as the JVM does (JVMS 5.4.3.2: the class, its superinterfaces depth first, then
+      its superclass), so the compiler types the field the emitted getstatic reads.
+    - A read-only `[T]` matches a typed `Iterable<T>` parameter in overload resolution and assignment; the IR
+      verifier knows that a List is a Collection and an Iterable.
+    - `override` counts in whichever agreeing stub says it, whatever the reading order.
+    - Type path and parameter indices with a leading zero are U0403.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ changelog/0.0.22.md                            | 21 ++++++---
+ prototype/src/uirac/Checker.java               |  7 ++-
+ prototype/src/uirac/IrVerifier.java            |  5 ++-
+ prototype/src/uirac/JavaIndex.java             | 59 ++++++++++++++------------
+ prototype/tests/java/CompilerTest.java         |  9 +++-
+ prototype/tests/lib/demo/gen/FieldB.java       |  6 +++
+ prototype/tests/lib/demo/gen/FieldC.java       |  3 ++
+ prototype/tests/lib/demo/gen/FieldI.java       |  3 ++
+ prototype/tests/lib/demo/gen/FieldJ.java       |  6 +++
+ prototype/tests/lib/demo/gen/Generic.java      |  6 +++
+ prototype/tests/ok/java_field_override.uira    |  5 +++
+ prototype/tests/run/java_generics/expected.out |  2 +
+ prototype/tests/run/java_generics/main.uira    |  3 ++
+ prototype/tests/stubs/override_first.stub      |  6 +++
+ prototype/tests/stubs/override_plain.stub      |  5 +++
+ prototype/tests/stubs/paths.stub               |  3 ++
+ 16 files changed, 113 insertions(+), 36 deletions(-)
+commit 6e7a6b98dc4326c20d076049f809742fc09660fe
+Author: nadezhdkov <rickmviana.dev@outlook.com>
+Date:   Tue Dec 8 13:12:29 2026 -0300
+
+    fix: field resolution order, Iterable views, override order, canonical indices (review round 31)
+    
+    - Java fields are resolved as the JVM does (JVMS 5.4.3.2: the class, its superinterfaces depth first, then
+      its superclass), so the compiler types the field the emitted getstatic reads.
+    - A read-only `[T]` matches a typed `Iterable<T>` parameter in overload resolution and assignment; the IR
+      verifier knows that a List is a Collection and an Iterable.
+    - `override` counts in whichever agreeing stub says it, whatever the reading order.
+    - Type path and parameter indices with a leading zero are U0403.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index a57cbbf..1a5c229 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -680,7 +680,8 @@ public final class Checker {
+             return;
+         }
+         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
+-            if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
++            boolean sub = module.isSubclass(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
++            if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+             if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
+                 report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
+                 return;
+@@ -1558,7 +1559,9 @@ public final class Checker {
+     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
+         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+         if (param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
+-        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList() && p.args().isEmpty()) return listMayFlowTo(p.cls());
++        // A read-only `[T]` goes to `Object` or `Iterable` (raw or typed: `assign` compares the type arguments); a typed `List<T>` is
++        // matched too, so `assign` can say why a view is not a `MutList[T]`.
++        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList()) return listMayFlowTo(p.cls()) || !p.args().isEmpty() && p.cls().equals(Ty.LIST);
+         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
+         return param == arg;
+     }
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index 3643f71..1992151 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -52,8 +52,11 @@ public final class IrVerifier {
+     }
+ 
+     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
++    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
++    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
++
+     private boolean sub(String a, String b) {
+-        if (b.equals("java/lang/Object")) return true;
++        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
+         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+         return false;
+     }
+diff --git a/prototype/src/uirac/JavaIndex.java b/prototype/src/uirac/JavaIndex.java
+index aec2463..4f374a4 100644
+--- a/prototype/src/uirac/JavaIndex.java
++++ b/prototype/src/uirac/JavaIndex.java
+@@ -171,30 +171,37 @@ public final class JavaIndex implements AutoCloseable {
+      * `ConstantValue`) is never null. Empty also when its type is not expressible yet (arrays, `char`, ...).
+      */
+     public Optional<Field> field(String owner, String name) {
+-        Set<String> seen = new HashSet<>();
+-        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+-        while (!todo.isEmpty()) {
+-            String c = todo.pop();
+-            if (!seen.add(c)) continue;
+-            Optional<ClassModel> m = find(c);
+-            if (m.isEmpty()) continue;
+-            for (FieldModel fm : m.get().fields()) {
+-                if (!fm.fieldName().stringValue().equals(name)) continue;
+-                if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();     // a non-public field hides the inherited ones for Java too
+-                String desc = fm.fieldType().stringValue();
+-                Merged said = new Merged(c, name, desc, annotationNullness(fm));
+-                boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
+-                Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
+-                Ty t = typeAt(sig, desc, "type", !constant, said);
+-                if (t == null) return Optional.empty();
+-                Contract top = said.at("type");
+-                boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
+-                return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
+-            }
+-            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));        // the JVM's order (JVMS 5.4.3.2): interfaces before the superclass
+-            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
++        Optional<Map.Entry<String, FieldModel>> found = resolveField(owner, name, new HashSet<>());
++        if (found.isEmpty()) return Optional.empty();
++        String c = found.get().getKey();
++        FieldModel fm = found.get().getValue();
++        if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();
++        String desc = fm.fieldType().stringValue();
++        Merged said = new Merged(c, name, desc, annotationNullness(fm));
++        boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
++        Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
++        Ty t = typeAt(sig, desc, "type", !constant, said);
++        if (t == null) return Optional.empty();
++        Contract top = said.at("type");
++        boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
++        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
++    }
++
++    /**
++     * The field the JVM resolves for `c.name` (JVMS 5.4.3.2): one `c` declares, else the one found in its direct superinterfaces, each
++     * searched with its own superinterfaces first, else the one of its superclass. The emitted `getstatic`/`getfield` names `c`, so the
++     * compiler must type the same field the JVM will read. A non-public field found first is returned too: it hides the others.
++     */
++    private Optional<Map.Entry<String, FieldModel>> resolveField(String c, String name, Set<String> seen) {
++        if (!seen.add(c)) return Optional.empty();
++        Optional<ClassModel> m = find(c);
++        if (m.isEmpty()) return Optional.empty();
++        for (FieldModel fm : m.get().fields()) if (fm.fieldName().stringValue().equals(name)) return Optional.of(Map.entry(c, fm));
++        for (var i : m.get().interfaces()) {
++            Optional<Map.Entry<String, FieldModel>> r = resolveField(i.asInternalName(), name, seen);
++            if (r.isPresent()) return r;
+         }
+-        return Optional.empty();
++        return m.get().superclass().flatMap(sc -> resolveField(sc.asInternalName(), name, seen));
+     }
+ 
+     /** The class's type parameters by name (`E` for `List<E>`), from its `Signature` attribute. */
+@@ -401,8 +408,8 @@ public final class JavaIndex implements AutoCloseable {
+ 
+     public void addStub(Path file) throws IOException { addStub(file.getFileName().toString(), Files.readAllLines(file)); }
+ 
+-    /** `return`, `param N` or `type`, a type path of `<i>`, `[]` and `?` steps, the nullness, and `override`. Indices have at most 4 digits. */
+-    private static final java.util.regex.Pattern CONTRACT = java.util.regex.Pattern.compile("(return|param (\\d{1,4})|type)((?:<\\d{1,4}>|\\[\\]|\\?)*) (nullable|nonnull)( override)?");
++    /** `return`, `param N` or `type`, a type path of `<i>`, `[]` and `?` steps, the nullness, and `override`. Indices have at most 4 digits and no leading zero, so one place has one spelling (`<00>` is U0403). */
++    private static final java.util.regex.Pattern CONTRACT = java.util.regex.Pattern.compile("(return|param (0|[1-9]\\d{0,3})|type)((?:<(?:0|[1-9]\\d{0,3})>|\\[\\]|\\?)*) (nullable|nonnull)( override)?");
+     private static final java.util.regex.Pattern STEP = java.util.regex.Pattern.compile("<(\\d+)>|\\[\\]|\\?");
+     private static final int MAX_STEPS = 16, MAX_LINE = 2000;
+ 
+@@ -445,7 +452,7 @@ public final class JavaIndex implements AutoCloseable {
+                 String k = key(owner, member, desc, base + path);
+                 Contract old = contracts.get(k);
+                 if (old != null && !old.nullness.equals(value)) { stubError("U0401", where, "two stubs disagree: " + old.where + " says " + old.nullness + ", " + where + " says " + value); continue; }
+-                contracts.putIfAbsent(k, new Contract(value, where, m.group(5) != null));
++                if (old == null || m.group(5) != null && !old.override) contracts.put(k, new Contract(value, where, m.group(5) != null));    // `override` in any of the stubs that agree counts, whatever their order
+             } else stubError("U0403", where, "unexpected line");
+         }
+         if (!header) stubError("U0403", name, "the file does not start with `stubs 1`");
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '1,130p' prototype/src/uirac/IrVerifier.java; sed -n '375,440p' prototype/src/uirac/IrVerifier.java; git show 6e7a6b9 -- prototype/tests changelog/0.0.22.md; rg -n 'sub\\(|assignable|compatible' prototype/src/uirac/IrVerifier.java; sed -n '670,707p' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+
+/**
+ * Checks the invariants the emitter relies on ("the emitter may assume the IR is valid"). A violation is a compiler bug, never a user
+ * mistake: the checker should have reported one first. The compiler reports it as U0999 instead of emitting bytes that fail to verify.
+ */
+public final class IrVerifier {
+    private final List<String> problems = new ArrayList<>();
+    private Set<Integer> proven = new HashSet<>();
+    private int firstLetOfFn;
+    private Set<Integer> uninit = new HashSet<>();
+    private String where = "";
+
+    private final Map<String, String> superOf;        // the direct superclass of every class of the program
+    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
+
+    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
+
+    public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+
+    /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
+
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
+        IrVerifier v = new IrVerifier(superOf, ifaceOf);
+        v.notes(f.notes());
+        for (Ir.Fn fn : f.fns()) v.function(f, fn);
+        for (Ir.ClassDef c : f.classes()) {
+            if (c.iface()) {
+                v.where = c.cls();
+                if (!c.fields().isEmpty() || !c.ctors().isEmpty()) v.bad("an interface has fields or constructors");
+                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
+                continue;
+            }
+            for (Ir.Fn k : c.ctors()) {
+                v.function(f, k);
+                if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+            }
+            for (Ir.Fn m : c.methods()) v.function(f, m);
+        }
+        return v.problems;
+    }
+
+    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
+        where = c.cls() + "." + m.name();
+        if (!m.body().isEmpty()) bad("an interface method has a body");
+        if (m.params().isEmpty() || !m.params().get(0).name().equals("this") || !m.params().get(0).ty().equals(new Ty.Ref(c.cls(), false))) bad("an interface method has no receiver of the interface type");
+        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
+    }
+
+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
+
+    private boolean sub(String a, String b) {
+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
+        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
+
+    /** An annotation to write must be well formed: the emitter writes it as given. */
+    private void notes(Ir.Annotations notes) {
+        where = "annotations";
+        for (Map<String, List<Ir.Annot>> slots : notes.all())
+            for (List<Ir.Annot> as : slots.values())
+                for (Ir.Annot a : as) {
+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+                    Set<String> names = new HashSet<>();
+                    for (Ir.AnnotElem e : a.elems()) {
+                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
+                        annotValue(a.desc() + "." + e.name(), e.value());
+                    }
+                }
+    }
+
+    private void annotValue(String at, Ir.AnnotValue v) {
+        switch (v.kind()) {
+            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
+            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
+            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
+            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
+            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
+        }
+    }
+
+    private void bad(String what) { problems.add(where + ": " + what); }
+
+    private void function(Ir.File f, Ir.Fn fn) {
+        where = f.pkg() + "." + f.className() + "." + fn.name();
+        loops.clear();
+        Map<Integer, Ty> slots = new HashMap<>();
+        { int at = 0; for (Ir.Param p : fn.params()) { slots.put(at, p.ty()); at += p.ty().width(); } }
+        for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+        // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
+        firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
+        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
+        if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
+    }
+
+    /** The slots a list of statements assigns, anywhere inside it. */
+    private static Set<Integer> assignedSlots(List<Ir.Stmt> ss) {
+        Set<Integer> out = new HashSet<>();
+        for (Ir.Stmt s : ss) switch (s) {
+            case Ir.Assign a -> out.add(a.slot());
+            case Ir.If i -> { out.addAll(assignedSlots(i.then())); out.addAll(assignedSlots(i.otherwise())); }
+            case Ir.While w -> { out.addAll(assignedSlots(w.body())); out.addAll(assignedSlots(w.step())); }
+            default -> { }
+        }
+        return out;
+    }
+
+    /** Set by `block` for its caller: the `var`s still unassigned where the block ends. */
+    private Set<Integer> outUninit = new HashSet<>();
+    private final Deque<boolean[]> loops = new ArrayDeque<>();      // per enclosing loop: did a `break` target it
+
+    /** Returns true when control cannot reach the end of the block (`return`, `break`, `continue`, a loop that never ends). `slots` is the scope: slot to declared type. */
+    private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Set<Integer> uninitIn, Ty ret, int firstLet) {
+        Map<Integer, Ty> slots = new HashMap<>(scope);
+        Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
+        Set<Integer> uninit = new HashSet<>(uninitIn);          // `var`s not yet assigned on every path to here
+        this.proven = narrowed;
+        this.uninit = uninit;
+                else if (!((Ty.Ref) k.to()).nullable() && ((Ty.Ref) from).nullable()) bad("a cast of " + from.show() + " to the non-null " + k.to().show());
+                return k.to();
+            }
+            case Ir.Widen w -> {
+                if (expr(w.operand(), slots) != Ty.Prim.INT) bad("a widening of something that is not an Int");
+                return Ty.Prim.LONG;
+            }
+            case Ir.Bin b -> {
+                Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
+                switch (b.op()) {
+                    case "&&", "||" -> { if (l != Ty.Prim.BOOL || r != Ty.Prim.BOOL || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Bool, Bool -> Bool"); }
+                    case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> { if (!l.isInteger() || r != l || b.ty() != l) bad("`" + b.op() + "` is not T, T -> T for one of Int, Long"); }
+                    case "<", ">", "<=", ">=" -> { if (!l.isInteger() || r != l || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not T, T -> Bool for one of Int, Long"); }
+                    case "==", "!=" -> {
+                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && (sub(a.cls(), c.cls()) || sub(c.cls(), a.cls()));
+                        if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
+                    }
+                    default -> bad("unknown operator `" + b.op() + "`");
+                }
+                return b.ty();
+            }
+            case Ir.Call c -> {
+                boolean isStatic = c.kind().equals("static") || c.kind().equals("static-interface");
+                if (!List.of("static", "static-interface", "virtual", "interface").contains(c.kind())) bad("unknown call kind `" + c.kind() + "`");
+                if (isStatic == (c.recv() != null)) bad("`" + c.name() + "`: a " + c.kind() + " call " + (isStatic ? "has a receiver" : "has no receiver"));
+                if (c.recv() != null) {
+                    Ty r = expr(c.recv(), slots);
+                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
+                    else if (!sub(rr.cls(), c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
+                }
+                List<String> params = descriptorParams(c.desc());
+                if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
+                for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
+                    Ty a = expr(c.args().get(k), slots);
+                    String p = params.get(k);
+                    boolean ok = switch (p.charAt(0)) {
+                        case 'I' -> a == Ty.Prim.INT;
+                            case 'J' -> a == Ty.Prim.LONG;
+                        case 'Z' -> a == Ty.Prim.BOOL;
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                        default -> false;
+                    };
+                    if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
+                }
+                String r = c.desc().substring(c.desc().indexOf(')') + 1);
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'J' -> c.ty() == Ty.Prim.LONG; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
+                if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
+                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
+                return c.ty();
+            }
+        }
+    }
+
+    private static List<String> descriptorParams(String d) {
+        List<String> out = new ArrayList<>();
+        int k = 1;
+        while (k < d.length() && d.charAt(k) != ')') {
+            int s = k;
+            while (d.charAt(k) == '[') k++;
+            k = d.charAt(k) == 'L' ? d.indexOf(';', k) + 1 : k + 1;
+            out.add(d.substring(s, k));
+        }
+        return out;
+    }
+}
+commit 6e7a6b98dc4326c20d076049f809742fc09660fe
+Author: nadezhdkov <rickmviana.dev@outlook.com>
+Date:   Tue Dec 8 13:12:29 2026 -0300
+
+    fix: field resolution order, Iterable views, override order, canonical indices (review round 31)
+    
+    - Java fields are resolved as the JVM does (JVMS 5.4.3.2: the class, its superinterfaces depth first, then
+      its superclass), so the compiler types the field the emitted getstatic reads.
+    - A read-only `[T]` matches a typed `Iterable<T>` parameter in overload resolution and assignment; the IR
+      verifier knows that a List is a Collection and an Iterable.
+    - `override` counts in whichever agreeing stub says it, whatever the reading order.
+    - Type path and parameter indices with a leading zero are U0403.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/changelog/0.0.22.md b/changelog/0.0.22.md
+index f0b028f..3808c74 100644
+--- a/changelog/0.0.22.md
++++ b/changelog/0.0.22.md
+@@ -9,19 +9,23 @@
+   `MutMap[String, MutList[Int]]`, when every type argument is an exact class type. A wildcard, a type variable or an array inside keeps the raw
+   type, as before. The elements are `T`, checked as they are read (`for`, `get`): a null element panics with `broken contract at ...` and never
+   lands in a `T` (ADR 0001).
+-- **Contracts on type paths:** a stub (`return<0> nullable`, `param 1<0> nonnull`) or a type annotation in the class file
+-  (`List<@Nullable String>`) makes the elements `?T`: `MutList[?String]`, read without a check.
++- **Contracts on type paths:** a stub that says `nullable` on a path (`return<0> nullable`) or a type annotation in the class file
++  (`List<@Nullable String>`) makes the elements `?T`: `MutList[?String]`, read without a check. `nonnull` on a path (`param 1<0> nonnull`)
++  confirms the default.
+ - **Java fields are read:** `Cls.field` (static) and `x.field` (instance), public fields only. A reference field is `?T` (Java can change it at
+-  any time) unless a stub or annotation says non-null, and then every read is checked. A `static final` constant is `T`. Writing a Java field is
++  any time) unless a stub or annotation says non-null, and then every read is checked. A `static final` constant is `T`. The field is the one
++  the JVM resolves (JVMS 5.4.3.2: the class, then its superinterfaces depth first, then its superclass). Writing a Java field is
+   still U0901.
+-- A read-only `[T]` can be passed to a Java `Iterable<T>` parameter (nothing in it can modify the list), as it already could to a raw one.
++- A read-only `[T]` can be passed to a Java `Iterable` parameter, raw or `Iterable<T>` (nothing in it can modify the list); before, only `Object` took it.
++  The IR verifier knows the JDK facts this needs (`List` is a `Collection` and an `Iterable`).
+ 
+ ## Stubs (ADR 0008)
+ 
+ - `field name descriptor` with `type` contracts; type paths of `<i>`, `[]` and `?` steps (at most 16); `override`, which settles a
+   disagreement with the class file's annotations instead of U0401. Each contract is checked against the member's generic signature: a missing
+   type argument, a step that is not an array or a wildcard, a `? super` bound, a primitive, `return` on a constructor or a `void` method are
+-  U0402; an over-long line or path is U0403. The contracts under a member that does not exist are no longer reported a second time.
++  U0402; an over-long line or path, or an index with a leading zero (`<00>`), is U0403. `override` counts in whichever of several agreeing
++  stubs says it, whatever the order they are read in. The contracts under a member that does not exist are no longer reported a second time.
+ 
+ ## Compiler (prototype)
+ 
+@@ -42,4 +46,9 @@
+ ## Tests
+ 
+ - M2 corpus: `null_list_element` and `public_field` pass (ok 4/11, bad 3/3). Run tests `java_generics`, `panic_java_field`, `panic_list_element`;
+-  8 rejected programs; 13 stub path diagnostics; 4 verifier cases.
++  8 rejected programs; 15 stub path diagnostics; `override` in both stub orders; field resolution through a superinterface before the
++  superclass (`FieldC.X`); 4 verifier cases.
++
++Codex review (round 31) found four blocking issues, fixed here with a test each: field lookup in breadth-first order (the JVM searches
++superinterfaces depth first, so the compiler could type a constant where the JVM reads null), `[T]` refused by overload matching for a typed
++`Iterable<T>`, `override` lost when a plain stub was read first, and `<00>` accepted but stored under another key.
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index ccbb0ae..0d59f70 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -345,7 +345,14 @@ public final class CompilerTest {
+         that(paths.getValue().contains("error[U0403]: paths.stub:10: a type path has at most 16 steps"), "a type path of 17 steps is U0403:\n" + paths.getValue());
+         that(paths.getValue().contains("error[U0403]: paths.stub:11: expected `return`"), "a malformed contract is U0403:\n" + paths.getValue());
+         that(!paths.getValue().contains("paths.stub:16") && !paths.getValue().contains("paths.stub:26"), "a valid wildcard path, and the contracts under a member already reported, say nothing:\n" + paths.getValue());
+-        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 13, "paths.stub: exactly 13 diagnostics:\n" + paths.getValue());
++        that(paths.getValue().contains("error[U0403]: paths.stub:28: expected `return`") && paths.getValue().contains("error[U0403]: paths.stub:29: expected `return`"),
++                "an index with a leading zero (`<01>`, `param 00`) is U0403, so one place has one spelling:\n" + paths.getValue());
++        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 15, "paths.stub: exactly 15 diagnostics:\n" + paths.getValue());
++        // `override` counts in either order of two stubs that agree.
++        for (String[] order : new String[][] {{"stubs/override_first.stub", "stubs/override_plain.stub"}, {"stubs/override_plain.stub", "stubs/override_first.stub"}}) {
++            var ov = compile("ok/java_field_override.uira", order);
++            that(ov.getKey() == 0 && ov.getValue().isEmpty(), "`override` settles the class file's @Nullable with the stubs in the order " + Arrays.toString(order) + ":\n" + ov.getValue());
++        }
+ 
+         // Java fields and generic signatures (M2 PR 18).
+         rejects("java_field_static", "U0203", 4);        // an instance field read from the class
+diff --git a/prototype/tests/lib/demo/gen/FieldB.java b/prototype/tests/lib/demo/gen/FieldB.java
+new file mode 100644
+index 0000000..acafc9d
+--- /dev/null
++++ b/prototype/tests/lib/demo/gen/FieldB.java
+@@ -0,0 +1,6 @@
++package demo.gen;
++
++/** A constant `X` that `FieldC.X` does NOT resolve to: the superinterfaces come first. */
++public class FieldB {
++    public static final String X = "safe";
++}
+diff --git a/prototype/tests/lib/demo/gen/FieldC.java b/prototype/tests/lib/demo/gen/FieldC.java
+new file mode 100644
+index 0000000..607198b
+--- /dev/null
++++ b/prototype/tests/lib/demo/gen/FieldC.java
+@@ -0,0 +1,3 @@
++package demo.gen;
++
++public class FieldC extends FieldB implements FieldI {}
+diff --git a/prototype/tests/lib/demo/gen/FieldI.java b/prototype/tests/lib/demo/gen/FieldI.java
+new file mode 100644
+index 0000000..04f2be7
+--- /dev/null
++++ b/prototype/tests/lib/demo/gen/FieldI.java
+@@ -0,0 +1,3 @@
++package demo.gen;
++
++public interface FieldI extends FieldJ {}
+diff --git a/prototype/tests/lib/demo/gen/FieldJ.java b/prototype/tests/lib/demo/gen/FieldJ.java
+new file mode 100644
+index 0000000..74590bf
+--- /dev/null
++++ b/prototype/tests/lib/demo/gen/FieldJ.java
+@@ -0,0 +1,6 @@
++package demo.gen;
++
++/** Field resolution (JVMS 5.4.3.2): `FieldC.X` is this `X`, found through `FieldI` before the superclass `FieldB`. Not a constant: null. */
++public interface FieldJ {
++    String X = Generic.nothing();
++}
+diff --git a/prototype/tests/lib/demo/gen/Generic.java b/prototype/tests/lib/demo/gen/Generic.java
+index e6459fd..f161cc5 100644
+--- a/prototype/tests/lib/demo/gen/Generic.java
++++ b/prototype/tests/lib/demo/gen/Generic.java
+@@ -46,6 +46,12 @@ public final class Generic {
+     public int size = 3;
+     public String name = "gen";
+ 
++    /** Null, for a field initialiser that is not a constant. */
++    public static String nothing() { return null; }
++
++    /** A typed `Iterable` parameter: a read-only `[String]` may be passed. */
++    public static String joinAll(Iterable<String> xs) { return String.join("+", xs); }
++
+     public static Generic make() { return new Generic(); }
+ 
+     public static void setLabel(String s) { label = s; }
+diff --git a/prototype/tests/ok/java_field_override.uira b/prototype/tests/ok/java_field_override.uira
+new file mode 100644
+index 0000000..c9c9afd
+--- /dev/null
++++ b/prototype/tests/ok/java_field_override.uira
+@@ -0,0 +1,5 @@
++package ok
++import demo.gen.Generic
++fn f() -> String {
++    return Generic.annotated
++}
+diff --git a/prototype/tests/run/java_generics/expected.out b/prototype/tests/run/java_generics/expected.out
+index 3c32727..1bb871b 100644
+--- a/prototype/tests/run/java_generics/expected.out
++++ b/prototype/tests/run/java_generics/expected.out
+@@ -6,4 +6,6 @@ start
+ changed
+ 1.0
+ a
++null, as the JVM resolves it
++a+b
+ 3 gen
+diff --git a/prototype/tests/run/java_generics/main.uira b/prototype/tests/run/java_generics/main.uira
+index f5303a6..19cb300 100644
+--- a/prototype/tests/run/java_generics/main.uira
++++ b/prototype/tests/run/java_generics/main.uira
+@@ -1,6 +1,7 @@
+ package java_generics
+ 
+ import demo.gen.Generic
++import demo.gen.FieldC
+ 
+ // Java generic signatures are typed collections; public fields are read; contracts on type paths refine the elements.
+ fn main() {
+@@ -23,6 +24,8 @@ fn main() {
+     println(Generic.label ?? "no label")
+     println(Generic.VERSION)
+     println(Generic.annotated)                // `type nonnull override`: the stub settles it, and the read is checked
++    println(FieldC.X ?? "null, as the JVM resolves it")    // `FieldJ.X` through `FieldI`, not the constant `FieldB.X`
++    println(Generic.joinAll(["a", "b"]))      // a read-only `[String]` to a Java `Iterable<String>`
+     let g = Generic.make()                    // the stub says non-null
+     println("{g.size} {g.name ?? "?"}")
+ }
+diff --git a/prototype/tests/stubs/override_first.stub b/prototype/tests/stubs/override_first.stub
+new file mode 100644
+index 0000000..20d6d36
+--- /dev/null
++++ b/prototype/tests/stubs/override_first.stub
+@@ -0,0 +1,6 @@
++# With `override_plain.stub`: `override` counts whichever file is read first.
++stubs 1
++library demo:gen [1.0,2.0)
++class demo.gen.Generic
++  field annotated Ljava/lang/String;
++    type nonnull override
+diff --git a/prototype/tests/stubs/override_plain.stub b/prototype/tests/stubs/override_plain.stub
+new file mode 100644
+index 0000000..05bbd60
+--- /dev/null
++++ b/prototype/tests/stubs/override_plain.stub
+@@ -0,0 +1,5 @@
++stubs 1
++library demo:gen [1.0,2.0)
++class demo.gen.Generic
++  field annotated Ljava/lang/String;
++    type nonnull
+diff --git a/prototype/tests/stubs/paths.stub b/prototype/tests/stubs/paths.stub
+index cc7948a..7e8bcfc 100644
+--- a/prototype/tests/stubs/paths.stub
++++ b/prototype/tests/stubs/paths.stub
+@@ -24,3 +24,6 @@ class demo.gen.Generic
+     return nonnull
+   field nothing Ljava/lang/String;
+     type nonnull
++  fn maybeNames ()Ljava/util/List;
++    return<01> nullable
++    param 00 nullable
+58:    private boolean sub(String a, String b) {
+161:                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), sf.owner())) bad("field `" + sf.name() + "` of " + sf.owner() + " assigned on " + rt.show());
+176:                            case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+243:        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly()));
+276:                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+286:                if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), g.owner())) bad("field `" + g.name() + "` of " + g.owner() + " read from " + rt.show());
+293:                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), f.owner())) bad("Java field `" + f.name() + "` of " + f.owner() + " read from " + rt.show());
+389:                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && (sub(a.cls(), c.cls()) || sub(c.cls(), a.cls()));
+403:                    else if (!sub(rr.cls(), c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
+414:                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+        }
+        env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
+        return thenEnds && elseEnds;
+    }
+
+    /** `to` must accept `from`. A `?T` is not a `T` (U0301). */
+    private void assign(Ty to, Ty from, Syntax.Pos at) {
+        if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
+            if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+            return;
+        }
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
+            boolean sub = module.isSubclass(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
+            if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
+                report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
+                return;
+            }
+            if (f.isList() && t.args().isEmpty() && !listMayFlowTo(t.cls())) {       // a read-only list must not reach Java code that can modify it (ADR 0006)
+                report(Diag.at("U0202", at, "a list `" + from.show() + "` cannot be passed as `" + to.show() + "`: Java code could modify it", "M1 has no mutable copy yet"));
+                return;
+            }
+            if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
+                    "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
+            return;
+        }
+        if (to == Ty.Prim.LONG && from == Ty.Prim.INT) return;        // widening is implicit (ADR 0005); `widen` inserts the conversion
+        if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
+    }
+
+    /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
+    private static Ir.Expr widen(Ty to, Ir.Expr v) { return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v; }
+
+    // ---- lists: `[T]` is a read-only `java.util.List<T>`; `Int`, `Bool` and `Long` elements are boxed ----
+
+    private static String boxOf(Ty t) { return t == Ty.Prim.INT ? "java/lang/Integer" : t == Ty.Prim.BOOL ? "java/lang/Boolean" : "java/lang/Long"; }
+
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'JAVA'
+import uirac.*;import java.util.*;import java.nio.file.*;import java.lang.classfile.*;import java.lang.classfile.attribute.*;import java.lang.constant.*;
+class Review {public static void main(String[] a)throws Exception {try(var j=new JavaIndex()){
+j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\"));j.addClasspath(Path.of(\"build/roundtrip/libclasses\"));
+System.out.println(\"field=\"+j.field(\"demo/gen/FieldC\",\"X\"));
+var f=JavaIndex.class.getDeclaredField(\"classes\");f.setAccessible(true);var cache=(Map<String,Optional<ClassModel>>)f.get(j);
+var cf=ClassFile.of();var bs=cf.build(ClassDesc.of(\"demo.Iter\"),b->b.withFlags(ClassFile.ACC_PUBLIC).withMethod(\"items\",MethodTypeDesc.ofDescriptor(\"()Ljava/lang/Iterable;\"),ClassFile.ACC_PUBLIC|ClassFile.ACC_STATIC|ClassFile.ACC_NATIVE,m->m.with(SignatureAttribute.of(\"()Ljava/lang/Iterable<Ljava/lang/String;>;\"))));
+cache.put(\"demo/Iter\",Optional.of(cf.parse(bs)));
+for(String s:List.of(\"package probe\\nimport demo.gen.Generic\\nfn f() { println(Generic.joinAll([\\\"a\\\", \\\"b\\\"])) }\", \"package probe\\nimport demo.Iter\\nfn f() { var xs = Iter.items()\\n xs = [\\\"a\\\"]\\n }\")){
+var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",s)),j);System.out.println(r.diags());}
+}}}
+JAVA" in /home/hope/Documents/projects/uira-stub-paths
+ exited 1 in 585ms:
+/dev/stdin:5: warning: [unchecked] unchecked cast
+var f=JavaIndex.class.getDeclaredField("classes");f.setAccessible(true);var cache=(Map<String,Optional<ClassModel>>)f.get(j);
+                                                                                                                         ^
+  required: Map<String,Optional<ClassModel>>
+  found:    Object
+/dev/stdin:6: error: no suitable method found for of(String)
+var cf=ClassFile.of();var bs=cf.build(ClassDesc.of("demo.Iter"),b->b.withFlags(ClassFile.ACC_PUBLIC).withMethod("items",MethodTypeDesc.ofDescriptor("()Ljava/lang/Iterable;"),ClassFile.ACC_PUBLIC|ClassFile.ACC_STATIC|ClassFile.ACC_NATIVE,m->m.with(SignatureAttribute.of("()Ljava/lang/Iterable<Ljava/lang/String;>;"))));
+                                                                                                                                                                                                                                                                         ^
+    method SignatureAttribute.of(ClassSignature) is not applicable
+      (argument mismatch; String cannot be converted to ClassSignature)
+    method SignatureAttribute.of(MethodSignature) is not applicable
+      (argument mismatch; String cannot be converted to MethodSignature)
+    method SignatureAttribute.of(Signature) is not applicable
+      (argument mismatch; String cannot be converted to Signature)
+    method SignatureAttribute.of(Utf8Entry) is not applicable
+      (argument mismatch; String cannot be converted to Utf8Entry)
+1 error
+1 warning
+error: compilation failed
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'JAVA'
+import uirac.*;import java.util.*;import java.nio.file.*;import java.lang.classfile.*;import java.lang.classfile.attribute.*;import java.lang.constant.*;
+class Review {public static void main(String[] a)throws Exception {try(var j=new JavaIndex()){
+j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\"));j.addClasspath(Path.of(\"build/roundtrip/libclasses\"));
+System.out.println(\"field=\"+j.field(\"demo/gen/FieldC\",\"X\"));
+var f=JavaIndex.class.getDeclaredField(\"classes\");f.setAccessible(true);var cache=(Map<String,Optional<ClassModel>>)f.get(j);
+var cf=ClassFile.of();var bs=cf.build(ClassDesc.of(\"demo.Iter\"),b->b.withFlags(ClassFile.ACC_PUBLIC).withMethod(\"items\",MethodTypeDesc.ofDescriptor(\"()Ljava/lang/Iterable;\"),ClassFile.ACC_PUBLIC|ClassFile.ACC_STATIC|ClassFile.ACC_NATIVE,m->m.with(SignatureAttribute.of(MethodSignature.parseFrom(\"()Ljava/lang/Iterable<Ljava/lang/String;>;\")))));
+cache.put(\"demo/Iter\",Optional.of(cf.parse(bs)));
+for(String s:List.of(\"package probe\\nimport demo.gen.Generic\\nfn f() { println(Generic.joinAll([\\\"a\\\", \\\"b\\\"])) }\", \"package probe\\nimport demo.Iter\\nfn f() { var xs = Iter.items()\\n xs = [\\\"a\\\"]\\n }\")){
+var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",s)),j);System.out.println(r.diags());}
+}}}
+JAVA" in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 813ms:
+/dev/stdin:5: warning: [unchecked] unchecked cast
+var f=JavaIndex.class.getDeclaredField("classes");f.setAccessible(true);var cache=(Map<String,Optional<ClassModel>>)f.get(j);
+                                                                                                                         ^
+  required: Map<String,Optional<ClassModel>>
+  found:    Object
+1 warning
+field=Optional[Field[owner=demo/gen/FieldJ, name=X, desc=Ljava/lang/String;, isStatic=true, ty=Ref[cls=java/lang/String, nullable=true, args=[], readOnly=false], checked=false, conflict=null]]
+[]
+[Diag[code=U0999, line=0, col=0, message=internal compiler error: invalid IR: probe.ProbeFile.f: `xs` of type ?Iterable[String] assigned [String], help=this is a bug in uirac, please report it, file=null]]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The field-resolution fix selects `FieldJ.X`, and `Generic.joinAll(["a", "b"])` now passes checking and IR verification. I found one incomplete part of the Iterable fix: assigning a list literal to an inferred `Iterable[String]` variable passes the checker but produces U0999 because the verifier still rejects the read-only flag change.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'JAVA'
+import uirac.*;import java.util.*;import java.nio.file.*;
+class Review {public static void main(String[] a)throws Exception {
+for(boolean rev:List.of(false,true))try(var j=new JavaIndex()){
+j.addClasspath(Path.of(\"build/roundtrip/libclasses\"));for(String n:rev?List.of(\"override_plain\",\"override_first\"):List.of(\"override_first\",\"override_plain\"))j.addStub(Path.of(\"prototype/tests/stubs/\"+n+\".stub\"));System.out.println(\"override reverse=\"+rev+\": \"+j.field(\"demo/gen/Generic\",\"annotated\"));}
+try(var j=new JavaIndex()){j.addClasspath(Path.of(\"build/roundtrip/libclasses\"));j.addStub(\"zeros\",List.of(\"stubs 1\",\"class demo.gen.Generic\",\"  fn maybeNames ()Ljava/util/List;\",\"    return<00> nullable\",\"    return<01> nullable\",\"    param 00 nullable\"));System.out.println(j.diags);}
+var ctor=IrVerifier.class.getDeclaredConstructor(Map.class,Map.class);ctor.setAccessible(true);var v=ctor.newInstance(Map.of(),Map.of());var sub=IrVerifier.class.getDeclaredMethod(\"sub\",String.class,String.class);sub.setAccessible(true);
+for(String[] pair:List.of(new String[]{\"java/util/List\",\"java/lang/Iterable\"},new String[]{\"java/util/List\",\"java/util/Collection\"},new String[]{\"java/util/Collection\",\"java/lang/Iterable\"},new String[]{\"java/lang/Iterable\",\"java/util/List\"},new String[]{\"java/lang/String\",\"java/lang/Iterable\"}))System.out.println(Arrays.toString(pair)+\"=\"+sub.invoke(v,pair[0],pair[1]));
+}}
+JAVA
+nl -ba prototype/src/uirac/IrVerifier.java | sed -n '237,247p'; git status --short" in /home/hope/Documents/projects/uira-stub-paths
+ succeeded in 710ms:
+override reverse=false: Optional[Field[owner=demo/gen/Generic, name=annotated, desc=Ljava/lang/String;, isStatic=true, ty=Ref[cls=java/lang/String, nullable=false, args=[], readOnly=false], checked=true, conflict=null]]
+override reverse=true: Optional[Field[owner=demo/gen/Generic, name=annotated, desc=Ljava/lang/String;, isStatic=true, ty=Ref[cls=java/lang/String, nullable=false, args=[], readOnly=false], checked=true, conflict=null]]
+[Diag[code=U0403, line=0, col=0, message=zeros:4: expected `return`, `param N` or `type`, an optional type path (`<i>`, `[]`, `?`), `nullable` or `nonnull`, and optionally `override`, help=null, file=null], Diag[code=U0403, line=0, col=0, message=zeros:5: expected `return`, `param N` or `type`, an optional type path (`<i>`, `[]`, `?`), `nullable` or `nonnull`, and optionally `override`, help=null, file=null], Diag[code=U0403, line=0, col=0, message=zeros:6: expected `return`, `param N` or `type`, an optional type path (`<i>`, `[]`, `?`), `nullable` or `nonnull`, and optionally `override`, help=null, file=null]]
+[java/util/List, java/lang/Iterable]=true
+[java/util/List, java/util/Collection]=true
+[java/util/Collection, java/lang/Iterable]=true
+[java/lang/Iterable, java/util/List]=false
+[java/lang/String, java/lang/Iterable]=false
+   237	        return ends;
+   238	    }
+   239	
+   240	    /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
+   241	    boolean accepts(Ty to, Ty from) {
+   242	        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
+   243	        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly()));
+   244	        return to == from && to != Ty.Prim.ERROR;
+   245	    }
+   246	
+   247	    private Ty expr(Ir.Expr e, Map<Integer, Ty> slots) {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+
+- **P2 — Iterable assignment still produces an internal compiler error.** [IrVerifier.java:243](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/IrVerifier.java:243) retains the blanket read-only restriction that the checker now exempts for `Iterable`.
+
+  Given Java `static Iterable<String> items()`, this reproduces it:
+
+  ```uira
+  var xs = Iter.items()
+  xs = ["a"]
+  ```
+
+  The checker accepts it, but verification reports:
+  `U0999: xs of type ?Iterable[String] assigned [String]`.
+
+  Align `IrVerifier.accepts` with the checker’s Iterable exception while retaining nullness, invariant type arguments, and rejection of read-only-to-mutable List assignment. The new call test misses this because call arguments are verified against erased descriptors.
+
+**NON-BLOCKING**
+
+- **Field resolution fix is correct.** Recursive interface-first traversal resolves `FieldC.X` to `FieldJ.X`, nullable and unchecked, rather than the superclass constant. Access checking occurs after resolution, preserving non-public shadowing. Confirmed against the built fixture.
+
+- **Direct Iterable calls are fixed.** `Generic.joinAll(["a", "b"])` passes checking and verification. Matching typed `List<T>` does not permit mutation: `assign` still rejects passing a read-only list to it.
+
+- **`JDK_SUPERS` introduces no unsound subtype relationship.** All three edges are valid JVM relationships; reverse and unrelated conversions remain rejected. It does not bypass nullness or invariant argument checks in `accepts`. Its limited transitivity can cause conservative rejection, not unsafe acceptance.
+
+- **`override` now works in both orders.** Confirmed identical non-null, checked field types without conflicts. Disagreeing stubs and contradictory Java annotations remain errors.
+
+- **Leading-zero indices are fixed.** Confirmed U0403 for `<00>`, `<01>`, and `param 00`; the regex retains canonical zero and the four-digit limit.
+
+- **Changelog correction is accurate.** One wording caveat: “nothing in [Iterable] can modify the list” is too strong—`iterator().remove()` can mutate supporting implementations. This does not invalidate the nominal subtype conversion.
+
+Read-only review with in-memory probes against the existing compiler build; no files written or full rebuild performed.
+hook: Stop
+hook: Stop Completed
+tokens used
+70,201
+**BLOCKING**
+
+- **P2 — Iterable assignment still produces an internal compiler error.** [IrVerifier.java:243](/home/hope/Documents/projects/uira-stub-paths/prototype/src/uirac/IrVerifier.java:243) retains the blanket read-only restriction that the checker now exempts for `Iterable`.
+
+  Given Java `static Iterable<String> items()`, this reproduces it:
+
+  ```uira
+  var xs = Iter.items()
+  xs = ["a"]
+  ```
+
+  The checker accepts it, but verification reports:
+  `U0999: xs of type ?Iterable[String] assigned [String]`.
+
+  Align `IrVerifier.accepts` with the checker’s Iterable exception while retaining nullness, invariant type arguments, and rejection of read-only-to-mutable List assignment. The new call test misses this because call arguments are verified against erased descriptors.
+
+**NON-BLOCKING**
+
+- **Field resolution fix is correct.** Recursive interface-first traversal resolves `FieldC.X` to `FieldJ.X`, nullable and unchecked, rather than the superclass constant. Access checking occurs after resolution, preserving non-public shadowing. Confirmed against the built fixture.
+
+- **Direct Iterable calls are fixed.** `Generic.joinAll(["a", "b"])` passes checking and verification. Matching typed `List<T>` does not permit mutation: `assign` still rejects passing a read-only list to it.
+
+- **`JDK_SUPERS` introduces no unsound subtype relationship.** All three edges are valid JVM relationships; reverse and unrelated conversions remain rejected. It does not bypass nullness or invariant argument checks in `accepts`. Its limited transitivity can cause conservative rejection, not unsafe acceptance.
+
+- **`override` now works in both orders.** Confirmed identical non-null, checked field types without conflicts. Disagreeing stubs and contradictory Java annotations remain errors.
+
+- **Leading-zero indices are fixed.** Confirmed U0403 for `<00>`, `<01>`, and `param 00`; the regex retains canonical zero and the four-digit limit.
+
+- **Changelog correction is accurate.** One wording caveat: “nothing in [Iterable] can modify the list” is too strong—`iterator().remove()` can mutate supporting implementations. This does not invalidate the nominal subtype conversion.
+
+Read-only review with in-memory probes against the existing compiler build; no files written or full rebuild performed.

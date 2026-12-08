@@ -52,8 +52,11 @@ public final class IrVerifier {
     }
 
     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
+
     private boolean sub(String a, String b) {
-        if (b.equals("java/lang/Object")) return true;
+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
         return false;
     }
@@ -237,7 +240,9 @@ public final class IrVerifier {
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
     boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly()));
+        // A read-only `[T]` goes only where a view may go: a `[T]`, or an `Iterable[T]` (as the checker's `listMayFlowTo` allows), never a `MutList[T]`.
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable())
+                && (t.args().isEmpty() || t.args().equals(f.args()) && (t.readOnly() || !f.readOnly() || t.cls().equals("java/lang/Iterable")));
         return to == from && to != Ty.Prim.ERROR;
     }
 
@@ -283,6 +288,16 @@ public final class IrVerifier {
                 if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), g.owner())) bad("field `" + g.name() + "` of " + g.owner() + " read from " + rt.show());
                 if (g.ty() == Ty.Prim.UNIT || g.ty() == Ty.Prim.NULL || g.ty() == Ty.Prim.ERROR) bad("field `" + g.name() + "` has type " + g.ty().show());
                 return g.ty();
+            }
+            case Ir.JavaField f -> {
+                if (f.recv() != null) {
+                    Ty rt = expr(f.recv(), slots);
+                    if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), f.owner())) bad("Java field `" + f.name() + "` of " + f.owner() + " read from " + rt.show());
+                }
+                boolean ok = switch (f.desc().charAt(0)) { case 'I' -> f.ty() == Ty.Prim.INT; case 'J' -> f.ty() == Ty.Prim.LONG; case 'Z' -> f.ty() == Ty.Prim.BOOL; case 'L' -> f.ty() instanceof Ty.Ref r && f.desc().equals("L" + r.cls() + ";"); default -> false; };
+                if (!ok) bad("Java field `" + f.name() + "` is " + f.desc() + " but the read has type " + f.ty().show());
+                if (f.checked() && !(f.ty() instanceof Ty.Ref r && !r.nullable())) bad("Java field `" + f.name() + "` is `checked` but its type is not a non-null reference");
+                return f.ty();
             }
             case Ir.Instance n -> {
                 if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !(nr.cls().equals(n.cls()) || n.cls().startsWith(nr.cls() + "$"))) bad("instance of " + n.cls() + " has type " + n.ty().show());

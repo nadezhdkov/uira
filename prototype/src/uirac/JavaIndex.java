@@ -61,14 +61,23 @@ public final class JavaIndex implements AutoCloseable {
         return Optional.of(out);
     }
 
-    private record Contract(String nullness, String where) {}
+    /** A public Java field as the compiler sees it: a reference is `?T` unless a contract says non-null, and then each read is checked. */
+    public record Field(String owner, String name, String desc, boolean isStatic, Ty ty, boolean checked, String conflict) {}
+
+    /** What a stub or an annotation says about one place; `override` (stubs only) settles a disagreement with the class file. */
+    private record Contract(String nullness, String where, boolean override) {
+        Contract(String nullness, String where) { this(nullness, where, false); }
+    }
+
+    /** The merged contract at a target with its type path (`return`, `return<0>`, `param 1<0>`, `type`). */
+    private interface Said { Contract at(String target); }
 
     private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
     private final List<FileSystem> open = new ArrayList<>();
     private Path modules;                                     // /modules of a runtime image
     private Path packages;                                    // /packages
     private final Map<String, Optional<ClassModel>> classes = new HashMap<>();
-    /** key: owner#name#desc#target, target is `return` or `param N` */
+    /** key: owner#name#desc#target, target is `return`, `param N` or `type` (a field), followed by its type path */
     private final Map<String, Contract> contracts = new HashMap<>();
     public final List<Diag> diags = new ArrayList<>();
 
@@ -156,6 +165,45 @@ public final class JavaIndex implements AutoCloseable {
         return out;
     }
 
+    /**
+     * The public field `name` visible on `owner` (its own, then its superclasses' and interfaces'), or empty. A reference is `?T`: Java can
+     * change a field at any time. A contract that says non-null makes it `T`, checked at every read; a `static final` constant (a
+     * `ConstantValue`) is never null. Empty also when its type is not expressible yet (arrays, `char`, ...).
+     */
+    public Optional<Field> field(String owner, String name) {
+        Optional<Map.Entry<String, FieldModel>> found = resolveField(owner, name, new HashSet<>());
+        if (found.isEmpty()) return Optional.empty();
+        String c = found.get().getKey();
+        FieldModel fm = found.get().getValue();
+        if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();
+        String desc = fm.fieldType().stringValue();
+        Merged said = new Merged(c, name, desc, annotationNullness(fm));
+        boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
+        Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
+        Ty t = typeAt(sig, desc, "type", !constant, said);
+        if (t == null) return Optional.empty();
+        Contract top = said.at("type");
+        boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
+        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
+    }
+
+    /**
+     * The field the JVM resolves for `c.name` (JVMS 5.4.3.2): one `c` declares, else the one found in its direct superinterfaces, each
+     * searched with its own superinterfaces first, else the one of its superclass. The emitted `getstatic`/`getfield` names `c`, so the
+     * compiler must type the same field the JVM will read. A non-public field found first is returned too: it hides the others.
+     */
+    private Optional<Map.Entry<String, FieldModel>> resolveField(String c, String name, Set<String> seen) {
+        if (!seen.add(c)) return Optional.empty();
+        Optional<ClassModel> m = find(c);
+        if (m.isEmpty()) return Optional.empty();
+        for (FieldModel fm : m.get().fields()) if (fm.fieldName().stringValue().equals(name)) return Optional.of(Map.entry(c, fm));
+        for (var i : m.get().interfaces()) {
+            Optional<Map.Entry<String, FieldModel>> r = resolveField(i.asInternalName(), name, seen);
+            if (r.isPresent()) return r;
+        }
+        return m.get().superclass().flatMap(sc -> resolveField(sc.asInternalName(), name, seen));
+    }
+
     /** The class's type parameters by name (`E` for `List<E>`), from its `Signature` attribute. */
     private static List<String> typeParams(ClassModel cm) {
         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
@@ -172,23 +220,84 @@ public final class JavaIndex implements AutoCloseable {
         };
     }
 
+    /** The contracts of one member, stubs merged with the class file's annotations; a conflict is remembered (the last one found) and read as nullable. */
+    private final class Merged implements Said {
+        final String owner, name, desc;
+        final Map<String, String> notes;
+        String conflict;
+        Merged(String owner, String name, String desc, Map<String, String> notes) { this.owner = owner; this.name = name; this.desc = desc; this.notes = notes; }
+        @Override public Contract at(String target) {
+            Contract c = merge(contracts.get(key(owner, name, desc, target)), notes.get(target));
+            if (c == null || !c.nullness.equals("conflict")) return c;
+            conflict = describeTarget(target, name) + ": " + c.where;
+            return new Contract("nullable", c.where);
+        }
+    }
+
+    private static String describeTarget(String target, String name) {
+        int cut = target.indexOf('<') < 0 ? target.indexOf('[') : target.indexOf('[') < 0 ? target.indexOf('<') : Math.min(target.indexOf('<'), target.indexOf('['));
+        String base = cut < 0 ? target : target.substring(0, cut), path = cut < 0 ? "" : " at the type path `" + target.substring(cut) + "`";
+        if (base.equals("return")) return "the result of `" + name + "`" + path;
+        if (base.equals("type")) return "the field `" + name + "`" + path;
+        return "parameter " + (Integer.parseInt(base.substring(6)) + 1) + " of `" + name + "`" + path;
+    }
+
+    /**
+     * The Uira type at `target` (`return`, `param N`, `type`): the erased descriptor, with the type arguments of the generic signature when
+     * every one of them is an exact class type (`List<String>` is `MutList[String]`). A wildcard, a type variable or an array inside it keeps
+     * the raw type, as before. A type argument is non-null unless a contract on its path says nullable: Uira reads it as `T` and checks each read.
+     */
+    static Ty typeAt(Signature sig, String desc, String target, boolean nullableByDefault, Said said) {
+        Contract top = said.at(target);
+        boolean nullable = top == null ? nullableByDefault : !top.nullness.equals("nonnull");
+        Ty raw = ofDescriptor(desc, nullable);
+        if (raw instanceof Ty.Ref r && sig instanceof Signature.ClassTypeSig ct && ct.outerType().isEmpty() && !ct.typeArgs().isEmpty()) {
+            List<Ty> args = typeArgs(ct, target, said);
+            if (args != null) return new Ty.Ref(r.cls(), nullable, args, false);
+        }
+        return raw;
+    }
+
+    private static List<Ty> typeArgs(Signature.ClassTypeSig ct, String target, Said said) {
+        List<Ty> args = new ArrayList<>();
+        for (int i = 0; i < ct.typeArgs().size(); i++) {
+            Ty a = typeArg(ct.typeArgs().get(i), target + "<" + i + ">", said);
+            if (a == null) return null;
+            args.add(a);
+        }
+        return List.copyOf(args);
+    }
+
+    /** A type argument Uira can hold: an exact class type; `Integer`, `Long` and `Boolean` are `Int`, `Long` and `Bool` (never null). Null otherwise. */
+    private static Ty typeArg(Signature.TypeArg a, String target, Said said) {
+        if (!(a instanceof Signature.TypeArg.Bounded b) || b.wildcardIndicator() != Signature.TypeArg.Bounded.WildcardIndicator.NONE
+                || !(b.boundType() instanceof Signature.ClassTypeSig ct) || ct.outerType().isPresent()) return null;
+        Contract c = said.at(target);
+        boolean nullable = c != null && !c.nullness.equals("nonnull");
+        Ty prim = switch (ct.className()) { case "java/lang/Integer" -> Ty.Prim.INT; case "java/lang/Long" -> Ty.Prim.LONG; case "java/lang/Boolean" -> Ty.Prim.BOOL; default -> null; };
+        if (prim != null) return nullable ? null : prim;            // `?Int` is not a type argument yet
+        if (ct.typeArgs().isEmpty()) return new Ty.Ref(ct.className(), nullable);
+        List<Ty> args = typeArgs(ct, target, said);
+        return args == null ? null : new Ty.Ref(ct.className(), nullable, args, false);
+    }
+
     private Method describe(String owner, boolean iface, MethodModel mm, ClassModel cm) {
-        String desc = mm.methodType().stringValue();
+        String desc = mm.methodType().stringValue(), name = mm.methodName().stringValue();
         MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
+        Optional<SignatureAttribute> sigAttr = mm.findAttribute(Attributes.signature());
+        MethodSignature msig = sigAttr.map(a -> MethodSignature.parseFrom(a.signature().stringValue())).orElse(null);
+        if (msig != null && msig.arguments().size() != s.params.size()) msig = null;          // synthetic parameters (inner classes, enums): the erasure only
         List<Ty> params = new ArrayList<>();
-        String conflict = null;
-        Map<String, String> notes = annotationNullness(mm);          // "return" / "param N" -> nullable | nonnull | conflict
+        Merged said = new Merged(owner, name, desc, annotationNullness(mm));
         for (int k = 0; k < s.params.size(); k++) {
-            Contract c = merge(contracts.get(key(owner, mm.methodName().stringValue(), desc, "param " + k)), notes.get("param " + k));
-            if (c != null && c.nullness.equals("conflict")) { conflict = "parameter " + (k + 1) + " of `" + mm.methodName().stringValue() + "`: " + c.where; c = new Contract("nullable", c.where); }
-            Ty t = ofDescriptor(s.params.get(k), c != null && c.nullness.equals("nullable"));
+            Ty t = typeAt(msig == null ? null : msig.arguments().get(k), s.params.get(k), "param " + k, false, said);
             if (t == null) return null;                 // not expressible yet: the method does not exist for the prototype
             params.add(t);
         }
-        Contract rc = merge(contracts.get(key(owner, mm.methodName().stringValue(), desc, "return")), notes.get("return"));
-        if (rc != null && rc.nullness.equals("conflict")) { conflict = "the result of `" + mm.methodName().stringValue() + "`: " + rc.where; rc = new Contract("nullable", rc.where); }
-        Ty ret = ofDescriptor(s.ret, rc == null || rc.nullness.equals("nullable"));    // an unannotated Java reference is `?T`
+        Ty ret = typeAt(msig == null ? null : msig.result(), s.ret, "return", true, said);    // an unannotated Java reference is `?T`
         if (ret == null) return null;
+        Contract rc = said.at("return");
+        String conflict = said.conflict;
         // Which parameters and result have the type of a class type parameter, by index: `Map<K, V>.put(K, V)` is [0, 1] and `V`.
         List<Integer> vars = new ArrayList<>();
         for (int k = 0; k < params.size(); k++) vars.add(-1);
@@ -218,7 +327,36 @@ public final class JavaIndex implements AutoCloseable {
 
     private static String join(String old, String now) { return old == null || old.equals(now) ? now : "conflict"; }
 
-    /** What the class file's annotations say about the result and each parameter of `mm` (declaration and type annotations, not on type arguments or array elements). */
+    /** A type annotation's path as a stub writes it (`<0>`, `[]`, `?`), or null when it goes through an owner type (`Outer.@A Inner`), which stubs cannot address. */
+    private static String pathOf(List<TypeAnnotation.TypePathComponent> path) {
+        StringBuilder b = new StringBuilder();
+        for (TypeAnnotation.TypePathComponent c : path)
+            switch (c.typePathKind()) {
+                case TYPE_ARGUMENT -> b.append('<').append(c.typeArgumentIndex()).append('>');
+                case ARRAY -> b.append("[]");
+                case WILDCARD -> b.append('?');
+                default -> { return null; }
+            }
+        return b.toString();
+    }
+
+    /** What the class file's annotations say about a field: on the declaration and on its type, with type paths. */
+    private static Map<String, String> annotationNullness(FieldModel fm) {
+        Map<String, String> out = new HashMap<>();
+        java.util.function.BiConsumer<String, String> add = (target, nullness) -> { if (nullness != null) out.merge(target, nullness, JavaIndex::join); };
+        for (var a : fm.findAttributes(Attributes.runtimeVisibleAnnotations())) for (Annotation an : a.annotations()) add.accept("type", nullnessOf(an.className().stringValue()));
+        for (var a : fm.findAttributes(Attributes.runtimeInvisibleAnnotations())) for (Annotation an : a.annotations()) add.accept("type", nullnessOf(an.className().stringValue()));
+        List<TypeAnnotation> types = new ArrayList<>();
+        for (var a : fm.findAttributes(Attributes.runtimeVisibleTypeAnnotations())) types.addAll(a.annotations());
+        for (var a : fm.findAttributes(Attributes.runtimeInvisibleTypeAnnotations())) types.addAll(a.annotations());
+        for (TypeAnnotation t : types) {
+            String path = pathOf(t.targetPath());
+            if (path != null && t.targetInfo().targetType() == TypeAnnotation.TargetType.FIELD) add.accept("type" + path, nullnessOf(t.annotation().className().stringValue()));
+        }
+        return out;
+    }
+
+    /** What the class file's annotations say about the result and each parameter of `mm`: declaration annotations, and type annotations with their type paths. */
     private static Map<String, String> annotationNullness(MethodModel mm) {
         Map<String, String> out = new HashMap<>();
         java.util.function.BiConsumer<String, String> add = (target, nullness) -> { if (nullness != null) out.merge(target, nullness, JavaIndex::join); };
@@ -232,10 +370,11 @@ public final class JavaIndex implements AutoCloseable {
         for (var a : mm.findAttributes(Attributes.runtimeVisibleTypeAnnotations())) types.addAll(a.annotations());
         for (var a : mm.findAttributes(Attributes.runtimeInvisibleTypeAnnotations())) types.addAll(a.annotations());
         for (TypeAnnotation t : types) {
-            if (!t.targetPath().isEmpty()) continue;                 // `List<@Nullable String>`, `String @Nullable []`: the paths of roadmap item 18
+            String path = pathOf(t.targetPath());                   // `List<@Nullable String>` is `return<0>`
+            if (path == null) continue;
             String n = nullnessOf(t.annotation().className().stringValue());
-            if (t.targetInfo().targetType() == TypeAnnotation.TargetType.METHOD_RETURN) add.accept("return", n);
-            else if (t.targetInfo() instanceof TypeAnnotation.FormalParameterTarget f) add.accept("param " + f.formalParameterIndex(), n);
+            if (t.targetInfo().targetType() == TypeAnnotation.TargetType.METHOD_RETURN) add.accept("return" + path, n);
+            else if (t.targetInfo() instanceof TypeAnnotation.FormalParameterTarget f) add.accept("param " + f.formalParameterIndex() + path, n);
         }
         return out;
     }
@@ -245,7 +384,7 @@ public final class JavaIndex implements AutoCloseable {
         if (annotation == null) return stub;
         if (annotation.equals("conflict")) return new Contract("conflict", "it is annotated both `@NonNull` and `@Nullable`");
         if (stub == null) return new Contract(annotation, "annotation");
-        if (stub.nullness.equals(annotation)) return stub;
+        if (stub.nullness.equals(annotation) || stub.override) return stub;
         return new Contract("conflict", "the stub (" + stub.where + ") says " + stub.nullness + " and the class file says " + annotation);
     }
 
@@ -265,38 +404,55 @@ public final class JavaIndex implements AutoCloseable {
         }
     }
 
-    // --- stubs (the ADR 0008 format, without type paths, versions or annotations) ------------------------------------
+    // --- stubs (the ADR 0008 format, without versions) -----------------------------------------------------------------
 
     public void addStub(Path file) throws IOException { addStub(file.getFileName().toString(), Files.readAllLines(file)); }
 
+    /** `return`, `param N` or `type`, a type path of `<i>`, `[]` and `?` steps, the nullness, and `override`. Indices have at most 4 digits and no leading zero, so one place has one spelling (`<00>` is U0403). */
+    private static final java.util.regex.Pattern CONTRACT = java.util.regex.Pattern.compile("(return|param (0|[1-9]\\d{0,3})|type)((?:<(?:0|[1-9]\\d{0,3})>|\\[\\]|\\?)*) (nullable|nonnull)( override)?");
+    private static final java.util.regex.Pattern STEP = java.util.regex.Pattern.compile("<(\\d+)>|\\[\\]|\\?");
+    private static final int MAX_STEPS = 16, MAX_LINE = 2000;
+
     public void addStub(String name, List<String> lines) {
         String owner = null, member = null, desc = null;
-        boolean header = false;
+        boolean isField = false, header = false, skip = false;     // `skip`: the contracts of a member already reported
+        Signature[] roots = null;                     // the member's generic types: [result or field type, param 0, param 1, ...]
         for (int n = 0; n < lines.size(); n++) {
             String raw = lines.get(n);
+            String where = name + ":" + (n + 1);
+            if (raw.length() > MAX_LINE) { stubError("U0403", where, "the line is longer than " + MAX_LINE + " characters"); continue; }
             String line = (raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw).stripTrailing();
             if (line.isBlank()) continue;
-            String where = name + ":" + (n + 1), t = line.strip();
+            String t = line.strip();
             int indent = line.length() - line.stripLeading().length();
             if (indent == 0 && t.equals("stubs 1")) header = true;
             else if (indent == 0 && t.startsWith("library ")) { /* coordinates and versions are not checked by the prototype */ }
-            else if (indent == 0 && t.startsWith("class ")) { owner = t.substring(6).trim().replace('.', '/'); member = null; }
-            else if (indent == 2 && t.startsWith("fn ") && owner != null) {
+            else if (indent == 0 && t.startsWith("class ")) { owner = t.substring(6).trim().replace('.', '/'); member = null; skip = false; }
+            else if (indent == 2 && (t.startsWith("fn ") || t.startsWith("field ")) && owner != null) {
                 String[] p = t.split(" +");
-                if (p.length != 3) { stubError("U0403", where, "expected `fn name descriptor`"); member = null; continue; }
+                isField = p[0].equals("field");
+                member = null;
+                skip = true;
+                if (p.length != 3) { stubError("U0403", where, "expected `" + p[0] + " name descriptor`"); continue; }
+                roots = isField ? fieldRoots(owner, p[1], p[2]) : methodRoots(owner, p[1], p[2]);
+                if (roots == null) {
+                    stubError("U0402", where, "`" + owner.replace('/', '.') + "` has no " + (isField ? "field `" + p[1] + "` of type `" : p[1].equals("<init>") ? "constructor with descriptor `" : "method `" + p[1] + "` with descriptor `") + p[2] + "`");
+                    continue;
+                }
                 member = p[1]; desc = p[2];
-                Optional<ClassModel> cm = find(owner);
-                boolean exists = cm.isPresent() && cm.get().methods().stream().anyMatch(m -> m.methodName().stringValue().equals(p[1]) && m.methodType().stringValue().equals(p[2]));
-                if (!exists) { stubError("U0402", where, "`" + owner.replace('/', '.') + "` has no method `" + p[1] + "` with descriptor `" + p[2] + "`"); member = null; }
-            } else if (indent == 4 && member != null) {
-                String[] p = t.split(" +");
-                String target = p[0].equals("return") && p.length == 2 ? "return" : p[0].equals("param") && p.length == 3 ? "param " + p[1] : null;
-                String value = p.length >= 2 ? p[p.length - 1] : "";
-                if (target == null || !(value.equals("nullable") || value.equals("nonnull"))) { stubError("U0403", where, "expected `return nullable|nonnull` or `param N nullable|nonnull`"); continue; }
-                String k = key(owner, member, desc, target);
+            } else if (indent == 4 && member == null && skip) { /* under a member that was already reported */ }
+            else if (indent == 4 && member != null) {
+                var m = CONTRACT.matcher(t);
+                if (!m.matches()) { stubError("U0403", where, "expected `return`, `param N` or `type`, an optional type path (`<i>`, `[]`, `?`), `nullable` or `nonnull`, and optionally `override`"); continue; }
+                String base = m.group(1), path = m.group(3), value = m.group(4);
+                long steps = STEP.matcher(path).results().count();
+                if (steps > MAX_STEPS) { stubError("U0403", where, "a type path has at most " + MAX_STEPS + " steps"); continue; }
+                String reason = place(roots, isField, member, base, m.group(2), path);
+                if (reason != null) { stubError("U0402", where, reason); continue; }
+                String k = key(owner, member, desc, base + path);
                 Contract old = contracts.get(k);
                 if (old != null && !old.nullness.equals(value)) { stubError("U0401", where, "two stubs disagree: " + old.where + " says " + old.nullness + ", " + where + " says " + value); continue; }
-                contracts.putIfAbsent(k, new Contract(value, where));
+                if (old == null || m.group(5) != null && !old.override) contracts.put(k, new Contract(value, where, m.group(5) != null));    // `override` in any of the stubs that agree counts, whatever their order
             } else stubError("U0403", where, "unexpected line");
         }
         if (!header) stubError("U0403", name, "the file does not start with `stubs 1`");
@@ -304,4 +460,73 @@ public final class JavaIndex implements AutoCloseable {
     }
 
     private void stubError(String code, String where, String msg) { diags.add(new Diag(code, 0, 0, where + ": " + msg, null)); }
+
+    /** The generic types of a method, `[result, param 0, ...]` (the erasure where there is no `Signature`, or it hides synthetic parameters), or null when there is no such method. */
+    private Signature[] methodRoots(String owner, String name, String desc) {
+        Optional<ClassModel> cm = find(owner);
+        if (cm.isEmpty()) return null;
+        for (MethodModel mm : cm.get().methods()) {
+            if (!mm.methodName().stringValue().equals(name) || !mm.methodType().stringValue().equals(desc)) continue;
+            MethodSignature erased = MethodSignature.parseFrom(desc);
+            MethodSignature ms = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue())).orElse(erased);
+            if (ms.arguments().size() != erased.arguments().size()) ms = erased;
+            Signature[] out = new Signature[ms.arguments().size() + 1];
+            out[0] = ms.result();
+            for (int k = 0; k < ms.arguments().size(); k++) out[k + 1] = ms.arguments().get(k);
+            return out;
+        }
+        return null;
+    }
+
+    private Signature[] fieldRoots(String owner, String name, String desc) {
+        Optional<ClassModel> cm = find(owner);
+        if (cm.isEmpty()) return null;
+        for (FieldModel fm : cm.get().fields())
+            if (fm.fieldName().stringValue().equals(name) && fm.fieldType().stringValue().equals(desc))
+                return new Signature[] {fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(Signature.parseFrom(desc))};
+        return null;
+    }
+
+    /** The upper bound of a wildcard reached by `<i>` (`?` alone is `? extends Object`); `lower` for `? super`. */
+    private record Wild(Signature bound, boolean lower) {}
+
+    /** Can the member hold a contract at `base` + `path`? The reason it cannot (U0402), or null. */
+    private static String place(Signature[] roots, boolean isField, String member, String base, String paramIndex, String path) {
+        Object type;
+        if (isField) {
+            if (!base.equals("type")) return "a field takes `type`, not `" + base + "`";
+            type = roots[0];
+        } else if (base.equals("type")) return "`type` is for fields";
+        else if (base.equals("return")) {
+            if (member.equals("<init>")) return "a constructor has no `return`";
+            if (roots[0] instanceof Signature.BaseTypeSig b && b.baseType() == 'V') return "`" + member + "` returns void";
+            type = roots[0];
+        } else {
+            int n = Integer.parseInt(paramIndex);
+            if (n >= roots.length - 1) return "`" + member + "` has " + (roots.length - 1) + " parameter" + (roots.length == 2 ? "" : "s") + ": there is no `param " + n + "`";
+            type = roots[n + 1];
+        }
+        var steps = STEP.matcher(path);
+        while (steps.find()) {
+            String soFar = base + path.substring(0, steps.end());
+            if (steps.group(1) != null) {
+                int i = Integer.parseInt(steps.group(1));
+                if (!(type instanceof Signature.ClassTypeSig ct) || i >= ct.typeArgs().size()) return "there is no type argument " + i + " at `" + soFar + "`";
+                type = switch (ct.typeArgs().get(i)) {
+                    case Signature.TypeArg.Bounded b when b.wildcardIndicator() == Signature.TypeArg.Bounded.WildcardIndicator.NONE -> b.boundType();
+                    case Signature.TypeArg.Bounded b -> new Wild(b.boundType(), b.wildcardIndicator() == Signature.TypeArg.Bounded.WildcardIndicator.SUPER);
+                    default -> new Wild(Signature.ClassTypeSig.of("java/lang/Object"), false);
+                };
+            } else if (steps.group().equals("?")) {
+                if (!(type instanceof Wild w)) return "`" + soFar + "` is not a wildcard";
+                if (w.lower()) return "`" + soFar + "` has a lower bound (`? super`); a stub cannot address it yet";
+                type = w.bound();
+            } else {
+                if (!(type instanceof Signature.ArrayTypeSig a)) return "`" + soFar + "` is not an array";
+                type = a.componentSignature();
+            }
+        }
+        if (type instanceof Signature.BaseTypeSig b) return "a primitive (`" + java.lang.constant.ClassDesc.ofDescriptor(String.valueOf(b.baseType())).displayName() + "`) is never null";
+        return null;
+    }
 }

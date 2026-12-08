@@ -1,0 +1,5 @@
+package bad
+import demo.gen.Generic
+fn f(g: Generic) -> String {
+    return g.VERSION
+}
