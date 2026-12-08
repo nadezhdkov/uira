@@ -171,30 +171,37 @@ public final class JavaIndex implements AutoCloseable {
      * `ConstantValue`) is never null. Empty also when its type is not expressible yet (arrays, `char`, ...).
      */
     public Optional<Field> field(String owner, String name) {
-        Set<String> seen = new HashSet<>();
-        Deque<String> todo = new ArrayDeque<>(List.of(owner));
-        while (!todo.isEmpty()) {
-            String c = todo.pop();
-            if (!seen.add(c)) continue;
-            Optional<ClassModel> m = find(c);
-            if (m.isEmpty()) continue;
-            for (FieldModel fm : m.get().fields()) {
-                if (!fm.fieldName().stringValue().equals(name)) continue;
-                if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();     // a non-public field hides the inherited ones for Java too
-                String desc = fm.fieldType().stringValue();
-                Merged said = new Merged(c, name, desc, annotationNullness(fm));
-                boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
-                Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
-                Ty t = typeAt(sig, desc, "type", !constant, said);
-                if (t == null) return Optional.empty();
-                Contract top = said.at("type");
-                boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
-                return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
-            }
-            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));        // the JVM's order (JVMS 5.4.3.2): interfaces before the superclass
-            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
+        Optional<Map.Entry<String, FieldModel>> found = resolveField(owner, name, new HashSet<>());
+        if (found.isEmpty()) return Optional.empty();
+        String c = found.get().getKey();
+        FieldModel fm = found.get().getValue();
+        if (!fm.flags().has(AccessFlag.PUBLIC)) return Optional.empty();
+        String desc = fm.fieldType().stringValue();
+        Merged said = new Merged(c, name, desc, annotationNullness(fm));
+        boolean constant = fm.flags().has(AccessFlag.STATIC) && fm.flags().has(AccessFlag.FINAL) && fm.findAttribute(Attributes.constantValue()).isPresent();
+        Signature sig = fm.findAttribute(Attributes.signature()).map(a -> Signature.parseFrom(a.signature().stringValue())).orElse(null);
+        Ty t = typeAt(sig, desc, "type", !constant, said);
+        if (t == null) return Optional.empty();
+        Contract top = said.at("type");
+        boolean checked = t instanceof Ty.Ref r && !r.nullable() && !constant && top != null;
+        return Optional.of(new Field(c, name, desc, fm.flags().has(AccessFlag.STATIC), t, checked, said.conflict));
+    }
+
+    /**
+     * The field the JVM resolves for `c.name` (JVMS 5.4.3.2): one `c` declares, else the one found in its direct superinterfaces, each
+     * searched with its own superinterfaces first, else the one of its superclass. The emitted `getstatic`/`getfield` names `c`, so the
+     * compiler must type the same field the JVM will read. A non-public field found first is returned too: it hides the others.
+     */
+    private Optional<Map.Entry<String, FieldModel>> resolveField(String c, String name, Set<String> seen) {
+        if (!seen.add(c)) return Optional.empty();
+        Optional<ClassModel> m = find(c);
+        if (m.isEmpty()) return Optional.empty();
+        for (FieldModel fm : m.get().fields()) if (fm.fieldName().stringValue().equals(name)) return Optional.of(Map.entry(c, fm));
+        for (var i : m.get().interfaces()) {
+            Optional<Map.Entry<String, FieldModel>> r = resolveField(i.asInternalName(), name, seen);
+            if (r.isPresent()) return r;
         }
-        return Optional.empty();
+        return m.get().superclass().flatMap(sc -> resolveField(sc.asInternalName(), name, seen));
     }
 
     /** The class's type parameters by name (`E` for `List<E>`), from its `Signature` attribute. */
@@ -401,8 +408,8 @@ public final class JavaIndex implements AutoCloseable {
 
     public void addStub(Path file) throws IOException { addStub(file.getFileName().toString(), Files.readAllLines(file)); }
 
-    /** `return`, `param N` or `type`, a type path of `<i>`, `[]` and `?` steps, the nullness, and `override`. Indices have at most 4 digits. */
-    private static final java.util.regex.Pattern CONTRACT = java.util.regex.Pattern.compile("(return|param (\\d{1,4})|type)((?:<\\d{1,4}>|\\[\\]|\\?)*) (nullable|nonnull)( override)?");
+    /** `return`, `param N` or `type`, a type path of `<i>`, `[]` and `?` steps, the nullness, and `override`. Indices have at most 4 digits and no leading zero, so one place has one spelling (`<00>` is U0403). */
+    private static final java.util.regex.Pattern CONTRACT = java.util.regex.Pattern.compile("(return|param (0|[1-9]\\d{0,3})|type)((?:<(?:0|[1-9]\\d{0,3})>|\\[\\]|\\?)*) (nullable|nonnull)( override)?");
     private static final java.util.regex.Pattern STEP = java.util.regex.Pattern.compile("<(\\d+)>|\\[\\]|\\?");
     private static final int MAX_STEPS = 16, MAX_LINE = 2000;
 
@@ -445,7 +452,7 @@ public final class JavaIndex implements AutoCloseable {
                 String k = key(owner, member, desc, base + path);
                 Contract old = contracts.get(k);
                 if (old != null && !old.nullness.equals(value)) { stubError("U0401", where, "two stubs disagree: " + old.where + " says " + old.nullness + ", " + where + " says " + value); continue; }
-                contracts.putIfAbsent(k, new Contract(value, where, m.group(5) != null));
+                if (old == null || m.group(5) != null && !old.override) contracts.put(k, new Contract(value, where, m.group(5) != null));    // `override` in any of the stubs that agree counts, whatever their order
             } else stubError("U0403", where, "unexpected line");
         }
         if (!header) stubError("U0403", name, "the file does not start with `stubs 1`");

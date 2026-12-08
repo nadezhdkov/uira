@@ -1,6 +1,7 @@
 package java_generics
 
 import demo.gen.Generic
+import demo.gen.FieldC
 
 // Java generic signatures are typed collections; public fields are read; contracts on type paths refine the elements.
 fn main() {
@@ -23,6 +24,8 @@ fn main() {
     println(Generic.label ?? "no label")
     println(Generic.VERSION)
     println(Generic.annotated)                // `type nonnull override`: the stub settles it, and the read is checked
+    println(FieldC.X ?? "null, as the JVM resolves it")    // `FieldJ.X` through `FieldI`, not the constant `FieldB.X`
+    println(Generic.joinAll(["a", "b"]))      // a read-only `[String]` to a Java `Iterable<String>`
     let g = Generic.make()                    // the stub says non-null
     println("{g.size} {g.name ?? "?"}")
 }

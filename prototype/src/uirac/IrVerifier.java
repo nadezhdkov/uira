@@ -52,8 +52,11 @@ public final class IrVerifier {
     }
 
     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
+
     private boolean sub(String a, String b) {
-        if (b.equals("java/lang/Object")) return true;
+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
         return false;
     }

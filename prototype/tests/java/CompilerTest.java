@@ -345,7 +345,14 @@ public final class CompilerTest {
         that(paths.getValue().contains("error[U0403]: paths.stub:10: a type path has at most 16 steps"), "a type path of 17 steps is U0403:\n" + paths.getValue());
         that(paths.getValue().contains("error[U0403]: paths.stub:11: expected `return`"), "a malformed contract is U0403:\n" + paths.getValue());
         that(!paths.getValue().contains("paths.stub:16") && !paths.getValue().contains("paths.stub:26"), "a valid wildcard path, and the contracts under a member already reported, say nothing:\n" + paths.getValue());
-        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 13, "paths.stub: exactly 13 diagnostics:\n" + paths.getValue());
+        that(paths.getValue().contains("error[U0403]: paths.stub:28: expected `return`") && paths.getValue().contains("error[U0403]: paths.stub:29: expected `return`"),
+                "an index with a leading zero (`<01>`, `param 00`) is U0403, so one place has one spelling:\n" + paths.getValue());
+        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 15, "paths.stub: exactly 15 diagnostics:\n" + paths.getValue());
+        // `override` counts in either order of two stubs that agree.
+        for (String[] order : new String[][] {{"stubs/override_first.stub", "stubs/override_plain.stub"}, {"stubs/override_plain.stub", "stubs/override_first.stub"}}) {
+            var ov = compile("ok/java_field_override.uira", order);
+            that(ov.getKey() == 0 && ov.getValue().isEmpty(), "`override` settles the class file's @Nullable with the stubs in the order " + Arrays.toString(order) + ":\n" + ov.getValue());
+        }
 
         // Java fields and generic signatures (M2 PR 18).
         rejects("java_field_static", "U0203", 4);        // an instance field read from the class

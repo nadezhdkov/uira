@@ -680,7 +680,8 @@ public final class Checker {
             return;
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
-            if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            boolean sub = module.isSubclass(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
+            if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
             if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
                 report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
                 return;
@@ -1558,7 +1559,9 @@ public final class Checker {
     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
         if (param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
-        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList() && p.args().isEmpty()) return listMayFlowTo(p.cls());
+        // A read-only `[T]` goes to `Object` or `Iterable` (raw or typed: `assign` compares the type arguments); a typed `List<T>` is
+        // matched too, so `assign` can say why a view is not a `MutList[T]`.
+        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList()) return listMayFlowTo(p.cls()) || !p.args().isEmpty() && p.cls().equals(Ty.LIST);
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
     }

@@ -24,3 +24,6 @@ class demo.gen.Generic
     return nonnull
   field nothing Ljava/lang/String;
     type nonnull
+  fn maybeNames ()Ljava/util/List;
+    return<01> nullable
+    param 00 nullable

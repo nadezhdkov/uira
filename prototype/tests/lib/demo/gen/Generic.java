@@ -46,6 +46,12 @@ public final class Generic {
     public int size = 3;
     public String name = "gen";
 
+    /** Null, for a field initialiser that is not a constant. */
+    public static String nothing() { return null; }
+
+    /** A typed `Iterable` parameter: a read-only `[String]` may be passed. */
+    public static String joinAll(Iterable<String> xs) { return String.join("+", xs); }
+
     public static Generic make() { return new Generic(); }
 
     public static void setLabel(String s) { label = s; }

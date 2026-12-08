@@ -6,4 +6,6 @@ start
 changed
 1.0
 a
+null, as the JVM resolves it
+a+b
 3 gen

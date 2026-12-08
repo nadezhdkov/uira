@@ -1,0 +1,5 @@
+package ok
+import demo.gen.Generic
+fn f() -> String {
+    return Generic.annotated
+}
