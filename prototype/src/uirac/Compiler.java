@@ -36,6 +36,10 @@ public final class Compiler {
         List<Ir.File> files = new ArrayList<>();
         for (Checker c : checkers) files.add(c.check());
         for (Checker c : checkers) diags.addAll(c.diags());
+        // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
+        if (diags.isEmpty())
+            for (Ir.File f : files)
+                for (String p : IrVerifier.verify(f)) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
         diags.addAll(java.diags);
         List<String> order = sources.stream().map(Source::name).toList();
         diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))

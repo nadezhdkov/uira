@@ -1,0 +1,65 @@
+import java.util.*;
+import uirac.*;
+
+/** The verifier must accept what the checker builds (every other test compiles through it) and reject each way an IR can be wrong. */
+public final class IrVerifierTest {
+    static int passed, failed;
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    static final Ty STR = Ty.STRING, NSTR = new Ty.Ref("java/lang/String", true), INT = Ty.Prim.INT, BOOL = Ty.Prim.BOOL, UNIT = Ty.Prim.UNIT;
+
+    static Ir.File file(Ty ret, List<Ir.Param> ps, Ir.Stmt... body) {
+        return new Ir.File("t", "TFile", List.of(new Ir.Fn("", "f", ps, ret, List.of(body))));
+    }
+    static Ir.Lit i(int v) { return new Ir.Lit(v, INT); }
+    static Ir.Param p(String n, Ty t) { return new Ir.Param(n, t); }
+
+    static void rejects(String what, String fragment, Ir.File f) {
+        List<String> problems = IrVerifier.verify(f);
+        that(problems.stream().anyMatch(s -> s.contains(fragment)), what + ": expected a problem containing `" + fragment + "`, got " + problems);
+    }
+
+    public static void main(String[] a) {
+        // Valid programs, so a verifier that rejects everything cannot pass.
+        that(IrVerifier.verify(file(INT, List.of(p("x", INT)), new Ir.Return(new Ir.Bin("+", new Ir.Local("x", 0, INT), i(1), INT)))).isEmpty(), "x + 1 is valid");
+        that(IrVerifier.verify(file(UNIT, List.of())).isEmpty(), "an empty Unit function is valid");
+        that(IrVerifier.verify(file(STR, List.of(p("s", NSTR)),
+                new Ir.If(new Ir.Bin("==", new Ir.Local("s", 0, NSTR), new Ir.Lit(null, Ty.Prim.NULL), BOOL), List.of(new Ir.Return(new Ir.Lit("none", STR))), List.of()),
+                new Ir.Return(new Ir.Local("s", 0, STR)))).isEmpty(), "a ?String narrowed to String after a null check is valid");
+
+        rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
+        rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
+        rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+        rejects("a ?T returned as T", "returns ?String from a function returning String", file(STR, List.of(p("s", NSTR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+        rejects("a missing return", "can end without a return", file(INT, List.of()));
+        rejects("a return without a value", "without a value", file(INT, List.of(), new Ir.Return(null)));
+        rejects("a value returned from Unit", "returning Unit", file(UNIT, List.of(), new Ir.Return(i(1))));
+        rejects("code after a return", "after a `return`", file(INT, List.of(), new Ir.Return(i(1)), new Ir.Return(i(2))));
+        rejects("a let on a parameter slot", "belongs to a parameter", file(UNIT, List.of(p("x", INT)), new Ir.Let("y", 0, INT, i(1))));
+        rejects("a let reusing a live slot", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("x", 0, INT, i(1)), new Ir.Let("y", 0, INT, i(2))));
+        rejects("a let with the wrong type", "initialised with", file(UNIT, List.of(), new Ir.Let("x", 0, INT, new Ir.Lit("s", STR))));
+        rejects("a literal whose type lies", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit("s", INT))));
+        rejects("an if on an Int", "not Bool", file(UNIT, List.of(), new Ir.If(i(1), List.of(), List.of())));
+        rejects("+ on Bool", "is not Int, Int", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("+", new Ir.Lit(true, BOOL), i(1), INT))));
+        rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
+        rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));
+        rejects("a virtual call with no receiver", "has no receiver", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", null, List.of(), INT, false))));
+        rejects("a static call with a receiver", "has a receiver", file(UNIT, List.of(p("s", STR)),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", new Ir.Local("s", 0, STR), List.of(new Ir.Local("s", 0, STR)), INT, false))));
+        rejects("a call on a ?String", "can be null", file(UNIT, List.of(p("s", NSTR)),
+                new Ir.Do(new Ir.Call("virtual", "java/lang/String", "length", "()I", new Ir.Local("s", 0, NSTR), List.of(), INT, false))));
+        rejects("a call with the wrong number of arguments", "takes 1 arguments", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(), INT, false))));
+        rejects("an argument of the wrong kind", "argument 0", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(i(1)), INT, false))));
+        rejects("a call whose type is not its descriptor's", "returns I", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Lit("1", STR)), STR, false))));
+        rejects("checked on a primitive", "checked", file(UNIT, List.of(),
+                new Ir.Do(new Ir.Call("static", "java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", null, List.of(new Ir.Lit("1", STR)), INT, true))));
+        rejects("a parameter of type Unit", "parameter `u`", file(UNIT, List.of(p("u", UNIT))));
+
+        System.out.println("IrVerifierTest: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}

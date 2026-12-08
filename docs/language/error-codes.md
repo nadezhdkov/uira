@@ -43,6 +43,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0304 | A member is read from a `?T` (it can be null) |
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
+| U0999 | Internal compiler error: the IR verifier found an invalid IR (a bug in `uirac`, never a mistake in the program) |
 | U0901 | Not supported yet (the message names the milestone) |
 | U0503 | A file name cannot become a Java class name (`x.y.uira`, a leading digit) |
 | U0502 | A `private` function is imported or called from another file |
