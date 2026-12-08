@@ -14,6 +14,9 @@ public final class RunTest {
     static int passed, failed;
     static Path jdk21, tests, m1, rtClasses;
     static String lib;
+    static List<Path> extraStubs = List.of();          // `corpus` mode: the stubs every case is compiled with
+
+    static List<Path> classpath() { return Arrays.stream(lib.split(File.pathSeparator)).filter(s -> !s.isEmpty()).map(Path::of).toList(); }
 
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
 
@@ -23,7 +26,7 @@ public final class RunTest {
     }
 
     static void runCase(String label, Path dir, Path[] made) throws Exception {
-        List<Path> stubs = new ArrayList<>();
+        List<Path> stubs = new ArrayList<>(extraStubs);
         if (Files.exists(dir.resolve("stubs.txt"))) for (String l : Files.readAllLines(dir.resolve("stubs.txt"))) if (!l.isBlank()) stubs.add(tests.resolve(l.trim()));
         Path out = Files.createTempDirectory("uirarun");
         made[0] = out;
@@ -31,7 +34,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, List.of(Path.of(lib)), stubs, false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, jdk21, classpath(), stubs, false); } finally { System.setErr(oldErr); }
         if (code != 0) { that(false, label + ": does not compile:\n" + cerr); return; }
         String entryPkg;
         Path mainFile;
@@ -62,7 +65,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, List.of(Path.of(lib)), List.of(), false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, jdk21, classpath(), extraStubs, false); } finally { System.setErr(oldErr); }
         try {
         List<String> got = new ArrayList<>();
         var m = java.util.regex.Pattern.compile("(?m)^(\\S+?):(\\d+):\\d+: error\\[(U\\d+)\\]").matcher(cerr.toString());
@@ -78,7 +81,20 @@ public final class RunTest {
         try (var walk = Files.walk(dir)) { for (Path p : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) Files.deleteIfExists(p); }
     }
 
+    /** `RunTest corpus JDK DIR RT CLASSPATH STUBS`: only the cases a corpus lists as passing (`DIR/passing.txt`, `DIR/passing-bad.txt`), against a classpath and stubs (path-separated). */
+    static void corpus(String[] a) throws Exception {
+        jdk21 = Path.of(a[1]); Path dir = Path.of(a[2]); rtClasses = Path.of(a[3]); lib = a[4];
+        extraStubs = Arrays.stream(a[5].split(File.pathSeparator)).filter(s -> !s.isEmpty()).map(Path::of).toList();
+        String name = dir.getFileName().toString();
+        Path list = dir.resolve("passing.txt"), badList = dir.resolve("passing-bad.txt");
+        if (Files.exists(list)) for (String c : Files.readAllLines(list)) if (!c.isBlank()) runCase(name + "/" + c.trim(), dir.resolve("ok").resolve(c.trim()));
+        if (Files.exists(badList)) for (String c : Files.readAllLines(badList)) if (!c.isBlank()) badCase(name + "/bad/" + c.trim(), dir.resolve("bad").resolve(c.trim()));
+        System.out.println("RunTest corpus " + name + ": " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+
     public static void main(String[] a) throws Exception {
+        if (a[0].equals("corpus")) { corpus(a); return; }
         jdk21 = Path.of(a[0]); tests = Path.of(a[1]); m1 = Path.of(a[2]); rtClasses = Path.of(a[3]); lib = a[4];
         try (var dirs = Files.list(tests.resolve("run"))) {
             for (Path d : (Iterable<Path>) dirs.sorted()::iterator) runCase("run/" + d.getFileName(), d);

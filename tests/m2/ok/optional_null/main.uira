@@ -1,0 +1,9 @@
+// case: optional_null. A @NonNull Optional that is null is a broken contract, not an empty Optional.
+package optional_null
+
+import fx.Hostile
+
+fn main() {
+    let o = Hostile.nullOptional()
+    println("never {o.isPresent()}")
+}

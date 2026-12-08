@@ -3,8 +3,9 @@
 #   ok/<case>/       *.uira, expected.out; optional expected.exit (default 0) and expected.stderr (a fragment stderr must contain)
 #   bad/<case>/      *.uira, expect: one `CODE file:line` per line; the compiler must print exactly these errors
 # Every .uira starts with a `// case:` line (ok) or is covered by `expect` (bad); every code is defined in docs/language/error-codes.md.
-cd "$(dirname "$0")" || exit 2
-codes=../../docs/language/error-codes.md
+here=$(cd "$(dirname "$0")" && pwd)
+cd "${1:-$here}" || exit 2
+codes=$here/../../docs/language/error-codes.md
 fail=0
 err() { echo "corpus: $*"; fail=1; }
 

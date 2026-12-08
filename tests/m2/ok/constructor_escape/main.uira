@@ -1,0 +1,18 @@
+// case: constructor_escape. A Java superclass constructor calls an overridden method before the Uira subclass has set its fields: the non-null field is never observed unset.
+package constructor_escape
+
+import fx.Constructors
+
+class Named : Constructors {
+    let name: String
+    init() {
+        super()
+        name = "set"
+    }
+    override fn init() { Constructors.observed = name }
+}
+
+fn main() {
+    Named()
+    println("never")
+}

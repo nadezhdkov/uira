@@ -3,7 +3,7 @@ JAVAC ?= javac
 JAVA  ?= java
 OUT   := build/fixtures
 
-.PHONY: help fixtures bytecode roundtrip corpus m1 clean
+.PHONY: help fixtures bytecode roundtrip corpus m1 m2 clean
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
@@ -93,3 +93,12 @@ roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar -d $(RT)/annots prototype/tests/multi/ok/annotations
 	$(JAVAC) --release 21 -cp $(RT)/annots:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/AnnotCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/annots:$(RT)/rt:$(RT)/lib.jar AnnotCaller
+
+m2: fixtures roundtrip ## The M2 gate: the M2 corpus (adversarial Java fixtures called from Uira) against fx-lib. Fails while any case is pending
+	@tests/m1/check.sh tests/m2
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest corpus $(JDK21) tests/m2 $(RT)/rt build/fx-lib.jar:build/uira-ref.jar fixtures/stubs/fx.stub
+	@ok=$$(ls tests/m2/ok | wc -l); okpass=$$(grep -c . tests/m2/passing.txt); bad=$$(ls tests/m2/bad | wc -l); badpass=$$(grep -c . tests/m2/passing-bad.txt); \
+	echo "M2 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
+	pending=$$(for c in $$(ls tests/m2/ok); do grep -qx $$c tests/m2/passing.txt || printf '%s ' $$c; done); \
+	pendingbad=$$(for c in $$(ls tests/m2/bad); do grep -qx $$c tests/m2/passing-bad.txt || printf '%s ' $$c; done); \
+	if [ -n "$$pending$$pendingbad" ]; then echo "M2 gate NOT passed. Pending: $$pending$$pendingbad"; exit 1; fi; echo "M2 gate passed."
