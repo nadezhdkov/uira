@@ -1,0 +1,6 @@
+# The same disagreement, written on purpose.
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.NullReturns
+  fn honest ()Ljava/lang/String;
+    return nullable override

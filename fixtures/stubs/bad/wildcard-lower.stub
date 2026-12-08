@@ -1,0 +1,7 @@
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Wildcards
+  fn fill (Ljava/util/List;)V
+    param 0<0>? nonnull
+  fn numbers ()Ljava/util/List;
+    return? nonnull
