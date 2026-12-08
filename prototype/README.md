@@ -25,7 +25,7 @@ same package, then imports. `import pkg.name` brings a function of another packa
 (U0208 when it is neither). A file `order_items.uira` becomes the class `OrderItemsFile` of its package (U0501 when two files collide).
 `private` is a private static method; everything else is public (module-internal is public until the compiler-only marker of ADR 0004 exists).
 All files are prepared (imports, signatures) before any body is checked, so forward and mutual references work in any file order. A file that
-does not parse is reported and the others are still checked. Diagnostics are sorted by file, line, column and code.
+does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
 
 ## The stages
 
@@ -41,8 +41,8 @@ does not parse is reported and the others are still checked. Diagnostics are sor
 ## Tests
 
 `tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
-`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (9 checks); the 11 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
-`tests/java/CompilerTest.java` (46 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
+`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
 code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
 
 ## Known shortcuts

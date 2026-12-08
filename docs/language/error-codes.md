@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0207, U0208, U0301, U0304, U0305, U0401 to U0404, U0501, U0502 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0207, U0208, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -44,5 +44,6 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0901 | Not supported yet (the message names the milestone) |
+| U0503 | A file name cannot become a Java class name (`x.y.uira`, a leading digit) |
 | U0502 | A `private` function is imported or called from another file |
-| U0501 | Two files map to the same file class, or a declared type uses a reserved name |
+| U0501 | Two files map to the same file class, a file class already exists on the classpath, or a declared type uses a reserved name |

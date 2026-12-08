@@ -1,0 +1,1478 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-multifile/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25434-8dda-7523-a0da-301bcb74936c
+--------
+user
+Round 15, from Claude. PR #13 (branch feat/multifile, /home/hope/Documents/projects/uira-multifile): M1 plan PR 2, multi-file name resolution in
+the Java 25 prototype. Read prototype/src/uirac/{Module,Compiler,Checker,Main}.java, prototype/tests/multi/**, CompilerTest.java, and ADR 0004.
+Hostile review, concrete failing programs only:
+1. Visibility (ADR 0004: pub / module-internal / private=file-local): holes? (a private fn shadowed by a same-named public one in the same
+   package, import of a name that is both a Uira function and a Java class, import then local declaration with same name, `private` and `pub`
+   fn with the same name in two files of the package, a private fn in file A and an import of the same name in file B).
+2. Resolution order and determinism: package names that are prefixes of class names, an import whose package part is empty, file class name
+   collisions that differ only by case or by `_`/`-`, Windows separators, two source roots, a file named `x.y.uira`, a `main` per file,
+   a file class name that clashes with a Java class named in the same package (`Foo` vs `FooFile`), non-ASCII.
+3. Passes: any path where a Checker reads a FnSym.sig that is still null (NPE) — e.g. a function whose type fails to resolve, an imported fn from a file whose
+   parse failed, a duplicate whose sig is never set. Crash = bug (the compiler must never crash on bad input).
+4. Tests that pass vacuously; the 5 changes before merge, ordered, marking BLOCKING ones.
+Max ~450 words. End with BLOCKING / NON-BLOCKING.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the resolver, visibility rules, and tests, then probe suspected failures with concrete programs.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "pwd && rg --files -g AGENTS.md -g '*0004*' -g '*CompilerTest*' -g 'Module.java' -g 'Compiler.java' -g 'Checker.java' -g 'Main.java' -g 'SKILL.md' /home/hope/Documents/projects/uira-multifile /home/hope/.agents/skills/onboard-repo" in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+/home/hope/Documents/projects/uira-multifile/rounds
+/home/hope/.agents/skills/onboard-repo/SKILL.md
+/home/hope/Documents/projects/uira-multifile/docs/decisions/0004-visibility.md
+/home/hope/Documents/projects/uira-multifile/prototype/src/uirac/Module.java
+/home/hope/Documents/projects/uira-multifile/prototype/src/uirac/Checker.java
+/home/hope/Documents/projects/uira-multifile/prototype/src/uirac/Compiler.java
+/home/hope/Documents/projects/uira-multifile/prototype/src/uirac/Main.java
+/home/hope/Documents/projects/uira-multifile/prototype/tests/java/CompilerTest.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat /home/hope/.agents/skills/onboard-repo/SKILL.md' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+---
+name: onboard-repo
+description: Get oriented in an unfamiliar repository before changing it: rules, environment, real commands, layout, baseline tests.
+---
+
+# Onboard a repository
+
+Goal: in a few minutes, know how to build, test and change this project
+safely, and say so in a short brief. Read; do not edit anything during onboarding.
+
+## 1. Rules first
+
+Read whichever exist: `AGENTS.md`, `CLAUDE.md` (and files it imports with
+`@`), `CONTRIBUTING.md`, `README.md`, `.claude/rules/`, the PR template.
+Note hard rules (branching, worktrees, commit style, forbidden actions).
+
+## 2. Environment
+
+- `ctk doctor .` — toolchain pins vs installed versions, dependencies vs lockfile.
+- `ctk lsp .` — languages, and whether their language servers are ready.
+  Prefer go-to-definition and references over grep once they are.
+
+## 3. Commands
+
+Find the real build, test, lint and run commands — in this order of trust:
+CI workflows (`.github/workflows/`, `.gitlab-ci.yml`), then task runners
+(`Makefile`, `justfile`, `package.json` scripts, `pyproject.toml`,
+`Taskfile.yml`, project scripts), then the README. CI is what must pass.
+
+## 4. Layout
+
+Start from `ctk map` (files and their central symbols, within a line budget)
+and open only what it points to. Then note:
+
+- Top-level directories and what each holds (one line each).
+- Entry points (main modules, servers, CLI, scenes) and the main data flow.
+- Where tests live and how they map to source.
+- Generated or vendored directories that must not be edited.
+Use `ctk map --uses NAME` to find where something is handled instead of reading files in turn.
+
+## 5. Baseline
+
+Run the test suite (or the fastest meaningful subset) through
+`ctk runq -- <command>` and record the result. Failures that exist before you
+change anything are important context — never "fix" them silently.
+
+## 6. Brief
+
+Reply with at most ~25 lines:
+
+```
+Project: <what it is, stack>
+Rules: <the ones that constrain how to work>
+Commands: build `…` · test `…` · lint `…` · run `…`
+Environment: <ctk doctor / ctk lsp findings, or "ok">
+Layout: <key directories and entry points>
+Baseline: <N passed / M failed (pre-existing: …)>
+Unknowns: <what still needs an answer>
+```
+
+If the project has no `AGENTS.md`/`CLAUDE.md` and the user wants one, offer
+to write it from this brief — but ask first; it is a change to their repository.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'ls -a ..; cat ../prototype/src/uirac/Module.java ../prototype/src/uirac/Compiler.java ../docs/decisions/0004-visibility.md' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+.
+..
+.claude
+.git
+.github
+.gitignore
+CHARTER.md
+CLAUDE.md
+LICENSE
+Makefile
+NAMES.md
+README.md
+build
+changelog
+docs
+experiments
+fixtures
+prototype
+rounds
+tests
+package uirac;
+
+import java.util.*;
+
+/**
+ * Everything the compiler knows about the program being compiled, across files: the units, the top-level functions of each package, and
+ * their signatures. A module is one compilation (ADR 0004): `pub` and module-internal functions are visible to every file of it,
+ * `private` ones only to their own file.
+ */
+public final class Module {
+    /** A source file after parsing. `className` is the file class of ADR 0002: `orders.uira` is `OrdersFile`. */
+    public record Unit(String fileName, Syntax.File ast, String className) {
+        public String pkg() { return ast.pkg(); }
+        public String internalName() { return ast.pkg().replace('.', '/') + "/" + className; }
+    }
+
+    /** A top-level function: where it is, what it is called, who may see it, and its signature (filled in by the checker). */
+    public static final class FnSym {
+        final Unit unit;
+        final Syntax.Fn ast;
+        Ir.Fn sig;
+        FnSym(Unit unit, Syntax.Fn ast) { this.unit = unit; this.ast = ast; }
+        boolean isPrivate() { return ast.vis().equals("private"); }
+    }
+
+    final List<Unit> units = new ArrayList<>();
+    private final Map<String, Map<String, FnSym>> byPackage = new HashMap<>();
+    private final Map<Syntax.Fn, FnSym> symOf = new IdentityHashMap<>();
+    final List<Diag> diags = new ArrayList<>();
+
+    static String fileClassName(String fileName) {
+        String base = fileName.substring(fileName.lastIndexOf('/') + 1);
+        base = base.contains(".") ? base.substring(0, base.lastIndexOf('.')) : base;
+        StringBuilder b = new StringBuilder();
+        boolean up = true;
+        for (char c : base.toCharArray()) {                  // `order_items` is `OrderItemsFile`
+            if (c == '_' || c == '-') { up = true; continue; }
+            b.append(up ? Character.toUpperCase(c) : c);
+            up = false;
+        }
+        return b + "File";
+    }
+
+    /** Adds a parsed file; reports two files of one package that would become the same class (U0501). */
+    void add(String fileName, Syntax.File ast) {
+        Unit u = new Unit(fileName, ast, fileClassName(fileName));
+        for (Unit o : units)
+            if (o.pkg().equals(u.pkg()) && o.className().equals(u.className()))
+                diags.add(new Diag("U0501", 1, 1, "`" + fileName + "` and `" + o.fileName() + "` are both the class `" + u.pkg() + "." + u.className() + "`",
+                        "rename one of the files", fileName));
+        units.add(u);
+    }
+
+    /** Declares every top-level function; a second declaration of a name in a package is U0207 and is not visible to anyone. */
+    void declare() {
+        for (Unit u : units) {
+            Map<String, FnSym> pkg = byPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.Fn fn : u.ast().fns()) {
+                FnSym s = new FnSym(u, fn);
+                symOf.put(fn, s);
+                FnSym old = pkg.get(fn.name());
+                if (old != null && !(old.isPrivate() && old.unit != u) && !(s.isPrivate() && old.unit != u)) {
+                    diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName()));
+                    continue;
+                }
+                if (old == null) pkg.put(fn.name(), s);
+            }
+        }
+    }
+
+    boolean hasPackage(String pkg) { return byPackage.containsKey(pkg); }
+    FnSym symOf(Syntax.Fn fn) { return symOf.get(fn); }
+
+    /** The function `name` of `pkg`, or null. Visibility is the caller's business. */
+    FnSym lookup(String pkg, String name) {
+        Map<String, FnSym> m = byPackage.get(pkg);
+        return m == null ? null : m.get(name);
+    }
+}
+package uirac;
+
+import java.util.*;
+
+/** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+public final class Compiler {
+    public record Source(String name, String text) {}
+    public record Result(List<Ir.File> files, List<Diag> diags) {}
+
+    private Compiler() {}
+
+    /**
+     * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
+     * Files are processed in the order given and diagnostics are sorted by file, line and column, so the output is deterministic.
+     */
+    public static Result compile(List<Source> sources, JavaIndex java) {
+        Module module = new Module();
+        List<Diag> diags = new ArrayList<>();
+        for (Source s : sources) {
+            try { module.add(s.name(), Parser.parse(s.text())); }
+            catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
+        }
+        module.declare();
+        diags.addAll(module.diags);
+        List<Checker> checkers = new ArrayList<>();
+        for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
+        for (Checker c : checkers) c.prepare();          // imports and signatures of every file first
+        List<Ir.File> files = new ArrayList<>();
+        for (Checker c : checkers) files.add(c.check());
+        for (Checker c : checkers) diags.addAll(c.diags());
+        diags.addAll(java.diags);
+        List<String> order = sources.stream().map(Source::name).toList();
+        diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
+                .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
+        return new Result(files, diags);
+    }
+}
+# 0004: Visibility and modules
+
+Status: PROVISIONAL.
+
+## Decision
+- A **module** is a build artifact; a package is a namespace. Words: `pub` and `private` (file-local at the top level,
+  class-local inside a class).
+- Defaults: top-level and concrete methods module-internal; record components public and read-only; class fields
+  private; interface requirements public. Visibility is capped by the containing type.
+- The JVM has no artifact-wide visibility, so module-internal members are emitted public with a compiler-only marker
+  that other compilations read and enforce.
+
+## Consequence
+Todo: define module identity and how the marker is kept in class files. A Java caller in another artifact can call a
+module-internal member directly (it is public in the class file; no reflection is needed), ignoring the marker; the
+language does not promise to stop it, only to stop its own code.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat ../prototype/src/uirac/Main.java ../prototype/tests/java/CompilerTest.java; rg --files ../prototype/tests/multi; cat ../CLAUDE.md' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+package uirac;
+
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * uirac [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT file.uira
+ *
+ * M0 prototype: the smallest compiler that reads Java the way ADR 0001 says and writes the ABI of ADR 0002.
+ * Exit code: 0 compiled, 1 diagnostics, 2 usage.
+ */
+public final class Main {
+    public static void main(String[] a) throws Exception {
+        Path jdk = null, out = null, src = null;
+        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        boolean ir = false;
+        for (int k = 0; k < a.length; k++) {
+            switch (a[k]) {
+                case "--jdk" -> jdk = Path.of(a[++k]);
+                case "--cp" -> cp.add(Path.of(a[++k]));
+                case "--stub" -> stubs.add(Path.of(a[++k]));
+                case "--ir" -> ir = true;
+                case "-d" -> out = Path.of(a[++k]);
+                default -> src = Path.of(a[k]);
+            }
+        }
+        if (src == null || out == null || jdk == null) { System.err.println("usage: uirac --jdk <target JDK home> [--cp jar]... [--stub file]... [--ir] -d <out> file.uira"); System.exit(2); }
+        System.exit(run(src, out, jdk, cp, stubs, ir));
+    }
+
+    /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
+    public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
+        List<Compiler.Source> sources = new ArrayList<>();
+        if (Files.isDirectory(src)) {
+            try (var walk = Files.walk(src)) {
+                for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
+                    sources.add(new Compiler.Source(src.relativize(p).toString(), Files.readString(p)));
+            }
+            if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return 1; }
+        } else sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk);
+            for (Path p : cp) java.addClasspath(p);
+            for (Path s : stubs) java.addStub(s);
+            Compiler.Result r = Compiler.compile(sources, java);
+            if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
+            for (Ir.File ir : r.files()) {
+                if (printIr) System.out.print(Ir.print(ir));
+                Path target = out.resolve(ir.pkg().replace('.', '/')).resolve(ir.className() + ".class");
+                Files.createDirectories(target.getParent());
+                Files.write(target, Emitter.emit(ir));
+            }
+            return 0;
+        }
+    }
+}
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import uirac.Main;
+
+/** Every error code the prototype produces has a program that produces it, and nothing else. Runs on JDK 25. */
+public final class CompilerTest {
+    static int passed, failed;
+    static Path jdk21, tests;
+
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    /** Compiles `file`; returns the exit code and what the compiler printed to stderr. */
+    static Map.Entry<Integer, String> compile(String file, String... stubs) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try {
+            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21,
+                    List.of(Path.of(System.getProperty("lib"))), Arrays.stream(stubs).map(tests::resolve).toList(), false);
+        } finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
+    static Map.Entry<Integer, String> compileDir(Path dir) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))), List.of(), false); }
+        finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
+    static void rejects(String file, String code, int line, String... stubs) throws Exception {
+        var r = compile("bad/" + file + ".uira", stubs);
+        String errs = r.getValue();
+        long count = errs.lines().filter(l -> l.contains(": error[")).count();
+        that(r.getKey() == 1 && errs.contains("error[" + code + "]") && errs.contains(file + ".uira:" + line + ":") && count == 1,
+                file + ": exactly one error, " + code + " at line " + line + ", got:\n" + errs);
+    }
+
+    public static void main(String[] a) throws Exception {
+        jdk21 = Path.of(a[0]);
+        tests = Path.of(a[1]);
+
+        var ok = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/lib.stub");
+        that(ok.getKey() == 0 && ok.getValue().isEmpty(), "greetings.uira compiles with its stubs: " + ok.getValue());
+
+        // Without the stubs, the same program is rejected where a Java result is used as non-null.
+        var bare = compile("ok/greetings.uira");
+        that(bare.getKey() == 1 && bare.getValue().contains("error[U0304]") && bare.getValue().contains("error[U0301]"),
+                "without stubs every Java result is ?T: the same file fails with U0304 and U0301:\n" + bare.getValue());
+
+        rejects("nullable_receiver", "U0304", 3);
+        rejects("nullable_as_nonnull", "U0301", 3);
+        rejects("nullable_argument", "U0301", 3);
+        rejects("no_stub_chain", "U0304", 3);
+        rejects("null_into_nonnull", "U0301", 3);
+        rejects("type_mismatch", "U0202", 3);
+        rejects("missing_return", "U0210", 2);
+        rejects("unknown_name", "U0201", 3);
+        rejects("unknown_method", "U0203", 3);
+        rejects("always_false", "U0305", 3);
+        rejects("narrowing_lost", "U0304", 4);
+        rejects("int_overflow_literal", "U0102", 3);
+        rejects("syntax", "U0101", 2);
+        rejects("unsupported", "U0901", 2);
+        rejects("unreachable", "U0211", 4);
+        // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
+        rejects("not_in_target_jdk", "U0203", 3);
+        // The same program that failed for lack of a stub passes with it.
+        var chain = compile("bad/no_stub_chain.uira", "stubs/jdk.stub");
+        that(chain.getKey() == 0, "no_stub_chain compiles once the stub says trim() is non-null: " + chain.getValue());
+
+        // Stub diagnostics.
+        var conflict = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/conflict.stub", "stubs/lib.stub");
+        that(conflict.getKey() == 1 && conflict.getValue().contains("error[U0401]") && conflict.getValue().contains("jdk.stub:6") && conflict.getValue().contains("conflict.stub:5"),
+                "two stubs that disagree: U0401 naming both lines:\n" + conflict.getValue());
+        var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
+        that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
+
+        // Programs of several files: each folder under multi/bad has an `expect` file with one `CODE file:line` per error, and the
+        // compiler must print exactly those, in that order, every time.
+        try (var dirs = Files.list(tests.resolve("multi/bad"))) {
+            for (Path dir : (Iterable<Path>) dirs.sorted()::iterator) {
+                List<String> want = Files.readAllLines(dir.resolve("expect")).stream().filter(l -> !l.isBlank()).toList();
+                var first = compileDir(dir);
+                var second = compileDir(dir);
+                List<String> got = first.getValue().lines().filter(l -> l.contains(": error[")).map(l -> {
+                    String[] p = l.split(":", 3);
+                    return l.substring(l.indexOf("error[") + 6, l.indexOf(']', l.indexOf("error["))) + " " + p[0] + ":" + p[1];
+                }).toList();
+                that(first.getKey() == 1 && got.equals(want), "multi/bad/" + dir.getFileName() + ": expected " + want + ", got " + got + "\n" + first.getValue());
+                that(first.getValue().equals(second.getValue()), "multi/bad/" + dir.getFileName() + ": the diagnostics are the same on every run");
+            }
+        }
+        var multi = compileDir(tests.resolve("multi/ok/calls"));
+        that(multi.getKey() == 0 && multi.getValue().isEmpty(), "multi/ok/calls compiles: " + multi.getValue());
+
+        // The IR is what the golden file says.
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(buf, true));
+        int exit;
+        try { exit = Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
+                List.of(tests.resolve("stubs/jdk.stub"), tests.resolve("stubs/lib.stub")), true); }
+        finally { System.setOut(old); }
+        Path golden = tests.resolve("ok/greetings.ir");
+        that(exit == 0 && !buf.toString().isEmpty(), "--ir compiles and prints");
+        if ("1".equals(System.getenv("UIRA_BLESS"))) { Files.writeString(golden, buf.toString()); System.out.println("blessed " + golden + ": read `git diff`"); }
+        else that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
+
+        System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+../prototype/tests/multi/bad/one_bad_file_does_not_hide_others/expect
+../prototype/tests/multi/bad/one_bad_file_does_not_hide_others/b.uira
+../prototype/tests/multi/bad/one_bad_file_does_not_hide_others/a.uira
+../prototype/tests/multi/bad/private_same_package/expect
+../prototype/tests/multi/bad/private_same_package/b.uira
+../prototype/tests/multi/bad/private_same_package/a.uira
+../prototype/tests/multi/bad/same_file_class/expect
+../prototype/tests/multi/bad/private_import/expect
+../prototype/tests/multi/bad/private_import/b.uira
+../prototype/tests/multi/bad/private_import/a.uira
+../prototype/tests/multi/bad/same_file_class/b/order.uira
+../prototype/tests/multi/bad/duplicate_in_one_file/expect
+../prototype/tests/multi/bad/duplicate_in_one_file/a.uira
+../prototype/tests/multi/bad/needs_import/expect
+../prototype/tests/multi/bad/needs_import/b.uira
+../prototype/tests/multi/bad/needs_import/a.uira
+../prototype/tests/multi/bad/same_file_class/a/Order.uira
+../prototype/tests/multi/bad/duplicate_declaration/expect
+../prototype/tests/multi/bad/duplicate_declaration/b.uira
+../prototype/tests/multi/bad/duplicate_declaration/a.uira
+../prototype/tests/multi/bad/import_missing_function/a.uira
+../prototype/tests/multi/bad/import_missing_function/expect
+../prototype/tests/multi/bad/import_missing_function/b.uira
+../prototype/tests/multi/bad/unknown_import/expect
+../prototype/tests/multi/bad/unknown_import/a.uira
+../prototype/tests/multi/bad/nullable_across_files/b.uira
+../prototype/tests/multi/bad/nullable_across_files/a.uira
+../prototype/tests/multi/bad/nullable_across_files/expect
+../prototype/tests/multi/bad/arity_across_files/expect
+../prototype/tests/multi/bad/arity_across_files/b.uira
+../prototype/tests/multi/bad/arity_across_files/a.uira
+../prototype/tests/multi/ok/calls/util/more.uira
+../prototype/tests/multi/ok/calls/util/zlast.uira
+../prototype/tests/multi/ok/calls/util/sum.uira
+../prototype/tests/multi/ok/calls/app/even.uira
+../prototype/tests/multi/ok/calls/app/main.uira
+../prototype/tests/multi/ok/calls/app/odd.uira
+# Uira
+
+A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
+`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
+
+## Rules
+
+- Never work on `main`. Each task gets a branch `<type>/<slug>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`),
+  a worktree `../uira-<slug>` and a pull request. Do not merge a pull request: the owner does.
+- Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
+- Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
+  owner in Portuguese.
+- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
+  M0 exists. Every error has a code and, when possible, a `help` line.
+- No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
+- Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
+- `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
+- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat ../prototype/src/uirac/Checker.java' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/**
+ * Names, types and nullness. The rules checked here are the ones the round trip must prove (ADR 0001):
+ * a `?T` is never used as a `T`, a member is never read from a `?T`, and the result of a Java call is `?T` unless a stub says
+ * otherwise. `if x == null { return ... }` narrows `x` to `T` afterwards (flow typing, local variables only).
+ */
+public final class Checker {
+    private final JavaIndex java;
+    private final List<Diag> diags = new ArrayList<>();
+    private final Map<String, String> classes = new HashMap<>();          // simple name -> internal name
+    private final Module module;
+    private final Module.Unit unit;
+    private final Map<String, Module.FnSym> imported = new HashMap<>();   // Uira functions brought in by `import`
+    private String pkg, fileClass;
+
+    /** The variables in scope with their current type (narrowing replaces the entry) and slot. */
+    private static final class Env {
+        final Map<String, Ty> types = new HashMap<>();
+        final Map<String, Integer> slots = new HashMap<>();
+        int next;
+        Env copy() { Env e = new Env(); e.types.putAll(types); e.slots.putAll(slots); e.next = next; return e; }
+    }
+
+    public Checker(JavaIndex java, Module module, Module.Unit unit) {
+        this.java = java; this.module = module; this.unit = unit;
+        this.pkg = unit.pkg(); this.fileClass = unit.className();
+    }
+
+    public List<Diag> diags() { return diags; }
+
+    private void report(Diag d) { diags.add(d.withFile(unit.fileName())); }
+
+    /**
+     * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,
+     * so a function can call one that is defined later in the file, in another file, or in another package.
+     */
+    public void prepare() {
+        Syntax.File f = unit.ast();
+        // java.lang is implicit, as in Java.
+        for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        for (Import imp : f.imports()) {
+            String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
+            String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
+            Module.FnSym sym = module.lookup(owner, simple);
+            if (sym != null) {                                           // a function of the program being compiled
+                if (sym.isPrivate()) report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + sym.unit.fileName() + "`", "make it `pub` or move the code into that file"));
+                else imported.put(simple, sym);
+            } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
+                classes.put(simple, name.replace('.', '/'));
+            } else {
+                report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
+            }
+        }
+        for (Fn fn : f.fns()) {
+            List<Ir.Param> ps = new ArrayList<>();
+            for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
+            Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
+            module.symOf(fn).sig = new Ir.Fn(fn.vis(), fn.name(), ps, ret, List.of());
+        }
+    }
+
+    /** Second pass: the bodies. Call after `prepare` on every file. */
+    public Ir.File check() {
+        List<Ir.Fn> out = new ArrayList<>();
+        for (Fn fn : unit.ast().fns()) {
+            Ir.Fn sig = module.symOf(fn).sig;
+            Env env = new Env();
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+            List<Ir.Stmt> body = new ArrayList<>();
+            boolean terminates = block(fn.body(), env, sig.ret(), body);
+            if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+            out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
+        }
+        return new Ir.File(pkg, fileClass, out);
+    }
+
+    private Ty type(TypeRef t) {
+        return switch (t.name()) {
+            case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
+            case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
+            case "Unit" -> Ty.Prim.UNIT;
+            default -> {
+                String c = classes.get(t.name());
+                if (c == null) { report(Diag.at("U0201", t.pos(), "unknown type `" + t.name() + "`", "import it with `import some.package." + t.name() + "`")); yield Ty.Prim.ERROR; }
+                yield new Ty.Ref(c, t.nullable());
+            }
+        };
+    }
+
+    private Ty unsupported(Syntax.Pos p, String what) {
+        report(Diag.at("U0901", p, what + " is not supported yet (planned for M1)"));
+        return Ty.Prim.ERROR;
+    }
+
+    /** Checks statements in order; returns true when the block always returns. */
+    private boolean block(List<Stmt> stmts, Env env, Ty ret, List<Ir.Stmt> out) {
+        boolean terminates = false;
+        for (Stmt s : stmts) {
+            if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code after `return`")); return true; }
+            switch (s) {
+                case Let l -> {
+                    Ir.Expr init = expr(l.init(), env);
+                    Ty declared = l.type() == null ? null : type(l.type());
+                    Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
+                    if (declared != null) assign(declared, init.ty(), l.init().pos());
+                    if (ty == Ty.Prim.UNIT) { report(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
+                    if (env.types.containsKey(l.name())) report(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
+                    int slot = env.next++;
+                    env.types.put(l.name(), ty);
+                    env.slots.put(l.name(), slot);
+                    out.add(new Ir.Let(l.name(), slot, ty, init));
+                }
+                case Return r -> {
+                    if (r.value() == null) {
+                        if (ret != Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
+                        out.add(new Ir.Return(null));
+                    } else {
+                        Ir.Expr v = expr(r.value(), env);
+                        if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
+                        else assign(ret, v.ty(), r.value().pos());
+                        out.add(new Ir.Return(v));
+                    }
+                    terminates = true;
+                }
+                case Do d -> out.add(new Ir.Do(expr(d.expr(), env)));
+                case If i -> terminates |= ifStmt(i, env, ret, out);
+            }
+        }
+        return terminates;
+    }
+
+    private Ty nullUntyped(Let l) {
+        report(Diag.at("U0202", l.pos(), "`" + l.name() + "` is `null` with no type", "write the type, for example `let " + l.name() + ": ?String = null`"));
+        return Ty.Prim.ERROR;
+    }
+
+    private boolean ifStmt(If i, Env env, Ty ret, List<Ir.Stmt> out) {
+        Ir.Expr cond = expr(i.cond(), env);
+        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", i.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+        // `x == null` / `x != null` on a local nullable variable narrows it in one of the branches.
+        String narrowed = null; boolean nonNullWhenTrue = false;
+        if (i.cond() instanceof Bin b && (b.op().equals("==") || b.op().equals("!=")) && b.left() instanceof Name n && b.right() instanceof NullLit
+                && env.types.get(n.name()) instanceof Ty.Ref r && r.nullable()) {
+            narrowed = n.name(); nonNullWhenTrue = b.op().equals("!=");
+        }
+        Env thenEnv = env.copy(), elseEnv = env.copy();
+        if (narrowed != null) (nonNullWhenTrue ? thenEnv : elseEnv).types.put(narrowed, env.types.get(narrowed).withNullable(false));
+        List<Ir.Stmt> thenOut = new ArrayList<>(), elseOut = new ArrayList<>();
+        boolean thenEnds = block(i.then(), thenEnv, ret, thenOut);
+        boolean elseEnds = block(i.otherwise(), elseEnv, ret, elseOut);
+        out.add(new Ir.If(cond, thenOut, elseOut));
+        // After the `if`, a variable is non-null if the branch where it could be null always returns.
+        if (narrowed != null) {
+            boolean nullBranchEnds = nonNullWhenTrue ? elseEnds : thenEnds;
+            if (nullBranchEnds) env.types.put(narrowed, env.types.get(narrowed).withNullable(false));
+        }
+        env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
+        return thenEnds && elseEnds;
+    }
+
+    /** `to` must accept `from`. A `?T` is not a `T` (U0301). */
+    private void assign(Ty to, Ty from, Syntax.Pos at) {
+        if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
+            if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+            return;
+        }
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
+            if (!t.cls().equals(f.cls()) && !t.cls().equals("java/lang/Object")) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
+                    "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
+            return;
+        }
+        if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
+    }
+
+    private Ir.Expr expr(Expr e, Env env) {
+        switch (e) {
+            case IntLit l -> {
+                if (l.value() > Integer.MAX_VALUE) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                return new Ir.Lit((int) l.value(), Ty.Prim.INT);
+            }
+            case StrLit l -> { return new Ir.Lit(l.value(), Ty.STRING); }
+            case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
+            case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
+            case Name n -> {
+                Ty t = env.types.get(n.name());
+                if (t == null) {
+                    report(Diag.at("U0201", n.pos(), "unknown name `" + n.name() + "`"));
+                    return new Ir.Lit(0, Ty.Prim.ERROR);
+                }
+                return new Ir.Local(n.name(), env.slots.get(n.name()), t);
+            }
+            case Bin b -> { return bin(b, env); }
+            case Call c -> { return call(c, env); }
+        }
+    }
+
+    private Ir.Expr bin(Bin b, Env env) {
+        Ir.Expr l = expr(b.left(), env), r = expr(b.right(), env);
+        Ty lt = l.ty(), rt = r.ty();
+        if (lt == Ty.Prim.ERROR || rt == Ty.Prim.ERROR) return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
+        switch (b.op()) {
+            case "+", "-" -> {
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.INT);
+            }
+            case "<", ">", "<=", ">=" -> {
+                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`"));
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+            }
+            default -> {   // == and !=
+                boolean ok = lt == rt && lt != Ty.Prim.UNIT
+                        || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
+                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls());
+                if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
+                    report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
+                else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
+                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+            }
+        }
+    }
+
+    private Ir.Expr call(Call c, Env env) {
+        List<Ir.Expr> args = new ArrayList<>();
+        for (Expr a : c.args()) args.add(expr(a, env));
+        boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
+
+        if (c.recv() == null) {                       // a function of the program: this file, this package, or an import
+            Module.FnSym sym = lookupFn(c.name(), c.pos());
+            if (sym == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+            Ir.Fn sig = sym.sig;
+            if (sig.params().size() != args.size()) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + sig.params().size() + " arguments, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            for (int k = 0; k < args.size(); k++) assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos());
+            StringBuilder d = new StringBuilder("(");
+            for (Ir.Param p : sig.params()) d.append(descriptor(p.ty()));
+            return new Ir.Call("static", sym.unit.internalName(), c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
+        }
+
+        // `Class.method(...)`: a static call, when the name is a class and not a variable.
+        if (c.recv() instanceof Name n && !env.types.containsKey(n.name()) && classes.containsKey(n.name())) {
+            String owner = classes.get(n.name());
+            return member(c, owner, null, args, bad, true);
+        }
+        Ir.Expr recv = expr(c.recv(), env);
+        if (recv.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        if (!(recv.ty() instanceof Ty.Ref r)) { report(Diag.at("U0202", c.pos(), "`" + recv.ty().show() + "` has no methods")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (r.nullable()) {
+            report(Diag.at("U0304", c.pos(), "`." + c.name() + "` on `" + recv.ty().show() + "`, which can be null",
+                    "check it first: `if x == null { return ... }`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        return member(c, r.cls(), recv, args, bad, false);
+    }
+
+    /**
+     * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
+     * Reports and returns null when there is none.
+     */
+    private Module.FnSym lookupFn(String name, Syntax.Pos at) {
+        for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return module.symOf(fn);   // includes private ones of this file
+        Module.FnSym samePkg = module.lookup(pkg, name);
+        if (samePkg != null && !samePkg.isPrivate()) return samePkg;
+        Module.FnSym imp = imported.get(name);
+        if (imp != null) return imp;
+        if (samePkg != null) { report(Diag.at("U0502", at, "`" + name + "` is private to `" + samePkg.unit.fileName() + "`")); return null; }
+        report(Diag.at("U0201", at, "unknown function `" + name + "`", "a function of another package needs `import package." + name + "`"));
+        return null;
+    }
+
+    private Ir.Expr member(Call c, String owner, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, boolean wantStatic) {
+        if (java.find(owner).isEmpty()) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!java.isPublic(owner)) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        List<JavaIndex.Method> candidates = new ArrayList<>();
+        for (JavaIndex.Method m : java.methods(owner, c.name()))
+            if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
+        if (candidates.isEmpty()) {
+            report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
+        // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
+        List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
+            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty())) return false;
+            return true;
+        }).toList();
+        if (fit.size() != 1) {
+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+                    + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        JavaIndex.Method m = fit.get(0);
+        for (int k = 0; k < args.size(); k++) assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos());
+        // The symbolic owner is the class the program names (Java's qualifying type), not the class that declares the method:
+        // the declaring class can be package-private while the public subclass is not.
+        boolean ownerIface = java.isInterface(owner);
+        String kind = wantStatic ? (ownerIface ? "static-interface" : "static") : ownerIface ? "interface" : "virtual";
+        return new Ir.Call(kind, owner, m.name(), m.desc(), recv, args, m.ret(), m.retChecked());
+    }
+
+    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+    private static boolean sameShape(Ty param, Ty arg) {
+        if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
+        return param == arg;
+    }
+
+    static String descriptor(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> "I"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
+            case Ty.Ref r -> "L" + r.cls() + ";";
+        };
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat ../Makefile; rg --files ../build | head -30; find ../prototype/tests/multi -type f -exec cat {} +; ls /usr/lib/jvm; cat ../prototype/src/uirac/Emitter.java' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+JAVAC ?= javac
+JAVA  ?= java
+OUT   := build/fixtures
+
+.PHONY: help fixtures bytecode roundtrip corpus clean
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+	@rm -rf $(OUT) && mkdir -p $(OUT)
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs -name '*.java')
+	$(JAVA) -cp $(OUT) CallUira
+	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
+	$(JAVA) -cp $(OUT) StubTest fixtures/stubs
+
+JAVA25 ?= $(HOME)/.local/jdks/25/bin
+ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
+BC     := build/bytecode
+
+bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
+	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
+	$(JAVAC) --release 21 -d $(BC)/rt fixtures/abi-ref/uira/rt/Nullable.java fixtures/abi-ref/uira/rt/NonNull.java fixtures/abi-ref/uira/rt/Rune.java
+	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
+	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
+	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
+	$(JAVA25)/java -cp $(BC)/tools25 CfaEmitter $(BC)/cfa
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
+	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
+	@tests/m1/check.sh
+
+clean: ## Remove build output
+	rm -rf build
+
+JDK21 ?= /usr/lib/jvm/java-21-openjdk
+RT    := build/roundtrip
+
+roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
+	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
+	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	$(JAVAC) --release 21 -d $(RT)/rt fixtures/abi-ref/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
+	cd $(RT)/libclasses && jar --create --file ../lib.jar demo
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java
+	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
+	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib.jar Caller
+	mkdir -p $(RT)/multi
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/calls
+	$(JAVAC) --release 21 -cp $(RT)/multi:$(RT)/rt -d $(RT)/test prototype/tests/java/MultiCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/multi:$(RT)/rt MultiCaller
+package app
+
+import util.total
+
+// `total` comes from another package by import; `double` and `viaHidden` are not imported and not used here.
+pub fn run() -> Int {
+    return total(3, 4) + localHelper()
+}
+
+fn localHelper() -> Int {
+    return 10
+}
+package app
+
+// Mutual recursion across two files of one package, with no import between them.
+pub fn even(n: Int) -> Bool {
+    if n == 0 { return true }
+    return odd(n - 1)
+}
+package app
+
+pub fn odd(n: Int) -> Bool {
+    if n == 0 { return false }
+    return even(n - 1)
+}
+package util
+
+pub fn total(a: Int, b: Int) -> Int {
+    return a + b
+}
+
+private fn hidden() -> Int {
+    return 1
+}
+
+pub fn viaHidden() -> Int {
+    return hidden()
+}
+package util
+
+pub fn fromLast() -> Int {
+    return 42
+}
+package util
+
+// Another file of the same package: `total` needs no import and is defined in a file read earlier.
+pub fn doubled(x: Int) -> Int {
+    return total(x, x)
+}
+
+// A forward reference to a function defined further down in another file of the package.
+pub fn later() -> Int {
+    return fromLast()
+}
+package dup
+pub fn helper() -> Int { return 1 }
+package dup
+pub fn helper() -> Int { return 2 }
+U0207 b.uira:2
+package dup
+fn helper() -> Int { return 1 }
+fn helper() -> Int { return 2 }
+U0207 a.uira:3
+package one
+private fn secret() -> Int { return 1 }
+pub fn open() -> Int { return secret() }
+package two
+import one.secret
+fn f() -> Int { return 1 }
+U0502 b.uira:2
+package one
+private fn secret() -> Int { return 1 }
+package one
+fn f() -> Int {
+    return secret()
+}
+U0502 b.uira:3
+package p
+import nowhere.Thing
+fn f() {}
+U0208 a.uira:2
+package p
+import q.nothing
+fn f() {}
+package q
+pub fn something() {}
+U0208 a.uira:2
+package one
+pub fn helper() -> Int { return 1 }
+package two
+fn f() -> Int {
+    return helper()
+}
+U0201 b.uira:3
+package p
+pub fn add(a: Int, b: Int) -> Int { return a + b }
+package p
+fn f() -> Int {
+    return add(1)
+}
+U0204 b.uira:3
+package p
+pub fn len(s: String) -> Int { return s.length() }
+package p
+fn f(s: ?String) -> Int {
+    return len(s)
+}
+U0301 b.uira:3
+package p
+pub fn one() -> Int { return 1 }
+package p
+pub fn two() -> Int { return 2 }
+U0501 b/order.uira:1
+package p
+fn f( -> Int {
+    return 1
+}
+package p
+fn g() -> Int {
+    return missing
+}
+U0101 a.uira:2
+U0201 b.uira:3
+default
+default-runtime
+java-17-openjdk
+java-21-openjdk
+java-8-openjdk
+package uirac;
+
+import java.lang.classfile.*;
+import java.lang.classfile.TypeAnnotation.*;
+import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
+import java.lang.constant.*;
+import java.lang.reflect.AccessFlag;
+import java.util.*;
+
+/** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
+public final class Emitter {
+    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
+    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, MATH = ClassDesc.of("java.lang.Math");
+
+    private Emitter() {}
+
+    public static byte[] emit(Ir.File f) {
+        ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(OBJECT);
+            for (Ir.Fn fn : f.fns()) function(cb, self, f, fn);
+        });
+    }
+
+    private static ClassDesc desc(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
+            case Ty.Ref r -> ClassDesc.ofInternalName(r.cls());
+        };
+    }
+
+    private static TypeAnnotation mark(Ty t, TargetInfo target) {
+        return TypeAnnotation.of(target, List.of(), Annotation.of(((Ty.Ref) t).nullable() ? NULLABLE : NONNULL));
+    }
+
+    private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
+        ClassDesc[] ps = fn.params().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps);
+        // `private` is file-local (a private method of the file class); everything else is public, module rules being the compiler's (ADR 0004).
+        cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
+            List<TypeAnnotation> marks = new ArrayList<>();
+            if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+            for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+            if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+            mb.withCode(c -> {
+                // Java can pass null to a `T` parameter: a public function checks before it uses it.
+                for (int k = 0; k < fn.params().size(); k++) {
+                    if (fn.params().get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
+                        c.aload(k).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
+                        c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                    }
+                }
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s);
+                if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
+            });
+        });
+    }
+
+    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s) {
+        switch (s) {
+            case Ir.Let l -> { expr(c, self, l.init()); store(c, l.ty(), l.slot()); }
+            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
+            case Ir.Return r -> {
+                if (r.value() == null) { c.return_(); return; }
+                expr(c, self, r.value());
+                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else c.ireturn();
+            }
+            case Ir.If i -> {
+                Label otherwise = c.newLabel(), end = c.newLabel();
+                cond(c, self, i.cond(), otherwise);
+                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t);
+                if (!i.otherwise().isEmpty()) {
+                    if (!terminates(i.then())) c.goto_(end);
+                    c.labelBinding(otherwise);
+                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t);
+                    c.labelBinding(end);
+                } else c.labelBinding(otherwise);
+            }
+        }
+    }
+
+    /** True when control cannot reach the end of the block: it ends in `return`, or in an `if` whose two branches both terminate. */
+    private static boolean terminates(List<Ir.Stmt> ss) {
+        if (ss.isEmpty()) return false;
+        return switch (ss.get(ss.size() - 1)) {
+            case Ir.Return r -> true;
+            case Ir.If i -> !i.otherwise().isEmpty() && terminates(i.then()) && terminates(i.otherwise());
+            default -> false;
+        };
+    }
+
+    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else c.istore(slot); }
+
+    private static void expr(CodeBuilder c, ClassDesc self, Ir.Expr e) {
+        switch (e) {
+            case Ir.Lit l -> {
+                if (l.value() == null) c.aconst_null();
+                else if (l.value() instanceof Boolean b) { if (b) c.iconst_1(); else c.iconst_0(); }
+                else c.loadConstant((ConstantDesc) l.value());
+            }
+            case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else c.iload(l.slot()); }
+            case Ir.Bin b -> {
+                switch (b.op()) {
+                    case "+", "-" -> {         // checked arithmetic (ADR 0005): overflow throws instead of wrapping
+                        expr(c, self, b.left()); expr(c, self, b.right());
+                        c.invokestatic(MATH, b.op().equals("+") ? "addExact" : "subtractExact", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                    }
+                    default -> {               // a comparison used as a value: 1 or 0
+                        Label no = c.newLabel(), end = c.newLabel();
+                        cond(c, self, b, no);
+                        c.iconst_1().goto_(end);
+                        c.labelBinding(no);
+                        c.iconst_0();
+                        c.labelBinding(end);
+                    }
+                }
+            }
+            case Ir.Call call -> {
+                if (call.recv() != null) expr(c, self, call.recv());
+                for (Ir.Expr a : call.args()) expr(c, self, a);
+                ClassDesc owner = ClassDesc.ofInternalName(call.owner());
+                MethodTypeDesc mt = MethodTypeDesc.ofDescriptor(call.desc());
+                switch (call.kind()) {
+                    case "static" -> c.invokestatic(owner, call.name(), mt, false);
+                    case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
+                    case "self" -> c.invokestatic(self, call.name(), mt, false);
+                    case "interface" -> c.invokeinterface(owner, call.name(), mt);
+                    default -> c.invokevirtual(owner, call.name(), mt);
+                }
+                if (call.checked()) {          // a stub promised non-null; Java does not enforce it
+                    c.dup().loadConstant(call.owner().replace('/', '.') + "." + call.name());
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
+        }
+    }
+
+    /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
+    private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
+        if (e instanceof Ir.Bin b && List.of("<", ">", "<=", ">=", "==", "!=").contains(b.op())) {
+            boolean nullOnRight = b.right() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            boolean nullOnLeft = b.left() instanceof Ir.Lit l && l.value() == null && l.ty() == Ty.Prim.NULL;
+            if (nullOnRight || nullOnLeft) {          // `x == null` and `null == x` are the same test
+                expr(c, self, nullOnRight ? b.left() : b.right());
+                if (b.op().equals("==")) c.ifnonnull(ifFalse); else c.ifnull(ifFalse);
+                return;
+            }
+            expr(c, self, b.left()); expr(c, self, b.right());
+            boolean refs = b.left().ty() instanceof Ty.Ref || b.left().ty() == Ty.Prim.NULL;
+            switch (b.op()) {
+                case "<" -> c.if_icmpge(ifFalse);
+                case ">" -> c.if_icmple(ifFalse);
+                case "<=" -> c.if_icmpgt(ifFalse);
+                case ">=" -> c.if_icmplt(ifFalse);
+                case "==" -> { if (refs) c.if_acmpne(ifFalse); else c.if_icmpne(ifFalse); }
+                default -> { if (refs) c.if_acmpeq(ifFalse); else c.if_icmpeq(ifFalse); }
+            }
+            return;
+        }
+        expr(c, self, e);
+        c.ifeq(ifFalse);
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The package symbol table keeps the first declaration even when it is private, so a later public function can become invisible to other files. I’m checking that case and filename handling. The prepare/check passes appear to initialize signatures even for duplicate declarations and unresolved types; I haven’t found a null-signature path.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'ls /home/hope/.local/jdks/25/bin; cat ../prototype/src/uirac/Parser.java | head -100; cat ../prototype/tests/java/MultiCaller.java; git -C .. status --short' in /home/hope/Documents/projects/uira-multifile/rounds
+ succeeded in 0ms:
+jar
+jarsigner
+java
+javac
+javadoc
+javap
+jcmd
+jconsole
+jdb
+jdeprscan
+jdeps
+jfr
+jhsdb
+jimage
+jinfo
+jlink
+jmap
+jmod
+jnativescan
+jpackage
+jps
+jrunscript
+jshell
+jstack
+jstat
+jstatd
+jwebserver
+keytool
+rmiregistry
+serialver
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/** Lexer and recursive-descent parser. Statements end at a newline or a `}`; the prototype reads them without separators. */
+public final class Parser {
+    private record Tok(String kind, String text, Pos pos) {}   // kind: id, int, str, p (punctuation), eof
+
+    @SuppressWarnings("serial")
+    public static final class ParseError extends RuntimeException {
+        final transient Diag diag;
+        ParseError(Diag d) { super(d.message()); diag = d; }
+        public Diag diag() { return diag; }
+    }
+
+    private final List<Tok> toks = new ArrayList<>();
+    private int i;
+
+    public static File parse(String src) {
+        Parser p = new Parser(src);
+        return p.file();
+    }
+
+    private Parser(String s) {
+        int line = 1, col = 1, n = s.length();
+        for (int k = 0; k < n; ) {
+            char c = s.charAt(k);
+            Pos pos = new Pos(line, col);
+            if (c == '\n') { line++; col = 1; k++; continue; }
+            if (Character.isWhitespace(c)) { col++; k++; continue; }
+            if (c == '/' && k + 1 < n && s.charAt(k + 1) == '/') { while (k < n && s.charAt(k) != '\n') k++; continue; }
+            if (Character.isLetter(c) || c == '_') {
+                int e = k; while (e < n && (Character.isLetterOrDigit(s.charAt(e)) || s.charAt(e) == '_')) e++;
+                toks.add(new Tok("id", s.substring(k, e), pos)); col += e - k; k = e; continue;
+            }
+            if (Character.isDigit(c)) {
+                int e = k; while (e < n && Character.isDigit(s.charAt(e))) e++;
+                toks.add(new Tok("int", s.substring(k, e), pos)); col += e - k; k = e; continue;
+            }
+            if (c == '"') {
+                StringBuilder b = new StringBuilder(); int e = k + 1;
+                while (e < n && s.charAt(e) != '"' && s.charAt(e) != '\n') {
+                    char d = s.charAt(e);
+                    if (d == '\\' && e + 1 < n) { e++; d = switch (s.charAt(e)) { case 'n' -> '\n'; case 't' -> '\t'; case '"' -> '"'; case '\\' -> '\\';
+                        default -> throw new ParseError(Diag.at("U0102", new Pos(line, col + e - k), "unknown escape `\\" + s.charAt(e) + "`")); }; }
+                    b.append(d); e++;
+                }
+                if (e >= n || s.charAt(e) != '"') throw new ParseError(Diag.at("U0102", pos, "unterminated string"));
+                toks.add(new Tok("str", b.toString(), pos)); col += e + 1 - k; k = e + 1; continue;
+            }
+            String two = k + 1 < n ? s.substring(k, k + 2) : "";
+            if (List.of("->", "==", "!=", "<=", ">=").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if ("(){}:,.+-<>=?".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+            throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
+        }
+        toks.add(new Tok("eof", "end of file", new Pos(line, col)));
+    }
+
+    private Tok peek() { return toks.get(i); }
+    private boolean is(String text) { Tok t = peek(); return !t.kind.equals("str") && !t.kind.equals("eof") && t.text.equals(text); }
+    private boolean accept(String text) { if (is(text)) { i++; return true; } return false; }
+    private Tok expect(String text) {
+        if (!is(text)) throw new ParseError(Diag.at("U0101", peek().pos, "expected `" + text + "`, found `" + peek().text + "`"));
+        return toks.get(i++);
+    }
+    private Tok ident() {
+        Tok t = peek();
+        if (!t.kind.equals("id")) throw new ParseError(Diag.at("U0101", t.pos, "expected a name, found `" + t.text + "`"));
+        i++; return t;
+    }
+    private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
+
+    private File file() {
+        expect("package");
+        String pkg = qname();
+        List<Import> imports = new ArrayList<>();
+        while (is("import")) { Pos p = peek().pos; i++; imports.add(new Import(p, qname())); }
+        List<Fn> fns = new ArrayList<>();
+        while (!peek().kind.equals("eof")) fns.add(fn());
+        return new File(pkg, imports, fns);
+    }
+
+    private Fn fn() {
+        String vis = is("pub") || is("private") ? toks.get(i++).text : "";
+        Tok kw = expect("fn");
+        Tok name = ident();
+        expect("(");
+        List<Param> ps = new ArrayList<>();
+        while (!is(")")) {
+            Tok pn = ident(); expect(":");
+            ps.add(new Param(pn.pos, pn.text, type()));
+            if (!accept(",")) break;
+        }
+        expect(")");
+        TypeRef ret = accept("->") ? type() : null;
+        return new Fn(kw.pos, vis, name.text, ps, ret, block());
+    }
+
+    private TypeRef type() {
+import java.lang.reflect.*;
+
+/** Java 21 calling a program of five files in two packages: names resolved across files, and what `private` becomes. */
+public final class MultiCaller {
+    static int passed, failed;
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    public static void main(String[] a) throws Exception {
+        that(app.MainFile.run() == 17, "app.run: an import of util.total, a function of its own file, 7 + 10");
+        that(app.EvenFile.even(10) && !app.EvenFile.even(7) && app.OddFile.odd(7), "mutual recursion between two files, no import");
+        that(util.MoreFile.doubled(4) == 8, "a sibling file of the same package needs no import");
+        that(util.MoreFile.later() == 42, "a forward reference to a file that comes later");
+        that(util.SumFile.viaHidden() == 1, "a public function calls a private one of its file");
+        Method hidden = util.SumFile.class.getDeclaredMethod("hidden");
+        that(Modifier.isPrivate(hidden.getModifiers()) && Modifier.isStatic(hidden.getModifiers()), "`private` is a private static method of the file class");
+        Method total = util.SumFile.class.getMethod("total", int.class, int.class);
+        that(Modifier.isPublic(total.getModifiers()), "`pub` is public");
+        that(Modifier.isPublic(app.MainFile.class.getDeclaredMethod("localHelper").getModifiers()), "module-internal is emitted public (ADR 0004, provisional)");
+        that(app.MainFile.class.getName().equals("app.MainFile") && util.MoreFile.class.getName().equals("util.MoreFile"), "file class names follow ADR 0002");
+        System.out.println("MultiCaller: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+?? rounds/15-codex.log
+?? rounds/15-codex.md
+?? rounds/15-prompt.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/jshell --execution local <<'EOF'
+import javax.tools.*;
+import java.net.*;
+import java.nio.file.*;
+import java.io.*;
+import java.util.*;
+var bytes = new HashMap<String,ByteArrayOutputStream>();
+var javac = ToolProvider.getSystemJavaCompiler();
+var sf = javac.getStandardFileManager(null,null,null);
+var fm = new ForwardingJavaFileManager<StandardJavaFileManager>(sf) { public JavaFileObject getJavaFileForOutput(JavaFileManager.Location l,String n,JavaFileObject.Kind k,FileObject s) { return new SimpleJavaFileObject(URI.create(\"mem:///\"+n.replace('.','/')+k.extension),k) { public OutputStream openOutputStream() { var b=new ByteArrayOutputStream(); bytes.put(n,b); return b; } }; } };
+var paths=Files.list(Path.of(\"../prototype/src/uirac\")).filter(p->p.toString().endsWith(\".java\")).toList();
+System.out.println(javac.getTask(null,fm,null,List.of(\"-proc:none\"),null,sf.getJavaFileObjectsFromPaths(paths)).call());
+var cl=new ClassLoader(){ protected Class<?> findClass(String n) throws ClassNotFoundException { var b=bytes.get(n); if(b==null)throw new ClassNotFoundException(n); return defineClass(n,b.toByteArray(),0,b.size()); }};
+var ji=cl.loadClass(\"uirac.JavaIndex\");
+var j=ji.getConstructor().newInstance();
+ji.getMethod(\"addJdk\",Path.class).invoke(j,Path.of(\"/usr/lib/jvm/java-21-openjdk\"));
+var source=cl.loadClass(\"uirac.Compiler"'$Source").getConstructor(String.class,String.class);
+var compile=cl.loadClass("uirac.Compiler").getMethod("compile",List.class,ji);
+Object run(String... ss) throws Exception { var a=new ArrayList<Object>(); for(int i=0;i<ss.length;i+=2)a.add(source.newInstance(ss[i],ss[i+1])); return compile.invoke(null,a,j); }
+System.out.println(run("a.uira","package p private fn f() -> Int { return 1 }", "b.uira","package p pub fn f() -> Int { return 2 }", "c.uira","package p fn g() -> Int { return f() }"));
+System.out.println(run("b.uira","package p pub fn f() -> Int { return 2 }", "a.uira","package p private fn f() -> Int { return 1 }", "c.uira","package p fn g() -> Int { return f() }"));
+System.out.println(run("a.uira","package p private fn f() {}", "b.uira","package p pub fn f() {}", "c.uira","package p pub fn f() {}"));
+var r=run("x.y.uira","package p fn f() {}");
+System.out.println(r);
+var files=(List<?>)r.getClass().getMethod("files").invoke(r);
+try { cl.loadClass("uirac.Emitter").getMethod("emit",cl.loadClass("uirac.Ir$File")).invoke(null,files.getFirst()); } catch(Exception e) {System.out.println(e.getCause());}
+System.out.println(run("sub'"\\\\foo.uira\",\"package p fn f() {}\"));
+System.out.println(run(\"a.uira\",\"package p fn f(x: Missing) {}\", \"b.uira\",\"package p fn g() { f(1) }\"));
+System.out.println(run(\"a.uira\",\"package p fn f( {}\", \"b.uira\",\"package q import p.f fn g() { f() }\"));
+System.out.println(run(\"a.uira\",\"package p fn f() {} fn f() {} fn g() { f() }\"));
+/exit
+EOF" in /home/hope/Documents/projects/uira-multifile/rounds
+codex
+Cinco mudanças antes do merge, em ordem:
+
+1. **BLOCKING — diagnosticar nomes de arquivo inválidos antes da emissão.** `x.y.uira`, contendo `package p fn f() {}`, compila sem diagnóstico, produz `X.yFile` e lança `IllegalArgumentException: Invalid class name: p/X.yFile` em `Emitter.emit`. Reproduzido com Java 25, compilação em memória. `Main.run` deixa a exceção escapar.
+
+2. **BLOCKING — separar símbolos privados por arquivo dos símbolos do pacote.** Reproduzido:
+   ```text
+   a.uira: package p private fn f() -> Int { return 1 }
+   b.uira: package p pub fn f() -> Int { return 2 }
+   c.uira: package p fn g() -> Int { return f() }
+   ```
+   Ordem `a,b,c`: U0502 em `g`; ordem `b,a,c`: sucesso, chamando `BFile.f`. `Module.declare` conserva apenas o primeiro símbolo. Pior: `a=private f`, `b=pub f`, `c=pub f` passa **sem U0207**, também reproduzido. O primeiro privado mascara duplicações públicas posteriores.
+
+3. **BLOCKING — detectar colisão entre classe gerada e classe Java usada.** Contraprograma por inspeção:
+   ```java
+   // Classpath: p.FooFile
+   public class FooFile {
+       public static int answer() { return 7; }
+   }
+   ```
+   ```text
+   // foo.uira
+   package p
+   import p.FooFile
+   pub fn g() -> Int { return FooFile.answer() }
+   ```
+   O checker valida `answer` na classe Java; o emitter gera outra `p.FooFile`, sem `answer`. Com a saída precedendo a biblioteca, `g()` termina em `NoSuchMethodError`. Não executei este caso.
+
+4. **BLOCKING — extrair corretamente o basename no Windows.** Reproduzido via `Compiler.Source("sub\\foo.uira", ...)`: classe gerada `Sub\fooFile`, em vez de `FooFile`. `fileClassName` reconhece apenas `/`, mas `Main` fornece `Path.toString()`. O mesmo projeto muda de ABI conforme o sistema operacional.
+
+5. **NON-BLOCKING — fortalecer os testes com esses programas e permutações.** A verificação de determinismo recompila a mesma pasta na mesma ordem; passa apesar do defeito 2. Não comprova independência da ordem dos fontes. Os testes positivos não são totalmente vacuosos: `MultiCaller` executa chamadas reais. Acrescentar as permutações e verificar o owner escolhido no IR.
+
+Não encontrei NPE de `FnSym.sig`: tipo desconhecido, arquivo importado com parse inválido e declaração duplicada produziram diagnósticos nos probes. Todas as funções retidas recebem assinatura, inclusive duplicadas.
+
+Import seguido de declaração local e privado em A com import em B seguem a precedência documentada. Função versus classe Java favorece explicitamente a função; sem regra de ambiguidade definida, não classifico isso como bug.
+
+**BLOCKING**
+hook: Stop
+hook: Stop Completed
+2026-12-08T05:52:27.656540Z ERROR codex_core::session: failed to record rollout items: thread 01a25434-8dda-7523-a0da-301bcb74936c not found
+tokens used
+34,216
+Cinco mudanças antes do merge, em ordem:
+
+1. **BLOCKING — diagnosticar nomes de arquivo inválidos antes da emissão.** `x.y.uira`, contendo `package p fn f() {}`, compila sem diagnóstico, produz `X.yFile` e lança `IllegalArgumentException: Invalid class name: p/X.yFile` em `Emitter.emit`. Reproduzido com Java 25, compilação em memória. `Main.run` deixa a exceção escapar.
+
+2. **BLOCKING — separar símbolos privados por arquivo dos símbolos do pacote.** Reproduzido:
+   ```text
+   a.uira: package p private fn f() -> Int { return 1 }
+   b.uira: package p pub fn f() -> Int { return 2 }
+   c.uira: package p fn g() -> Int { return f() }
+   ```
+   Ordem `a,b,c`: U0502 em `g`; ordem `b,a,c`: sucesso, chamando `BFile.f`. `Module.declare` conserva apenas o primeiro símbolo. Pior: `a=private f`, `b=pub f`, `c=pub f` passa **sem U0207**, também reproduzido. O primeiro privado mascara duplicações públicas posteriores.
+
+3. **BLOCKING — detectar colisão entre classe gerada e classe Java usada.** Contraprograma por inspeção:
+   ```java
+   // Classpath: p.FooFile
+   public class FooFile {
+       public static int answer() { return 7; }
+   }
+   ```
+   ```text
+   // foo.uira
+   package p
+   import p.FooFile
+   pub fn g() -> Int { return FooFile.answer() }
+   ```
+   O checker valida `answer` na classe Java; o emitter gera outra `p.FooFile`, sem `answer`. Com a saída precedendo a biblioteca, `g()` termina em `NoSuchMethodError`. Não executei este caso.
+
+4. **BLOCKING — extrair corretamente o basename no Windows.** Reproduzido via `Compiler.Source("sub\\foo.uira", ...)`: classe gerada `Sub\fooFile`, em vez de `FooFile`. `fileClassName` reconhece apenas `/`, mas `Main` fornece `Path.toString()`. O mesmo projeto muda de ABI conforme o sistema operacional.
+
+5. **NON-BLOCKING — fortalecer os testes com esses programas e permutações.** A verificação de determinismo recompila a mesma pasta na mesma ordem; passa apesar do defeito 2. Não comprova independência da ordem dos fontes. Os testes positivos não são totalmente vacuosos: `MultiCaller` executa chamadas reais. Acrescentar as permutações e verificar o owner escolhido no IR.
+
+Não encontrei NPE de `FnSym.sig`: tipo desconhecido, arquivo importado com parse inválido e declaração duplicada produziram diagnósticos nos probes. Todas as funções retidas recebem assinatura, inclusive duplicadas.
+
+Import seguido de declaração local e privado em A com import em B seguem a precedência documentada. Função versus classe Java favorece explicitamente a função; sem regra de ambiguidade definida, não classifico isso como bug.
+
+**BLOCKING**

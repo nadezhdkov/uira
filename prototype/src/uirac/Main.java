@@ -34,7 +34,7 @@ public final class Main {
         if (Files.isDirectory(src)) {
             try (var walk = Files.walk(src)) {
                 for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
-                    sources.add(new Compiler.Source(src.relativize(p).toString(), Files.readString(p)));
+                    sources.add(new Compiler.Source(src.relativize(p).toString().replace(java.io.File.separatorChar, '/'), Files.readString(p)));
             }
             if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return 1; }
         } else sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));

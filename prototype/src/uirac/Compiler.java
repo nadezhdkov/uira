@@ -11,9 +11,12 @@ public final class Compiler {
 
     /**
      * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
-     * Files are processed in the order given and diagnostics are sorted by file, line and column, so the output is deterministic.
+     * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
      */
-    public static Result compile(List<Source> sources, JavaIndex java) {
+    public static Result compile(List<Source> given, JavaIndex java) {
+        // The order the files are handed over in (a build tool, a file system) must not change what is reported or generated: sort by name.
+        List<Source> sources = new ArrayList<>(given);
+        sources.sort(Comparator.comparing(Source::name));
         Module module = new Module();
         List<Diag> diags = new ArrayList<>();
         for (Source s : sources) {
@@ -22,6 +25,11 @@ public final class Compiler {
         }
         module.declare();
         diags.addAll(module.diags);
+        // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
+        for (Module.Unit u : module.units)
+            if (java.find(u.internalName()).isPresent())
+                diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
+                        "rename the file", u.fileName()));
         List<Checker> checkers = new ArrayList<>();
         for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
         for (Checker c : checkers) c.prepare();          // imports and signatures of every file first

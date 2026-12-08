@@ -46,9 +46,11 @@ public final class Checker {
             String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
             String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
             Module.FnSym sym = module.lookup(owner, simple);
+            Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
             if (sym != null) {                                           // a function of the program being compiled
-                if (sym.isPrivate()) report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + sym.unit.fileName() + "`", "make it `pub` or move the code into that file"));
-                else imported.put(simple, sym);
+                imported.put(simple, sym);
+            } else if (hidden != null) {
+                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
             } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
                 classes.put(simple, name.replace('.', '/'));
             } else {
@@ -264,10 +266,11 @@ public final class Checker {
     private Module.FnSym lookupFn(String name, Syntax.Pos at) {
         for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return module.symOf(fn);   // includes private ones of this file
         Module.FnSym samePkg = module.lookup(pkg, name);
-        if (samePkg != null && !samePkg.isPrivate()) return samePkg;
+        if (samePkg != null) return samePkg;
         Module.FnSym imp = imported.get(name);
         if (imp != null) return imp;
-        if (samePkg != null) { report(Diag.at("U0502", at, "`" + name + "` is private to `" + samePkg.unit.fileName() + "`")); return null; }
+        Module.FnSym hidden = module.privateOf(pkg, name);
+        if (hidden != null) { report(Diag.at("U0502", at, "`" + name + "` is private to `" + hidden.unit.fileName() + "`")); return null; }
         report(Diag.at("U0201", at, "unknown function `" + name + "`", "a function of another package needs `import package." + name + "`"));
         return null;
     }

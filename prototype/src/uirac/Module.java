@@ -24,26 +24,42 @@ public final class Module {
     }
 
     final List<Unit> units = new ArrayList<>();
+    /** The visible functions of each package: module-internal and `pub` ones. A `private` function is not in here (it is file-local). */
     private final Map<String, Map<String, FnSym>> byPackage = new HashMap<>();
+    private final Map<String, Map<String, List<FnSym>>> privates = new HashMap<>();
     private final Map<Syntax.Fn, FnSym> symOf = new IdentityHashMap<>();
     final List<Diag> diags = new ArrayList<>();
 
+    /** Separators are normalized so the same project gives the same classes on every operating system. */
+    static String baseName(String fileName) {
+        String f = fileName.replace('\\', '/');
+        String base = f.substring(f.lastIndexOf('/') + 1);
+        return base.contains(".") ? base.substring(0, base.lastIndexOf('.')) : base;
+    }
+
+    /** `order_items` is `OrderItemsFile` (ADR 0002). Returns null when the file name cannot make a Java class name. */
     static String fileClassName(String fileName) {
-        String base = fileName.substring(fileName.lastIndexOf('/') + 1);
-        base = base.contains(".") ? base.substring(0, base.lastIndexOf('.')) : base;
+        String base = baseName(fileName);
         StringBuilder b = new StringBuilder();
         boolean up = true;
-        for (char c : base.toCharArray()) {                  // `order_items` is `OrderItemsFile`
+        for (char c : base.toCharArray()) {
             if (c == '_' || c == '-') { up = true; continue; }
+            if (!(b.length() == 0 ? Character.isJavaIdentifierStart(c) : Character.isJavaIdentifierPart(c))) return null;   // `x.y.uira`, `3d.uira`, spaces
             b.append(up ? Character.toUpperCase(c) : c);
             up = false;
         }
-        return b + "File";
+        return b.length() == 0 ? null : b + "File";
     }
 
-    /** Adds a parsed file; reports two files of one package that would become the same class (U0501). */
+    /** Adds a parsed file; reports a file name that cannot be a class (U0503) and two files that would become the same class (U0501). */
     void add(String fileName, Syntax.File ast) {
-        Unit u = new Unit(fileName, ast, fileClassName(fileName));
+        String cls = fileClassName(fileName);
+        if (cls == null) {
+            diags.add(new Diag("U0503", 1, 1, "`" + fileName + "` cannot be turned into a class name: use letters, digits, `_` and `-`, and not a leading digit",
+                    "rename the file", fileName));
+            return;
+        }
+        Unit u = new Unit(fileName, ast, cls);
         for (Unit o : units)
             if (o.pkg().equals(u.pkg()) && o.className().equals(u.className()))
                 diags.add(new Diag("U0501", 1, 1, "`" + fileName + "` and `" + o.fileName() + "` are both the class `" + u.pkg() + "." + u.className() + "`",
@@ -51,29 +67,46 @@ public final class Module {
         units.add(u);
     }
 
-    /** Declares every top-level function; a second declaration of a name in a package is U0207 and is not visible to anyone. */
+    /**
+     * Declares every top-level function. Rules: a name is declared once per file (U0207); a visible name is declared once per package
+     * (U0207, whatever the order of the files); a `private` name is file-local, so it may repeat in other files, and in its own file it
+     * hides the visible one of the same name.
+     */
     void declare() {
         for (Unit u : units) {
-            Map<String, FnSym> pkg = byPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            Map<String, FnSym> visible = byPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            Set<String> inFile = new HashSet<>();
             for (Syntax.Fn fn : u.ast().fns()) {
                 FnSym s = new FnSym(u, fn);
                 symOf.put(fn, s);
-                FnSym old = pkg.get(fn.name());
-                if (old != null && !(old.isPrivate() && old.unit != u) && !(s.isPrivate() && old.unit != u)) {
+                if (!inFile.add(fn.name())) {
+                    diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared in this file").withFile(u.fileName()));
+                    continue;
+                }
+                if (s.isPrivate()) { privates.computeIfAbsent(u.pkg(), k -> new HashMap<>()).computeIfAbsent(fn.name(), k -> new ArrayList<>()).add(s); continue; }
+                FnSym old = visible.get(fn.name());
+                if (old != null) {
                     diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName()));
                     continue;
                 }
-                if (old == null) pkg.put(fn.name(), s);
+                visible.put(fn.name(), s);
             }
         }
     }
 
-    boolean hasPackage(String pkg) { return byPackage.containsKey(pkg); }
+    boolean hasPackage(String pkg) { return byPackage.containsKey(pkg) || privates.containsKey(pkg); }
     FnSym symOf(Syntax.Fn fn) { return symOf.get(fn); }
 
-    /** The function `name` of `pkg`, or null. Visibility is the caller's business. */
+    /** The visible (module-internal or `pub`) function `name` of `pkg`, or null. */
     FnSym lookup(String pkg, String name) {
         Map<String, FnSym> m = byPackage.get(pkg);
         return m == null ? null : m.get(name);
+    }
+
+    /** A `private` function `name` of `pkg` in some file, to say who owns it when it is used from another; null when there is none. */
+    FnSym privateOf(String pkg, String name) {
+        Map<String, List<FnSym>> m = privates.get(pkg);
+        List<FnSym> l = m == null ? null : m.get(name);
+        return l == null ? null : l.get(0);
     }
 }

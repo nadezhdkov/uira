@@ -1,7 +1,7 @@
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import uirac.Main;
+import uirac.*;
 
 /** Every error code the prototype produces has a program that produces it, and nothing else. Runs on JDK 25. */
 public final class CompilerTest {
@@ -21,6 +21,20 @@ public final class CompilerTest {
                     List.of(Path.of(System.getProperty("lib"))), Arrays.stream(stubs).map(tests::resolve).toList(), false);
         } finally { System.setErr(old); }
         return Map.entry(code, buf.toString());
+    }
+
+    /** What the order of the files must not change: the diagnostics (as a set) and the IR of each file class. */
+    static String analyse(List<Compiler.Source> sources) throws Exception {
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk21);
+            java.addClasspath(Path.of(System.getProperty("lib")));
+            Compiler.Result r = Compiler.compile(sources, java);
+            TreeSet<String> d = new TreeSet<>();
+            for (Diag x : r.diags()) d.add(x.code() + " " + x.file() + ":" + x.line());
+            TreeMap<String, String> ir = new TreeMap<>();
+            for (Ir.File f : r.files()) ir.put(f.pkg() + "." + f.className(), Ir.print(f));
+            return d + " " + ir;
+        }
     }
 
     static Map.Entry<Integer, String> compileDir(Path dir) throws Exception {
@@ -94,6 +108,23 @@ public final class CompilerTest {
                 }).toList();
                 that(first.getKey() == 1 && got.equals(want), "multi/bad/" + dir.getFileName() + ": expected " + want + ", got " + got + "\n" + first.getValue());
                 that(first.getValue().equals(second.getValue()), "multi/bad/" + dir.getFileName() + ": the diagnostics are the same on every run");
+            }
+        }
+        // The order of the files must not change the answer: the same diagnostics, and the same IR for every file.
+        try (var dirs = Files.list(tests.resolve("multi"))) {
+            List<Path> all = new ArrayList<>();
+            for (Path kind : (Iterable<Path>) dirs.sorted()::iterator) try (var cases = Files.list(kind)) { cases.sorted().forEach(all::add); }
+            for (Path dir : all) {
+                List<Compiler.Source> src = new ArrayList<>();
+                try (var walk = Files.walk(dir)) {
+                    for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
+                        src.add(new Compiler.Source(dir.relativize(p).toString(), Files.readString(p)));
+                }
+                List<Compiler.Source> reversed = new ArrayList<>(src);
+                Collections.reverse(reversed);
+                var one = analyse(src);
+                var two = analyse(reversed);
+                that(one.equals(two), dir.getParent().getFileName() + "/" + dir.getFileName() + ": the same result with the files in the other order\n  " + one + "\n  " + two);
             }
         }
         var multi = compileDir(tests.resolve("multi/ok/calls"));

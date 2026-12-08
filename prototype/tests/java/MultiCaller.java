@@ -17,6 +17,7 @@ public final class MultiCaller {
         that(Modifier.isPublic(total.getModifiers()), "`pub` is public");
         that(Modifier.isPublic(app.MainFile.class.getDeclaredMethod("localHelper").getModifiers()), "module-internal is emitted public (ADR 0004, provisional)");
         that(app.MainFile.class.getName().equals("app.MainFile") && util.MoreFile.class.getName().equals("util.MoreFile"), "file class names follow ADR 0002");
+        that(p.AFile.useA() == 1 && p.CFile.useC() == 2, "a private function hides the visible one of the same name only in its own file");
         System.out.println("MultiCaller: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);
     }
