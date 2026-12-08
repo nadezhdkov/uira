@@ -1,6 +1,7 @@
 package uirac;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
@@ -82,6 +83,9 @@ public final class Main {
         System.exit(2);
     }
 
+    /** Whether the stubs that ship with the compiler (`java.base.stub`) are read. The tests of the stub mechanism turn it off so that they see a JDK with no contracts. */
+    public static boolean shippedStubs = true;
+
     /** What a build produced: the exit code and, when it compiled, the class that has `fn main` (dotted), or null. */
     public record Built(int code, String mainClass) {}
 
@@ -104,6 +108,10 @@ public final class Main {
         try (JavaIndex java = new JavaIndex()) {
             java.addJdk(jdk);
             for (Path p : cp) java.addClasspath(p);
+            if (shippedStubs) try (var in = Main.class.getResourceAsStream("java.base.stub")) {          // the stubs that ship with the compiler, then the program's own
+                if (in == null) { System.err.println("error: the compiler's own java.base.stub is missing"); return new Built(1, null); }
+                java.addStub("java.base.stub", new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList());
+            }
             for (Path s : stubs) java.addStub(s);
             Compiler.Result r = Compiler.compile(sources, java);
             if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return new Built(1, null); }

@@ -56,6 +56,7 @@ public final class CompilerTest {
     }
 
     public static void main(String[] a) throws Exception {
+        Main.shippedStubs = false;         // these tests are about the stub mechanism itself: they want a JDK with no contracts but their own
         jdk21 = Path.of(a[0]);
         tests = Path.of(a[1]);
 
@@ -101,6 +102,20 @@ public final class CompilerTest {
         rejects("expect_type", "U0202", 3);
         rejects("option_mismatch", "U0202", 5);
         rejects("ifexpr_long_int", "U0202", 3);
+        rejects("mut_add_wrong", "U0203", 4);
+        rejects("mut_put_wrong_key", "U0203", 4);
+        rejects("mut_view_to_mut", "U0202", 4);
+        rejects("mut_arity", "U0202", 3);
+        rejects("mut_unknown_generic", "U0901", 2);
+        rejects("mut_eq", "U0901", 4);
+        rejects("mut_nullable_arg", "U0901", 3);
+        rejects("mut_get_int", "U0901", 4);
+        rejects("mut_ctor_args", "U0204", 3);
+        rejects("mut_arg_type", "U0202", 4);
+        rejects("mut_nullable_use", "U0304", 3);
+        rejects("mut_putall", "U0901", 5);
+        rejects("prim_type_args", "U0901", 2);
+        rejects("mut_ctor_error", "U0101", 3);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);

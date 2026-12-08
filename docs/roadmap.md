@@ -5,7 +5,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | | Content | Status |
 | --- | ------- | ------ |
 | M0 | The first milestone: an interop experiment, then the compiler's language | done (Java 25, [ADR 0010](decisions/0010-compiler-language.md)) |
-| M1 | Executable core | not started |
+| M1 | Executable core | gate passes (item 15); several syntax choices still wait for the owner, see the changelogs |
 | M2 | Boundary guarantees | not started |
 | M3 | Backend integration | not started |
 | M4 | v1 readiness | not started |
@@ -32,7 +32,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 11 | CLI and the M1 gate | done: `uirac build / check / run`, the corpus runner for `ok` and `bad` cases, `make m1`. **The gate is not passed**: positive corpus cases still need features outside plan items 1 to 11 (see [the M1 gate](../../tests/m1/README.md#status-of-the-gate)); all 18 negative cases pass |
 | 12 | `Long` | done: `Long` and `5L` literals, implicit widening `Int` to `Long` (let, assignment, return, arguments, operands), checked and wrapping operators, comparisons, `uira.rt.Longs`; the corpus case `arithmetic` passes. `Long` fields and record or enum components, `?Long`, and conversions are U0901 |
 | 13 | Lists `[T]` | done: the type `[T]` (a read-only `java.util.List`, ADR 0006), literals `[a, b]`, `for x in xs`, `get`, `size`, `isEmpty`; `Int`, `Bool` and `Long` elements are boxed; the corpus cases `panic_index` and `multifile` pass. Empty literals, `[?T]`, `==` on lists, other methods and `xs[i]` are U0202 or U0901 |
-| 14 | Optionals and `if` as a value | in review: `if c { a } else { b }` as an expression (`else if` chains), `a ?? b`, `x.expect("message")`, `match` on a `?T` with `some(x)` / `none` / `_`; the corpus cases `optionals`, `panic_expect` and `enums_match` pass. Nested patterns and `?Int` stay out |
+| 14 | Optionals and `if` as a value | done: `if c { a } else { b }` as an expression (`else if` chains), `a ?? b`, `x.expect("message")`, `match` on a `?T` with `some(x)` / `none` / `_`; the corpus cases `optionals`, `panic_expect` and `enums_match` pass. Nested patterns and `?Int` stay out |
+| 15 | Generic Java collections | in review: `MutList[T]`, `MutMap[K, V]`, `MutSet[T]` (types and constructors `MutList[String]()`), the type arguments substitute the Java class's type parameters in parameters and results (`put(K, V)`, `get` gives `?V`), `for x in` over a `MutList`, the stubs that ship with the compiler (`java.base.stub`); the corpus cases `records` and `interop_java` pass. **With it the M1 gate passes** (14 of 14 positive, 18 of 18 negative cases); that the milestone is done is for the owner to say |
 
 ## M0 tasks
 

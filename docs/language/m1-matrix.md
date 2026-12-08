@@ -3,7 +3,7 @@
 **Status: a plan, with its tests written first.** M1 is "Executable core: the CLI compiles multi-file programs with control flow,
 records, enums, classes and checked arithmetic; positive and negative tests pass" (CHARTER section 5). This page says exactly what is in
 M1, what is not (and which error it gives), and which small decisions this pull request proposes. The acceptance corpus that M1 must pass
-is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
+is in [`tests/m1`](../../tests/m1/README.md); the gate (`make m1`) runs all of it and passes since PR 15.
 
 ## Features
 
@@ -16,14 +16,14 @@ is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
 | `Short`, `Byte`, `Char`, `Rune`, `Decimal` | not in M1: U0901 | later | ADR 0005 |
 | Checked `+ - * / %`, wrapping `+% -% *%`, comparisons, `&& \|\| !` | yes | 5 and 12 (done for `Int` and `Long`; conversions pending) | ADR 0005 |
 | Bit operators and shifts | not in M1: U0901 | later | ADR 0005 (open) |
-| `if`/`else`, `while`, `for` over a range or a collection, `break`, `continue`, `return` | yes | 6 (done except `for` over a collection) | CHARTER 3 (loop syntax proposed here) |
+| `if`/`else`, `while`, `for` over a range or a list, `break`, `continue`, `return` | yes | 6 and 13 (done) | CHARTER 3 (loop syntax proposed here) |
 | Definite assignment | yes | 6 (done) | CHARTER 3 |
-| `?T`, `??`, narrowing, `some`/`none`, `.expect()` | yes | 3 | [ADR 0001](../decisions/0001-boundary-guarantees.md) |
+| `?T`, `??`, narrowing, `some`/`none`, `.expect()`, `if` as a value | yes | 3 and 14 (done) | [ADR 0001](../decisions/0001-boundary-guarantees.md) |
 | Strings: `"{x}"`, `\{`, `r"..."`, `"""..."""` | yes | 5 | CHARTER 3 |
-| Records | yes | 7 (done; `Map` keys of the corpus case wait for generics) | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) |
+| Records | yes | 7 and 15 (done) | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) |
 | Enums with data, exhaustive `match` | yes | 8 (done: one-level patterns; nested patterns and literal patterns later) | ADR 0002 |
 | Classes (final by default, `open`), interfaces, constructors | yes | 9 | CHARTER 3 (constructor syntax proposed here) |
-| Calls to Java: static, instance, Java collections, shipped stubs | yes | 2 to 9 | ADR 0001, [ADR 0008](../decisions/0008-stubs.md) |
+| Calls to Java: static, instance, Java collections (`MutList`, `MutMap`, `MutSet`), shipped stubs | yes | 2 to 9, 15 | ADR 0001, [ADR 0008](../decisions/0008-stubs.md) |
 | Annotations: Java annotations on declarations | yes | 10 | [ADR 0012](../decisions/0012-annotations.md) |
 | Panics with exit code 1 | yes | 4 | ADR 0001 |
 | `Result`, `!T`, `try[E]`, `?` | not in M1: U0901 (M2) | M2 | [ADR 0003](../decisions/0003-results-and-success-injection.md) |
@@ -64,7 +64,7 @@ They are what the corpus assumes. Each is confirmed or changed by the pull reque
    (`Point(1, 2)`); there is no `new`. `super(...)` calls the parent's constructor; fields are `var`/`let` in the class body.
    Frozen by PR 9; the `classes` case is marked as pending that decision.
 7. **`xs[i]` is not in M1**; a read-only list is read with `xs.get(i)` (a Java call). The bracket form collides with type application
-   (CHARTER 3) and waits for generics.
+   (CHARTER 3) and waits for the owner.
 
 ## How the corpus is used
 

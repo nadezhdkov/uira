@@ -51,6 +51,7 @@ m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and t
 roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
 	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
 	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	cp prototype/src/uirac/java.base.stub $(RT)/compiler/uirac/
 	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
 	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
 	cd $(RT)/libclasses && jar --create --file ../lib.jar demo p

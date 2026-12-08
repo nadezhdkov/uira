@@ -1,0 +1,79 @@
+package collections
+
+import java.util.Collections
+
+record Item(name: String, price: Int)
+
+fn total(items: [Item]) -> Int {             // a MutList is a read-only view where a [T] is wanted
+    var sum = 0
+    for it in items { sum = sum + it.price }
+    return sum
+}
+
+fn firstOr(xs: MutList[String], d: String) -> String {
+    return if xs.isEmpty() { d } else { xs.get(0) ?? d }
+}
+
+fn main() {
+    let names = MutList[String]()
+    names.add("carol")
+    names.add("alice")
+    names.add("bob")
+    Collections.sort(names)
+    println(names)
+    println("{names.size()} {names.contains("bob")} {names.contains("zed")}")
+    println(firstOr(names, "none"))
+    println(firstOr(MutList[String](), "none"))
+    for n in names { print("{n} ") }
+    println("")
+
+    let nums = MutList[Int]()
+    nums.add(5)
+    nums.add(7)
+    var sum = 0
+    for n in nums { sum = sum + n }
+    println(sum)
+    println("{nums.contains(7)} {nums.contains(8)}")              // an `Object` parameter takes the boxed value
+
+    let byId = MutMap[Int, String]()
+    byId.put(1, "one")
+    println(byId.get(1) ?? "?")
+    println(byId.containsKey(2))
+
+    let longs = MutList[Long]()
+    longs.add(3000000000L)
+    longs.add(4)
+    var big: Long = 0
+    for n in longs { big = big + n }
+    println(big)
+
+    let items = MutList[Item]()
+    items.add(Item("pen", 3))
+    items.add(Item("book", 12))
+    println(total(items))
+
+    let prices = MutMap[String, Item]()
+    prices.put("pen", Item("pen", 3))
+    prices.put("book", Item("book", 12))
+    println((prices.get("pen") ?? Item("?", 0)).price)
+    println((prices.get("ink") ?? Item("?", 0)).name)
+    println(prices.containsKey("book"))
+    println(prices.size())
+
+    let seen = MutSet[String]()
+    seen.add("x")
+    seen.add("x")
+    seen.add("y")
+    println(seen.size())
+
+    let rows = MutList[[Int]]()
+    rows.add([1, 2])
+    rows.add([3])
+    var cells = 0
+    for r in rows { for c in r { cells = cells + c } }
+    println(cells)
+
+    let byName = MutMap[String, [String]]()
+    byName.put("a", ["x", "y"])
+    println(byName.get("a") ?? ["none"])
+}

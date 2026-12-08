@@ -1,0 +1,5 @@
+package bad
+fn f(xs: ?MutList[String]) -> Int {
+    return xs.size()
+}
+fn main() {}

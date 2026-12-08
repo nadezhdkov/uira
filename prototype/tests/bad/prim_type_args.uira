@@ -1,0 +1,3 @@
+package bad
+fn f(x: Int[String]) {}
+fn main() {}

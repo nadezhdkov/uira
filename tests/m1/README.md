@@ -11,18 +11,10 @@ Programs that the M1 compiler must run, and programs it must reject, written bef
 `passing.txt` and `passing-bad.txt` list the cases the compiler already passes; `make roundtrip` compiles and runs exactly those (a case not listed is pending, not failing): positive cases are run on JDK 21 with `-Xverify:all` and compared with `expected.out` (and `expected.exit`, `expected.stderr`); negative cases must give exactly the errors in `expect`, and write no class file. `make corpus` checks that the corpus is well formed (every case has its expectation files, every expected error code is defined in
 [error-codes.md](../../docs/language/error-codes.md)). `make m1` is the gate: it runs everything and fails while any case is pending.
 
-The `classes` and `control_flow` cases use syntax that is provisional (see the matrix and the changelogs 0.0.10 and 0.0.13): the owner has not confirmed it.
+The `classes`, `control_flow`, `optionals`, `records` and `interop_java` cases use syntax that is provisional (see the matrix and the changelogs 0.0.10 and 0.0.13): the owner has not confirmed it.
 
 ## Status of the gate
 
-Positive: 12 of 14 pass (`hello`, `strings`, `panic_div_zero`, `panic_overflow`, `control_flow`, `classes`, `arithmetic`, `panic_index`, `multifile`, `optionals`, `panic_expect`, `enums_match`). Negative: 18 of 18 pass.
-
-The 2 pending positive cases need language outside the eleven PRs of the M1 plan:
-
-| Case | What it still needs |
-|---|---|
-| `records` | generic `MutMap[K, V]` (and `Map.get` returning `?V`) |
-| `interop_java` | generics (`MutList[String]`), Java static calls such as `Collections.sort`, `Integer.parseInt` |
-
-Both need generic Java types (`MutList[String]`, `MutMap[K, V]`, calls whose result type depends on the type arguments). They are the next work for M1
-(or the corpus is changed by the owner); "M1 passed" cannot be claimed before they pass.
+**The gate passes** (`make m1`): all 14 positive cases run and give the expected output, exit code and error text, and all 18 negative cases give exactly the expected errors.
+Reaching it took PRs 1 to 15 of the [roadmap](../../docs/roadmap.md); that the milestone is done is for the owner to say, because the corpus and the
+matrix mark several syntax choices as provisional (`init(...)` and `Dog()`, `override`, bean accessors, `xs.get(i)` instead of `xs[i]`, `MutList[T]()`).

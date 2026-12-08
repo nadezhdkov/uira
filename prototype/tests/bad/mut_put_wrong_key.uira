@@ -1,0 +1,5 @@
+package bad
+fn main() {
+    let m = MutMap[String, Int]()
+    m.put(1, 2)
+}
