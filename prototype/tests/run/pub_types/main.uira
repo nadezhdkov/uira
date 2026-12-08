@@ -1,6 +1,6 @@
 package pub_types
 
-pub record Point(x: Int, y: Int)
+pub record Point(x Int, y Int)
 pub enum Color {
     Red
     Green

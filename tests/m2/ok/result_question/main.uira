@@ -1,12 +1,12 @@
 // case: result_question. Result, !T, ? propagation and success injection in plain Uira (ADR 0003).
 package result_question
 
-fn parse(s: String) -> !Int {
+fn parse(s String) -> !Int {
     if s == "" { return fail("empty") }
     return s.length()
 }
 
-fn twice(s: String) -> !Int {
+fn twice(s String) -> !Int {
     let n = parse(s)?
     return n * 2
 }

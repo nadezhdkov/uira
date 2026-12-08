@@ -1,5 +1,5 @@
 package bad
-fn f(s: ?String) -> Int {
+fn f(s ?String) -> Int {
     var t = s
     if t == null { return 0 }
     var n = 0

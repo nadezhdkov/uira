@@ -1,2 +1,2 @@
 package java.util
-record List(x: Int)
+record List(x Int)

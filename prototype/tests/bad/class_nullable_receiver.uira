@@ -2,6 +2,6 @@ package bad
 class A {
     fn m() {}
 }
-fn f(a: ?A) {
+fn f(a ?A) {
     a.m()
 }

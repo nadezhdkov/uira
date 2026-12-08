@@ -1,6 +1,6 @@
 package bad
 enum E { A  B }
-fn f(e: E) -> Int {
+fn f(e E) -> Int {
     let xs = match e {
         E.A => [1]
         E.B => ["oops"]

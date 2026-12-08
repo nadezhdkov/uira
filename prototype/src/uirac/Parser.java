@@ -244,9 +244,36 @@ public final class Parser {
     private Param param() {
         List<Annot> as = annots();
         Tok pn = ident();
-        expect(":");
-        return noted(new Param(pn.pos, pn.text, type()), as);
+        return noted(new Param(pn.pos, pn.text, typeOf(pn)), as);
     }
+
+    /**
+     * The type that follows a declared name: `id Long`, with no `:` (ADR 0013). The `:` of earlier versions is an error that says how
+     * to write it, so old code gets one clear message instead of "expected a name".
+     */
+    private TypeRef typeOf(Tok name) {
+        if (is(":")) throw new ParseError(Diag.at("U0101", peek().pos, "a type follows the name directly, without `:`", "write `" + name.text + " " + typeHint() + "`"));
+        if (!startsType() || peek().pos.line() != lastLine()) throw new ParseError(Diag.at("U0101", peek().pos, "expected the type of `" + name.text + "`, found `" + peek().text + "`", "write `" + name.text + " Int`, with the type after the name"));
+        return type();
+    }
+
+    /** The text of the type after a stray `:`, for the help line. */
+    private String typeHint() {
+        StringBuilder b = new StringBuilder();
+        int depth = 0;                               // inside `[...]` a comma belongs to the type: `MutMap[String, Int]`
+        for (int k = i + 1; k < toks.size() && toks.get(k).pos.line() == peek().pos.line(); k++) {
+            String t = toks.get(k).text;
+            if (toks.get(k).kind.equals("eof") || t.equals("}") || depth == 0 && (t.equals(",") || t.equals(")") || t.equals("=") || t.equals("{"))) break;
+            if (t.equals("[")) depth++;
+            if (t.equals("]")) depth--;
+            b.append(t);
+            if (t.equals(",")) b.append(' ');
+        }
+        return b.isEmpty() ? "Type" : b.toString();
+    }
+
+    /** Can a type start here? A name, `?T`, `[T]`, or `!T` (which `type()` reports as not supported yet). */
+    private boolean startsType() { return peek().kind.equals("id") || is("?") || is("[") || is("!"); }
 
     private File file() {
         expect("package");
@@ -303,8 +330,7 @@ public final class Parser {
             if (is("var") || is("let")) {
                 boolean mutable = toks.get(i++).text.equals("var");
                 Tok fname = ident();
-                expect(":");
-                TypeRef t = type();
+                TypeRef t = typeOf(fname);
                 fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
             } else if (is("init")) {
                 i++;
@@ -341,8 +367,8 @@ public final class Parser {
             if (is("(") && peek().pos.line() == vn.pos.line()) {
                 i++;
                 while (!is(")")) {
-                    Tok pn = ident(); expect(":");
-                    comps.add(new Param(pn.pos, pn.text, type()));
+                    Tok pn = ident();
+                    comps.add(new Param(pn.pos, pn.text, typeOf(pn)));
                     if (!accept(",")) break;
                 }
                 expect(")");
@@ -467,11 +493,12 @@ public final class Parser {
         Pos p = peek().pos;
         if (is("let") || is("var")) {
             boolean mutable = toks.get(i++).text.equals("var");
-            String name = ident().text;
-            TypeRef t = accept(":") ? type() : null;
+            Tok nameTok = ident();
+            String name = nameTok.text;
+            TypeRef t = is("=") || peek().pos.line() != lastLine() ? null : typeOf(nameTok);      // `let x = 1`, `var x Int = 1`, `var x Int`
             if (!is("=")) {
-                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x: T` for a variable assigned later"));
-                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + ": Int` or `var " + name + " = 0`"));
+                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x T` for a variable assigned later"));
+                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + " Int` or `var " + name + " = 0`"));
                 return new Let(p, name, t, null, true);
             }
             expect("=");

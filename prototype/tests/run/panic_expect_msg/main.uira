@@ -1,8 +1,8 @@
 package panic_expect_msg
 
-record User(name: String)
+record User(name String)
 
-fn find(id: Int) -> ?User {
+fn find(id Int) -> ?User {
     if id == 1 { return User("ana") }
     return null
 }

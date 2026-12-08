@@ -27,7 +27,7 @@ Kof (github.com/KofLang/Kof4j) states its identity in a few lines, a principle l
 *form*: one paragraph of identity, a short list of principles, honest status.
 
 Taken:
-- **Human first.** A declaration says the intention without ceremony: `record User(name: String, email: String)` is the
+- **Human first.** A declaration says the intention without ceremony: `record User(name String, email String)` is the
   whole class. Less code must not mean less capability.
 - **Compile directly.** No Java source and no `javac` in between: source, checker, own IR, bytecode. A small typed IR
   (calls, checks, catches, returns) exists from M0; it is not speculative multi-backend infrastructure. Direct

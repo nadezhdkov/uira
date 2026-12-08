@@ -1,4 +1,4 @@
 package bad
 enum E {
-    A(x: Int, x: Int)
+    A(x Int, x Int)
 }

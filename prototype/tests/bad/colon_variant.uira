@@ -1,0 +1,4 @@
+package bad
+enum Shape {
+    Circle(radius: Int)
+}

@@ -1,5 +1,5 @@
 package bad
-record P(x: Int)
-fn f(p: ?P) -> Int {
+record P(x Int)
+fn f(p ?P) -> Int {
     return p.x
 }

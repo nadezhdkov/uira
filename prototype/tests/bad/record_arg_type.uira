@@ -1,5 +1,5 @@
 package bad
-record P(x: Int)
+record P(x Int)
 fn f() -> P {
     return P("a")
 }

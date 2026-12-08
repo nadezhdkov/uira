@@ -9,7 +9,7 @@ directly, with no Java source in between and no `javac`. The JVM is the platform
 CLR is for C#. Being able to call Java libraries, and to be called from Java, is a **feature** that makes the platform's
 ecosystem available; it is not the identity. What a Uira programmer writes, reads and gets as errors is Uira, and the language grows its own
 standard library where it can give stronger guarantees than Java does ([ADR 0011](decisions/0011-standard-library-and-ideas.md)). Like
-`record Point(x: Int, y: Int)`, creating an instance needs no keyword: `Point(1, 2)`.
+`record Point(x Int, y Int)`, creating an instance needs no keyword: `Point(1, 2)`.
 
 ## Why it exists, if Java libraries are enough
 

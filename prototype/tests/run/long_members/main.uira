@@ -3,23 +3,23 @@ package long_members
 enum Sz { Small  Big }
 
 class Acc {
-    pub var count: Int = 0
+    pub var count Int = 0
     init() { }
-    fn add(a: Long, b: Int, c: Long) -> Long {
+    fn add(a Long, b Int, c Long) -> Long {
         let r = a + b + c
         count = count + 1
         return r
     }
 }
 
-fn pick(s: Sz, x: Long) -> Long {
+fn pick(s Sz, x Long) -> Long {
     match s {
         Sz.Small => x
         Sz.Big => x * 2
     }
 }
 
-fn noisy(x: Long) -> Long {
+fn noisy(x Long) -> Long {
     println("noisy {x}")
     return x
 }
@@ -27,7 +27,7 @@ fn noisy(x: Long) -> Long {
 fn main() {
     let acc = Acc()
     let a = acc.add(10000000000L, 1, 2L)
-    let z: Long = 3
+    let z Long = 3
     println("{a} {z}")
     noisy(5)
     println(pick(Sz.Big, 4000000000L))

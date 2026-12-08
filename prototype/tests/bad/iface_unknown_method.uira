@@ -2,6 +2,6 @@ package bad
 interface I {
     fn m() -> Int
 }
-fn f(i: I) {
+fn f(i I) {
     i.z()
 }

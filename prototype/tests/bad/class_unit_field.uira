@@ -1,4 +1,4 @@
 package bad
 class A {
-    var x: Unit
+    var x Unit
 }

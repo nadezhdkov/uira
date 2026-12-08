@@ -1,2 +1,2 @@
 package bad
-record P(hashCode: Int)
+record P(hashCode Int)

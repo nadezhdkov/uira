@@ -1,6 +1,6 @@
 package record_named_print
 
-record print(x: Int)
+record print(x Int)
 
 fn main() {
     println(print(7))

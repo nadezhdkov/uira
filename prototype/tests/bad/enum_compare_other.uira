@@ -1,10 +1,10 @@
 package bad
 enum Shape {
-    Circle(r: Int)
-    Rect(w: Int, h: Int)
+    Circle(r Int)
+    Rect(w Int, h Int)
     Empty
 }
 enum Color { Red }
-fn f(s: Shape) -> Bool {
+fn f(s Shape) -> Bool {
     return s == Color.Red
 }

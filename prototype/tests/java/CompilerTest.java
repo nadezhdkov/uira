@@ -335,6 +335,21 @@ public final class CompilerTest {
         var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
         that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
 
+        // `name Type` without `:` (ADR 0013): the old spelling is one U0101 that says how to write it.
+        rejects("colon_param", "U0101", 2);
+        rejects("colon_let", "U0101", 3);
+        rejects("colon_field", "U0101", 3);
+        rejects("colon_record", "U0101", 2);
+        rejects("colon_variant", "U0101", 3);
+        rejects("param_no_type", "U0101", 2);
+        rejects("let_missing_eq", "U0101", 4);       // `let a Int` needs a value: the error is where `=` was expected
+        that(compile("bad/colon_param.uira").getValue().contains("help: write `x Int`"), "the help for `x: Int` is `x Int`");
+        that(compile("bad/colon_let.uira").getValue().contains("help: write `x MutMap[String, Int]`"), "the help keeps type arguments: `x MutMap[String, Int]`:\n" + compile("bad/colon_let.uira").getValue());
+        rejects("colon_eof", "U0101", 3);
+        that(compile("bad/colon_eof.uira").getValue().contains("help: write `x Int`") && !compile("bad/colon_eof.uira").getValue().contains("Int}"),
+                "the help stops at `}` and the end of the file:\n" + compile("bad/colon_eof.uira").getValue());
+        that(compile("bad/param_no_type.uira").getValue().contains("expected the type of `x`"), "a parameter without a type says so");
+
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
         var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
         for (String want : List.of("paths.stub:6: there is no type argument 1 at `return<1>`", "paths.stub:7: `return[]` is not an array",

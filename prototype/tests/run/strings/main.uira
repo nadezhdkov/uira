@@ -12,7 +12,7 @@ fn main() {
         last
         """)
     println("{name.length()} {name.toUpperCase()}")
-    let none: ?String = null
+    let none ?String = null
     println("maybe {none}")
     println("{"nested {n}"}")
     println("{ n }")

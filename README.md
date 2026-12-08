@@ -46,15 +46,15 @@ What it does not promise (panics, deep immutability, race freedom, reflection-he
 ## A taste
 
 ```uira
-record Order(id: Long, customer: String, total: Decimal)
+record Order(id Long, customer String, total Decimal)
 
 enum Lookup {
-    Found(order: Order)
+    Found(order Order)
     Missing
-    Invalid(reason: String)
+    Invalid(reason String)
 }
 
-fn find(db: Db[Order], raw: String) -> !Lookup {
+fn find(db Db[Order], raw String) -> !Lookup {
     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
     let order = (try[SQLException] db.find(id))?   // Java returns Order or null, so this is ?Order
     match order {
@@ -78,6 +78,7 @@ More in [docs/02-tour.md](docs/02-tour.md).
 | Bytecode tooling comparison ([ADR 0009](docs/decisions/0009-bytecode-emitter.md)), minimal round trip and the compiler language, Java 25 ([ADR 0010](docs/decisions/0010-compiler-language.md)) | done (M0) |
 | Standard library policy, derived JSON, single-file run ([ADR 0011](docs/decisions/0011-standard-library-and-ideas.md)) | proposed |
 | Annotations and compiler attributes, reusing Harpia's ideas ([ADR 0012](docs/decisions/0012-annotations.md)); the M1 plan ([roadmap](docs/roadmap.md)) | proposed |
+| Declarations without `:` (`id Long`), `-> T` results, `:` for supertypes, layout by the formatter ([ADR 0013](docs/decisions/0013-declaration-syntax.md)) | accepted |
 | Compiler, runtime jar, formatter, language server, Gradle plugin | not started |
 
 No performance claims are made until there are benchmarks. The compiler is written in Java 25.

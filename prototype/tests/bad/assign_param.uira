@@ -1,4 +1,4 @@
 package bad
-fn f(x: Int) {
+fn f(x Int) {
     x = 2
 }

@@ -1,12 +1,12 @@
 // case: optionals. ?T, `??`, narrowing by `if x == null`, `some`/`none` patterns, `.expect()` (ADR 0001).
 package optionals
 
-fn describe(s: ?String) -> String {
+fn describe(s ?String) -> String {
     if s == null { return "nothing" }
     return "got {s}"                 // narrowed to String here
 }
 
-fn firstWord(text: String) -> ?String {
+fn firstWord(text String) -> ?String {
     let i = text.indexOf(" ")
     if i < 0 { return null }
     return text.substring(0, i)

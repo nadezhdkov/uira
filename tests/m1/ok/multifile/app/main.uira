@@ -9,12 +9,12 @@ fn main() {
     println("{total(items)} {isEven(total(items))}")
 }
 
-fn isEven(n: Int) -> Bool {
+fn isEven(n Int) -> Bool {
     if n == 0 { return true }
     return isOdd(n - 1)            // mutual recursion within a file, before `isOdd` is defined
 }
 
-fn isOdd(n: Int) -> Bool {
+fn isOdd(n Int) -> Bool {
     if n == 0 { return false }
     return isEven(n - 1)
 }

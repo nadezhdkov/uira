@@ -55,14 +55,15 @@ Operands are evaluated left to right. Widening (`Int` to `Long`, to `Double`) is
 They are what the corpus assumes. Each is confirmed or changed by the pull request named, and the corpus moves with it.
 
 1. **`println(x)` and `print(x)` are the only built-in functions** (a prelude, mapped to `System.out`; a function of the program with the same name wins). Everything else comes from Java. *Implemented in PR 4.*
-2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args: [String])` takes the arguments (needs arrays, later). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
+2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args [String])` takes the arguments (needs arrays, later). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
 3. **A panic prints `panic: <message>` to standard error and exits with code 1.** *Implemented in PR 4 (`uira.rt.Panic.exit`); an escaping Java exception is a panic named by its class.* Overflow says `integer overflow`, division `division by zero`,
    `.expect(m)` says `m`.
 4. **A record's `toString` follows Java's: `Point[x=1, y=2]`.** Java tools and logs then read it the usual way.
 5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). *Implemented in PR 6; `for x in xs` over a list `[T]` in PR 13.*
 6. **A class constructor is *declared* with `init(params) { ... }` and an instance is created with no keyword: `Dog()`**, as for records
    (`Point(1, 2)`); there is no `new`. `super(...)` calls the parent's constructor; fields are `var`/`let` in the class body.
-   Frozen by PR 9; the `classes` case is marked as pending that decision.
+   Frozen by PR 9 and **accepted by the owner** with [ADR 0013](../decisions/0013-declaration-syntax.md): `init`, `:` for supertypes
+   (`class Dog : Animal, Named`), `-> T` results, and `name Type` declarations without `:`.
 7. **`xs[i]` is not in M1**; a read-only list is read with `xs.get(i)` (a Java call). The bracket form collides with type application
    (CHARTER 3) and waits for the owner.
 

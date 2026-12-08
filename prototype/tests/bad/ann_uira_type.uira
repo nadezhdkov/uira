@@ -8,6 +8,6 @@ import demo.ann.Required
 import demo.ann.Rep
 import demo.ann.TypeUse
 import demo.ann.Wide
-record R(x: Int)
+record R(x Int)
 @R
 fn f() {}

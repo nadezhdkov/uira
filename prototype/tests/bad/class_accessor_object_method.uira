@@ -1,6 +1,6 @@
 package bad
 import java.lang.Class
 class A {
-    pub let class: Class
-    init(c: Class) { this.class = c }
+    pub let class Class
+    init(c Class) { this.class = c }
 }

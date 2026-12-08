@@ -1,22 +1,22 @@
 package lists
 
-record Item(name: String, price: Int)
+record Item(name String, price Int)
 enum Mood { Happy  Sad }
 
-fn total(items: [Item]) -> Int {
+fn total(items [Item]) -> Int {
     var sum = 0
     for it in items { sum = sum + it.price }
     return sum
 }
 
-fn firstBig(xs: [Long]) -> Long {
+fn firstBig(xs [Long]) -> Long {
     for x in xs {
         if x > 5000000000L { return x }
     }
     return 0
 }
 
-fn names(items: [Item]) -> [String] {
+fn names(items [Item]) -> [String] {
     return [items.get(0).name, "and", items.get(1).name]
 }
 
@@ -62,7 +62,7 @@ fn main() {
     }
     println(seen)
 
-    let words: [String] = ["a", "b"]
+    let words [String] = ["a", "b"]
     for w in words { print(w) }
     println("")
     for i in 0..words.size() { print("{i}:{words.get(i)} ") }

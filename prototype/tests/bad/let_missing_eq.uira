@@ -1,0 +1,5 @@
+package bad
+fn f() -> Int {
+    let a Int
+    return 1
+}

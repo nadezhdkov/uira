@@ -9,11 +9,11 @@ pub fn dog() -> Dog {
     return Dog("rex")
 }
 
-pub fn describe(a: Animal) -> String {
+pub fn describe(a Animal) -> String {
     return a.describe()
 }
 
-pub fn titleOf(n: Named) -> String {
+pub fn titleOf(n Named) -> String {
     return n.title()
 }
 

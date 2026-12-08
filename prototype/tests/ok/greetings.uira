@@ -4,17 +4,17 @@ import demo.lib.Util
 import demo.lib.Child
 
 // Control flow and checked Int arithmetic.
-fn clamp(x: Int, lo: Int, hi: Int) -> Int {
+fn clamp(x Int, lo Int, hi Int) -> Int {
     if x < lo { return lo }
     if x > hi { return hi }
     return x
 }
 
-fn inc(x: Int) -> Int {
+fn inc(x Int) -> Int {
     return x + 1
 }
 
-fn describe(n: Int) -> String {
+fn describe(n Int) -> String {
     if n < 0 {
         return "negative"
     } else {
@@ -24,60 +24,60 @@ fn describe(n: Int) -> String {
 }
 
 // A `?String` must be checked before it is used; after the check it is a `String`.
-fn length(s: ?String) -> Int {
+fn length(s ?String) -> Int {
     if s == null { return 0 }
     return s.length()
 }
 
-fn orDefault(s: ?String, other: String) -> String {
+fn orDefault(s ?String, other String) -> String {
     if s != null { return s }
     return other
 }
 
 // `trim` and `toUpperCase` return non-null by stub (tests/stubs/jdk.stub), so they chain.
-fn shout(s: String) -> String {
+fn shout(s String) -> String {
     return s.trim().toUpperCase()
 }
 
-fn sameText(a: String, b: String) -> Bool {
+fn sameText(a String, b String) -> Bool {
     return a.equals(b)
 }
 
-fn parse(s: String) -> Int {
+fn parse(s String) -> Int {
     return Integer.parseInt(s)
 }
 
-fn greet(name: String) -> String {
+fn greet(name String) -> String {
     return Lib.greeting(name)
 }
 
 // The stub says non-null; the library returns null. The compiled code must stop it at the call.
-fn lookup(key: String) -> String {
+fn lookup(key String) -> String {
     return Lib.hostile(key)
 }
 
 // Without a stub the result is `?String`: it is returned as such and the caller deals with it.
-fn maybe(key: String) -> ?String {
+fn maybe(key String) -> ?String {
     return Lib.maybe(key)
 }
 
-fn twice(x: Int) -> Int {
+fn twice(x Int) -> Int {
     let y = inc(x)
     return inc(y)
 }
 
 // A `?T` declared with `let` keeps its type, and `null` can be on the left.
 fn declared() -> ?String {
-    let x: ?String = null
+    let x ?String = null
     return x
 }
 
-fn nullFirst(s: ?String) -> Bool {
+fn nullFirst(s ?String) -> Bool {
     return null == s
 }
 
 // Returns on every path of nested ifs, and `let` slots reused by branches with different types.
-fn nested(n: Int, s: String) -> String {
+fn nested(n Int, s String) -> String {
     if n < 0 {
         if n < 0 - 10 { return "very negative" } else { return "negative" }
     } else {
@@ -103,15 +103,15 @@ fn receiverFirst() -> ?String {
 }
 
 // A checked result that is thrown away is still checked.
-fn ignored(key: String) -> Unit {
+fn ignored(key String) -> Unit {
     Lib.hostile(key)
 }
 
-fn second(a: String, b: String) -> Int {
+fn second(a String, b String) -> Int {
     return a.length() + b.length()
 }
 
-fn dec(x: Int) -> Int {
+fn dec(x Int) -> Int {
     return x - 1
 }
 
@@ -119,6 +119,6 @@ fn one() -> Int {
     return Util.one()
 }
 
-fn childN(c: Child) -> Int {
+fn childN(c Child) -> Int {
     return c.n()
 }

@@ -8,15 +8,15 @@ package shop
 import java.sql.SQLException
 import shop.db.Db
 
-record Order(id: Long, customer: String, total: Decimal)
+record Order(id Long, customer String, total Decimal)
 
 enum Lookup {
-    Found(order: Order)
+    Found(order Order)
     Missing
-    Invalid(reason: String)
+    Invalid(reason String)
 }
 
-fn find(db: Db, raw: String) -> !Lookup {
+fn find(db Db, raw String) -> !Lookup {
     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
     let order = (try[SQLException] db.find(id))?      // Java returns Order or null, so db.find gives ?Order
     match order {
@@ -26,7 +26,7 @@ fn find(db: Db, raw: String) -> !Lookup {
 }
 
 @Route("GET", r"/orders/{id}")
-pub fn getOrder(req: Request, db: Db) -> !Response {
+pub fn getOrder(req Request, db Db) -> !Response {
     let lookup = find(db, req.param("id") ?? "")?
     match lookup {
         Lookup.Found(o)       => Response.json(200, o)

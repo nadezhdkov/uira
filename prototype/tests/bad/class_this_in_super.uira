@@ -1,6 +1,6 @@
 package bad
 open class A {
-    init(a: Object) {}
+    init(a Object) {}
 }
 class B : A {
     init() { super(this) }

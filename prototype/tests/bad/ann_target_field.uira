@@ -10,5 +10,5 @@ import demo.ann.TypeUse
 import demo.ann.Wide
 class C {
     @OnlyType
-    var x: Int = 0
+    var x Int = 0
 }

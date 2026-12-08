@@ -1,11 +1,11 @@
 package list_null
 
-fn first(xs: ?[Int]) -> Int {
+fn first(xs ?[Int]) -> Int {
     if xs == null { return -1 }
     return xs.get(0)                       // narrowed to `[Int]`
 }
 
-fn count(xs: ?[String]) -> Int {
+fn count(xs ?[String]) -> Int {
     if xs != null {
         var n = 0
         for x in xs { n = n + 1 }

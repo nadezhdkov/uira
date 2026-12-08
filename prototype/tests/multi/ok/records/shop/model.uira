@@ -1,8 +1,8 @@
 package shop
 
-record Item(name: String, qty: Int, note: ?String)
-record Order(first: Item, count: Int)
+record Item(name String, qty Int, note ?String)
+record Order(first Item, count Int)
 
-pub fn total(i: Item) -> Int {
+pub fn total(i Item) -> Int {
     return i.qty * 10
 }
