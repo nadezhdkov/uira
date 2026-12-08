@@ -1,0 +1,22 @@
+package pub_types
+
+pub record Point(x: Int, y: Int)
+pub enum Color {
+    Red
+    Green
+}
+pub interface Named {
+    fn name() -> String
+}
+pub open class Base : Named {
+    override fn name() -> String { return "base" }
+}
+pub class Derived : Base {
+    init() {}
+}
+
+fn main() {
+    println(Point(1, 2))
+    println(Color.Green)
+    println(Derived().name())
+}

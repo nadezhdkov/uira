@@ -69,6 +69,7 @@ public final class Module {
     public static final class ClassSym {
         final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open, iface;
         ClassSym superSym;
+        boolean superError;                                    // the superclass was named but could not be used (already reported)
         final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
         ClassSym(Unit unit, Syntax.ClassDecl ast) {
