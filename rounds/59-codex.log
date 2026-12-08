@@ -1,0 +1,2050 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-result
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: medium
+reasoning summaries: none
+session id: 01a257c8-0fbe-7073-9d00-3f5c95c39a69
+--------
+user
+Round 59, from Claude. PR on branch feat/result (worktree /home/hope/Documents/projects/uira-result): M2 item 22, ADR 0003 ("As implemented" section). Review `git diff main...HEAD` hostile. It adds `!T`/`Result[T, E]`, success injection (`assign`/`widen`), `return fail(x)`, `e?` (`Ir.Propagate`, `propagateOf`), `try[E]` (`Ir.TryCatch`, `tryExpr`, `markTry`/`tryOk`), `match` on a Result (`resultMatch`), the emitter and the IR verifier, runtime `Failure`, `Result.ok/err`.
+Look for soundness holes and crashes, in this order: (1) a null or wrong-typed value reaching `T`/non-null through a Result (Java-built `Ok(null)`, `Err` with a wrong class, raw Result from Java, `Result[Int, E]` payloads and boxing, `Result[Unit, E]`), (2) JVM verification problems in the emitted code: `?` or `try` where the operand stack is not empty (any expression position I did not block: conditions, arguments, string interpolation, `if` expressions, `match` arms, lambdas, field initialisers, `init` bodies), the handler of `try`, frames at the join, `Propagate` slot reuse (slot allocation with `env.next++`, loops, nested `?`), `areturn` of a Result from a method whose declared return differs (`Result[Int, E1]` returned as `Result[Int, E2]` through `?` — the same object is returned, is that sound?), (3) `?`/`fail`/`try` inside lambdas, class methods, `init`, (4) success injection edge cases (double wrapping when `T` is itself a Result, `Result[Result[...]]`, arguments of Java calls, `?T` to Result), (5) the checker never crashing on bad input (the truncation tests), (6) docs claiming more than the code does. Mark BLOCKING or MINOR; say plainly whether anything BLOCKING remains. Short, Portuguese. Review only.
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+Vou revisar o diff e rastrear os pontos de tipagem, emissão JVM e verificação de IR, priorizando furos de soundness e crashes.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff --stat main...HEAD' in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+ changelog/0.0.32.md                                |  24 +++
+ .../0003-results-and-success-injection.md          |  20 +-
+ docs/language/error-codes.md                       |   8 +-
+ docs/language/m1-matrix.md                         |   2 +-
+ docs/roadmap.md                                    |   2 +-
+ prototype/src/uirac/Checker.java                   | 209 ++++++++++++++++++++-
+ prototype/src/uirac/Emitter.java                   |  25 ++-
+ prototype/src/uirac/Ir.java                        |   9 +
+ prototype/src/uirac/IrVerifier.java                |  23 +++
+ prototype/src/uirac/Parser.java                    |  14 +-
+ prototype/src/uirac/Syntax.java                    |   4 +
+ prototype/src/uirac/Ty.java                        |   5 +
+ prototype/tests/bad/result_arity.uira              |   8 +
+ prototype/tests/bad/result_dropped.uira            |  10 +
+ .../tests/bad/result_error_not_throwable.uira      |   8 +
+ prototype/tests/bad/result_fail_arg.uira           |   8 +
+ .../tests/bad/result_fail_message_for_io.uira      |   8 +
+ prototype/tests/bad/result_fail_plain_fn.uira      |   8 +
+ prototype/tests/bad/result_match_missing.uira      |  12 ++
+ prototype/tests/bad/result_q_error_type.uira       |  11 ++
+ prototype/tests/bad/result_q_not_result.uira       |   9 +
+ prototype/tests/bad/result_q_plain_fn.uira         |  11 ++
+ prototype/tests/bad/result_try_in_expr.uira        |   9 +
+ prototype/tests/bad/result_try_not_throwable.uira  |   9 +
+ prototype/tests/bad/result_wrong_success.uira      |   8 +
+ prototype/tests/java/CompilerTest.java             |  13 ++
+ prototype/tests/run/result_basic/expected.out      |  12 ++
+ prototype/tests/run/result_basic/main.uira         |  76 ++++++++
+ prototype/tests/run/result_try_let/expected.out    |   2 +
+ prototype/tests/run/result_try_let/main.uira       |  21 +++
+ runtime/src/uira/rt/Failure.java                   |   8 +
+ runtime/src/uira/rt/Result.java                    |   6 +
+ tests/m1/bad/result_not_yet/expect                 |   1 -
+ tests/m1/bad/result_not_yet/main.uira              |   4 -
+ tests/m1/passing-bad.txt                           |   1 -
+ tests/m2/README.md                                 |   4 +-
+ tests/m2/passing.txt                               |   2 +
+ 37 files changed, 595 insertions(+), 19 deletions(-)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files -g AGENTS.md -g '*0003*' -g '*Result*' -g '*Checker*' -g '*Emitter*' -g '*Verifier*'" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+experiments/bytecode/CfaEmitter.java
+experiments/bytecode/AsmEmitter.java
+docs/decisions/0003-results-and-success-injection.md
+runtime/src/uira/rt/Result.java
+prototype/tests/java/IrVerifierTest.java
+prototype/src/uirac/IrVerifier.java
+prototype/src/uirac/Emitter.java
+prototype/src/uirac/Checker.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/Checker.java' in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 73dff17..d1c89bf 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -224,6 +224,8 @@ public final class Checker {
+     private final Set<String> failedImports = new HashSet<>();      // imports that were reported: their uses do not add errors
+     private Module.ClassSym curClass;          // the class whose members are being checked, or null
+     private boolean inInit;                    // checking the body of an `init`
++    private Ty curRet = Ty.Prim.UNIT;          // the return type of the function (method, lambda) being checked: `?` needs it to be a `Result`
++    private final Set<Expr> tryOk = Collections.newSetFromMap(new IdentityHashMap<>());   // the `try[E]` expressions in a position where the stack is empty
+     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
+     private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
+     private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
+@@ -330,6 +332,7 @@ public final class Checker {
+                 stmts = new ArrayList<>(stmts);
+                 stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+             }
++            curRet = sig.ret();
+             boolean terminates = block(stmts, env, sig.ret(), body);
+             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+             Ir.Fn irFn = new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body);
+@@ -552,7 +555,7 @@ public final class Checker {
+     }
+ 
+     private Ty type(TypeRef t) {
+-        if (!t.args().isEmpty() && !t.name().equals("[]") && !t.name().equals("Array") && Ty.mutNamed(t.name()) == null)
++        if (!t.args().isEmpty() && !t.name().equals("[]") && !t.name().equals("Array") && !t.name().equals("Result") && Ty.mutNamed(t.name()) == null)
+             return unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `Array`, `MutList`, `MutMap` and `MutSet` take type arguments)");
+         return switch (t.name()) {
+             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
+@@ -571,6 +574,18 @@ public final class Checker {
+                 yield Ty.array(elem, t.nullable());
+             }
+             case "Unit" -> Ty.Prim.UNIT;
++            case "Result" -> {                                      // `Result[T, E]` and `!T` (ADR 0003)
++                if (t.args().size() != 2) { report(Diag.at("U0202", t.pos(), "`Result` takes 2 type arguments, not " + t.args().size(), "write `Result[Int, IOException]`, or `!Int` for any `Throwable`")); yield Ty.Prim.ERROR; }
++                if (t.nullable()) yield unsupported(t.pos(), "`?Result`");
++                Ty ok = type(t.args().get(0)), err = type(t.args().get(1));
++                if (ok == Ty.Prim.ERROR || err == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
++                if (ok == Ty.Prim.NULL || ok.isNullableRef()) yield unsupported(t.args().get(0).pos(), "a `?T` success type in a `Result`");
++                if (!(err instanceof Ty.Ref er) || er.nullable() || er.isList() || er.isArray() || !isSub(er.cls(), "java/lang/Throwable")) {
++                    report(Diag.at("U0302", t.args().get(1).pos(), "the error type of a `Result` must be a throwable class, not `" + err.show() + "`"));
++                    yield Ty.Prim.ERROR;
++                }
++                yield new Ty.Ref(Ty.RESULT, false, List.of(ok, err), false);
++            }
+             default -> {
+                 Ty.MutKind mk = Ty.mutNamed(t.name());
+                 if (mk != null) {                                       // `MutList[T]`, `MutMap[K, V]`, `MutSet[T]` (ADR 0006)
+@@ -598,6 +613,7 @@ public final class Checker {
+             if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code: nothing before it lets control get here", "remove it, or the `return`, `break` or `continue` before it")); return true; }
+             switch (s) {
+                 case Let l -> {
++                    if (l.init() != null) markTry(l.init());
+                     Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
+                     Ty declared = l.type() == null ? null : type(l.type());
+                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
+@@ -747,10 +763,16 @@ public final class Checker {
+                 }
+                 case Return r -> {
+                     if (inInit) report(Diag.at("U0901", r.pos(), "`return` inside an `init` is not supported yet"));
+-                    if (r.value() == null) {
++                    if (r.value() == null && isResult(ret) && ((Ty.Ref) ret).args().get(0) == Ty.Prim.UNIT) {      // `Result[Unit, E]`: a bare `return` is success
++                        out.add(new Ir.Return(new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null,
++                                List.of(new Ir.JavaField(null, "uira/rt/Unit", "INSTANCE", "Luira/rt/Unit;", new Ty.Ref("uira/rt/Unit", false), false)), ret, false)));
++                    } else if (r.value() == null) {
+                         if (ret != Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "`return` needs a `" + ret.show() + "`"));
+                         out.add(new Ir.Return(null));
++                    } else if (r.value() instanceof Call fc && fc.recv() == null && fc.name().equals("fail") && !isDeclared("fail")) {
++                        out.add(new Ir.Return(failExpr(fc, ret, env)));
+                     } else {
++                        markTry(r.value());
+                         Ir.Expr v = expr(r.value(), env);
+                         if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
+                         else { assign(ret, v.ty(), r.value().pos()); v = widen(ret, v); }
+@@ -758,7 +780,14 @@ public final class Checker {
+                     }
+                     terminates = true;
+                 }
+-                case Do d -> out.add(new Ir.Do(expr(d.expr(), env)));
++                case Do d -> {
++                    markTry(d.expr());
++                    Ir.Expr e;
++                    if (d.expr() instanceof TryExpr te) e = propagateOf(expr(te, env), env, te.pos());       // `try[E] call()` alone: the error is propagated
++                    else e = expr(d.expr(), env);
++                    if (isResult(e.ty())) report(Diag.at("U0306", d.expr().pos(), "this `" + e.ty().show() + "` is dropped", "use `?` to propagate the error, `match` it, or keep it in a `let`"));
++                    out.add(new Ir.Do(e));
++                }
+                 case If i -> terminates |= ifStmt(i, env, ret, out);
+             }
+         }
+@@ -815,8 +844,16 @@ public final class Checker {
+     }
+ 
+     /** `to` must accept `from`. A `?T` is not a `T` (U0301). */
++    private static boolean isResult(Ty t) { return t instanceof Ty.Ref r && r.cls().equals(Ty.RESULT) && r.args().size() == 2 && !r.nullable() && !r.readOnly(); }
++
+     private void assign(Ty to, Ty from, Syntax.Pos at) {
+         if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
++        if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // success injection (ADR 0003): a `T` where a `Result[T, E]` is expected, wrapped once
++            Ty ok = ((Ty.Ref) to).args().get(0);
++            if (ok == Ty.Prim.UNIT) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result[Unit, E]` is returned with a bare `return`")); return; }
++            assign(ok, from, at);
++            return;
++        }
+         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
+             if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+             return;
+@@ -841,7 +878,13 @@ public final class Checker {
+     }
+ 
+     /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
+-    private static Ir.Expr widen(Ty to, Ir.Expr v) { return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v; }
++    private static Ir.Expr widen(Ty to, Ir.Expr v) {
++        if (isResult(to) && !isResult(v.ty()) && v.ty() != Ty.Prim.NULL && v.ty() != Ty.Prim.UNIT) {          // success injection: `Result.ok(value)`
++            Ir.Expr ok = boxed(widen(((Ty.Ref) to).args().get(0), v));
++            return new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null, List.of(ok), to, false);
++        }
++        return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v;
++    }
+ 
+     // ---- lists: `[T]` is a read-only `java.util.List<T>`; `Int`, `Bool` and `Long` elements are boxed ----
+ 
+@@ -1105,6 +1148,12 @@ public final class Checker {
+                 return new Ir.Local(n.name(), env.slots.get(n.name()), t);
+             }
+             case Match m -> { return matchExpr(m, env); }
++            case Propagate p -> {
++                Ir.Expr op = expr(p.operand(), env);
++                if (op.ty() == Ty.Prim.ERROR) return op;
++                return propagateOf(op, env, p.pos());
++            }
++            case TryExpr t -> { return tryExpr(t, env); }
+             case Member m -> {
+                 if (m.recv() instanceof Name en && !env.types.containsKey(en.name()) && enumNamed(en.name()) != null) {
+                     Module.EnumSym es = enumNamed(en.name());
+@@ -1379,6 +1428,7 @@ public final class Checker {
+             stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+         }
+         List<Ir.Stmt> body = new ArrayList<>();
++        curRet = m.ret;
+         boolean terminates = block(stmts, env, m.ret, body);
+         if (!terminates && m.ret != Ty.Prim.UNIT && m.ret != Ty.Prim.ERROR) report(Diag.at("U0210", m.ast.pos(), "method `" + m.name + "` can end without returning a `" + m.ret.show() + "`"));
+         return new Ir.Fn(m.vis, m.name, withThis(cs, m.params), m.ret, body);
+@@ -1550,9 +1600,157 @@ public final class Checker {
+     }
+ 
+     /** `match`: the scrutinee is an enum value (or a `?T`); every variant is covered or there is a `_` arm; the arms agree on a type. */
++    // ---- `Result`: `?`, `try[E]`, `fail` and `match` (ADR 0003) ----
++
++    private static final Ty OBJ_NN = new Ty.Ref("java/lang/Object", false);
++    private static final Ty.Ref OK_CLASS = new Ty.Ref(Ty.RESULT + "$Ok", false);
++
++    /** A `try[E]` is only emitted where the operand stack is empty (a handler discards it): the whole statement, a `let` value, a `return` value, or the operand of a `?` there. */
++    private void markTry(Expr e) {
++        if (e instanceof TryExpr) tryOk.add(e);
++        else if (e instanceof Propagate p && p.operand() instanceof TryExpr) tryOk.add(p.operand());
++    }
++
++    /** The `T` read out of the `Ok` held in `slot`: the payload as `Object` (a Java caller may have put null in), checked and turned into `T`. */
++    private Ir.Expr okValue(int slot, Ty.Ref result) {
++        Ty ok = result.args().get(0);
++        if (ok == Ty.Prim.UNIT) return null;
++        Ir.Expr raw = new Ir.Call("virtual", Ty.RESULT + "$Ok", "value", "()Ljava/lang/Object;", new Ir.Cast(new Ir.Local("result", slot, result), OK_CLASS), List.of(), OBJ_NN, false);
++        Ir.Expr checked = new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null, List.of(raw, new Ir.Lit("Result.Ok.value", Ty.STRING)), OBJ_NN, false);
++        return fromList(checked, ok);
++    }
++
++    /** `operand?`: allowed in a function that returns a `Result` whose error type admits the operand's. */
++    private Ir.Expr propagateOf(Ir.Expr operand, Env env, Syntax.Pos at) {
++        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
++        if (operand.ty() == Ty.Prim.ERROR) return bad;
++        if (!isResult(operand.ty())) { report(Diag.at("U0307", at, "`?` needs a `Result`, found `" + operand.ty().show() + "`", "a `Result` comes from a function declared `-> !T` or `-> Result[T, E]`")); return bad; }
++        if (!isResult(curRet)) { report(Diag.at("U0307", at, "`?` can only be used in a function that returns a `Result`, this one returns `" + curRet.show() + "`", "declare it `-> !T`")); return bad; }
++        Ty.Ref r = (Ty.Ref) operand.ty();
++        Ty.Ref e1 = (Ty.Ref) r.args().get(1), e2 = (Ty.Ref) ((Ty.Ref) curRet).args().get(1);
++        if (!isSub(e1.cls(), e2.cls())) {
++            report(Diag.at("U0303", at, "the error type `" + e1.show() + "` is not a `" + e2.show() + "`: `?` does not convert errors", "change the function's error type, or `match` the result and build the error yourself"));
++            return bad;
++        }
++        int slot = env.next++;
++        Ty ok = r.args().get(0);
++        return new Ir.Propagate(operand, slot, ok, okValue(slot, r));
++    }
++
++    /** `try[E] body`: only where the stack is empty; the body's value becomes the `Ok`, an `E` thrown from it the `Err`, with the same exception object. */
++    private Ir.Expr tryExpr(TryExpr t, Env env) {
++        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
++        if (!tryOk.contains(t)) { report(Diag.at("U0309", t.pos(), "`try[E]` is only supported as a whole statement, as the value of a `let` or a `return`, or as the operand of `?` there")); return bad; }
++        Ty err = type(t.error());
++        if (err == Ty.Prim.ERROR) return bad;
++        if (!(err instanceof Ty.Ref er) || er.nullable() || er.isList() || er.isArray() || !isSub(er.cls(), "java/lang/Throwable")) {
++            report(Diag.at("U0302", t.error().pos(), "`try[E]` needs a throwable class, not `" + err.show() + "`"));
++            return bad;
++        }
++        Ir.Expr body = expr(t.body(), env);
++        if (body.ty() == Ty.Prim.ERROR) return bad;
++        Ty ok = body.ty();
++        if (ok == Ty.Prim.NULL || ok.isNullableRef()) return unsupportedExpr(t.body().pos(), "a `try[E]` of `" + ok.show() + "`: a `Result` holds a `T`, not a `?T`");
++        Ir.Expr boxedBody = ok == Ty.Prim.UNIT ? body : boxed(body);
++        return new Ir.TryCatch(boxedBody, er.cls(), new Ty.Ref(Ty.RESULT, false, List.of(ok, err), false));
++    }
++
++    /** `return fail(e)`: an `Err` for the function's `Result`. A `String` becomes a `Failure` when the error type admits it; a throwable must be a subtype of the error type. */
++    private Ir.Expr failExpr(Call c, Ty ret, Env env) {
++        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
++        if (!isResult(ret)) { report(Diag.at("U0308", c.pos(), "`fail` is only for a function that returns a `Result`, this one returns `" + ret.show() + "`", "declare it `-> !T`")); return bad; }
++        if (c.args().size() != 1) { report(Diag.at("U0204", c.pos(), "`fail` takes 1 argument (a message or an error), not " + c.args().size())); return bad; }
++        Ir.Expr a = expr(c.args().get(0), env);
++        if (a.ty() == Ty.Prim.ERROR) return bad;
++        Ty.Ref e = (Ty.Ref) ((Ty.Ref) ret).args().get(1);
++        Ir.Expr error;                                 // `Failure` is a `RuntimeException`, written in the runtime jar (the class path does not hold it)
++        if (a.ty() instanceof Ty.Ref ar && ar.cls().equals("java/lang/String") && !ar.nullable()) {
++            if (!e.cls().equals("uira/rt/Failure") && !java.subtype("java/lang/RuntimeException", e.cls())) { report(Diag.at("U0308", c.pos(), "`fail(\"...\")` builds a `Failure`, which is not a `" + e.show() + "`", "pass a `" + e.show() + "` to `fail`")); return bad; }
++            error = new Ir.Cast(new Ir.New("uira/rt/Failure", "(Ljava/lang/String;)V", List.of(a), new Ty.Ref("uira/rt/Failure", false)), new Ty.Ref("java/lang/Throwable", false));
++        } else if (a.ty() instanceof Ty.Ref ar && !ar.nullable() && !ar.isList() && !ar.isArray() && isSub(ar.cls(), e.cls())) error = a;
++        else {
++            report(Diag.at("U0308", c.args().get(0).pos(), "`fail` takes a message or a `" + e.show() + "`, found `" + a.ty().show() + "`"));
++            return bad;
++        }
++        return new Ir.Call("static", Ty.RESULT, "err", "(Ljava/lang/Throwable;)L" + Ty.RESULT + ";", null, List.of(error), ret, false);
++    }
++
++    /** `match` on a `Result`: arms `Result.Ok(x)` and `Result.Err(e)` (or `_`), both covered. The payload is read, checked and typed in the arm. */
++    private Ir.Expr resultMatch(Match m, Ir.Expr scr, Env env) {
++        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
++        Ty.Ref rt = (Ty.Ref) scr.ty();
++        Ty okTy = rt.args().get(0), errTy = rt.args().get(1);
++        int tmp = env.next++;
++        boolean wildcard = false, sawOk = false, sawErr = false;
++        List<Ir.MatchArm> arms = new ArrayList<>();
++        List<Syntax.Pos> bodyPos = new ArrayList<>();
++        int maxNext = env.next;
++        Set<String> maybeBeforeArms = new HashSet<>(maybeSet), maybeAll = new HashSet<>(maybeSet);
++        for (Arm arm : m.arms()) {
++            Pattern p = arm.pattern();
++            if (wildcard) { report(Diag.at("U0211", arm.pos(), "unreachable arm: an earlier `_` covers everything")); continue; }
++            Env armEnv = env.copy();
++            maybeSet = new HashSet<>(maybeBeforeArms);
++            List<Ir.Binding> bindings = new ArrayList<>();
++            String variantCls = null;
++            boolean isOk = false;
++            Ty payload = null;
++            if (p.variant() == null) wildcard = true;
++            else if (p.isOption() || !"Result".equals(p.enumName()) || !(p.variant().equals("Ok") || p.variant().equals("Err"))) {
++                report(Diag.at("U0202", p.pos(), "this pattern does not match a `" + rt.show() + "`", "use `Result.Ok(x)`, `Result.Err(e)` or `_`"));
++                continue;
++            } else {
++                isOk = p.variant().equals("Ok");
++                if (isOk ? sawOk : sawErr) { report(Diag.at("U0211", arm.pos(), "unreachable arm: `Result." + p.variant() + "` is already covered")); continue; }
++                if (isOk) sawOk = true; else sawErr = true;
++                variantCls = Ty.RESULT + "$" + p.variant();
++                payload = isOk ? okTy : errTy;
++                int given = p.binders() == null ? 0 : p.binders().size();
++                boolean unitOk = isOk && okTy == Ty.Prim.UNIT;
++                if (given > 1 || given == 0 && !unitOk) {
++                    report(Diag.at("U0216", p.pos(), "`Result." + p.variant() + "` has one component (" + (isOk ? okTy.show() : errTy.show()) + "), the pattern names " + given, "name it, or `_` to ignore it"));
++                    continue;
++                }
++                if (given == 1 && !p.binders().get(0).equals("_") && !unitOk) {
++                    String name = p.binders().get(0);
++                    if (armEnv.types.containsKey(name)) report(Diag.at("U0206", p.binderPos().get(0), "`" + name + "` is already defined here"));
++                    else {
++                        int raw = armEnv.next++;
++                        Ty rawTy = isOk ? OBJ_NN : new Ty.Ref("java/lang/Throwable", false);
++                        bindings.add(new Ir.Binding(raw, name + "$raw", rawTy, isOk ? "value" : "error"));
++                        int slot = armEnv.next; armEnv.next += payload.width();
++                        armEnv.types.put(name, payload); armEnv.declared.put(name, payload); armEnv.slots.put(name, slot);
++                        Ir.Expr local = new Ir.Local(name + "$raw", raw, rawTy);
++                        Ir.Expr init = isOk
++                                ? fromList(new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null, List.of(local, new Ir.Lit("Result.Ok.value", Ty.STRING)), OBJ_NN, false), payload)
++                                : new Ir.Cast(local, payload);
++                        Ir.Expr body = expr(arm.body(), armEnv);
++                        maxNext = Math.max(maxNext, armEnv.next);
++                        maybeAll.addAll(maybeSet);
++                        arms.add(new Ir.MatchArm(variantCls, bindings, new Ir.LetIn(name, slot, payload, init, body)));
++                        bodyPos.add(arm.body().pos());
++                        continue;
++                    }
++                }
++            }
++            Ir.Expr body = expr(arm.body(), armEnv);
++            maxNext = Math.max(maxNext, armEnv.next);
++            maybeAll.addAll(maybeSet);
++            arms.add(new Ir.MatchArm(variantCls, bindings, body));
++            bodyPos.add(arm.body().pos());
++        }
++        env.next = maxNext;
++        maybeSet = maybeAll;
++        if (!wildcard && !(sawOk && sawErr)) report(Diag.at("U0212", m.pos(), "`match` does not cover " + (sawOk ? "Result.Err" : sawErr ? "Result.Ok" : "Result.Ok, Result.Err"), "add the missing arm, or a `_ => ...` arm"));
++        Ty join = joinArms(arms.stream().map(a -> a.body().ty()).toList(), bodyPos, m.pos(), "match");
++        if (join == null) return bad;
++        return new Ir.Match(scr, tmp, arms, join);
++    }
++
+     private Ir.Expr matchExpr(Match m, Env env) {
+         Ir.Expr scr = expr(m.scrutinee(), env);
+         if (scr.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
++        if (isResult(scr.ty())) return resultMatch(m, scr, env);
+         boolean wildcardsOnly = m.arms().stream().allMatch(a -> a.pattern().variant() == null);      // `_` covers any `?T`, an enum included
+         if (m.arms().stream().anyMatch(a -> a.pattern().isOption()) || scr.ty() instanceof Ty.Ref nr && nr.nullable() && (module.enumByClass(nr.cls()) == null || wildcardsOnly)) return optMatch(m, scr, env);
+         Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
+@@ -1764,7 +1962,10 @@ public final class Checker {
+         List<boolean[]> savedLoops = new ArrayList<>(loops);
+         loops.clear();                                                       // a `break` in the lambda cannot reach a loop outside it
+         curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
++        Ty savedRet = curRet;
++        curRet = ret;
+         boolean terminates = block(stmts, be, ret, body);
++        curRet = savedRet;
+         loops.clear();
+         for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
+         curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/Emitter.java prototype/src/uirac/IrVerifier.java runtime/src/uira/rt/Result.java docs/decisions/0003-results-and-success-injection.md' in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+diff --git a/docs/decisions/0003-results-and-success-injection.md b/docs/decisions/0003-results-and-success-injection.md
+index 305fabb..89af711 100644
+--- a/docs/decisions/0003-results-and-success-injection.md
++++ b/docs/decisions/0003-results-and-success-injection.md
+@@ -1,6 +1,6 @@
+ # 0003: `Result` and success injection
+ 
+-Status: proposed (success injection is PROVISIONAL until M1).
++Status: proposed (success injection is PROVISIONAL until M1). Implemented in the prototype by M2 item 22 (2026-12-09); the choices of that step are in "As implemented" below, and the owner has not confirmed them.
+ 
+ ## Decision
+ - `Result[T, E]` is a library sealed type with `Ok(value)` and `Err(error)`. `!T` is `Result[T, Throwable]`.
+@@ -13,3 +13,21 @@ Status: proposed (success injection is PROVISIONAL until M1).
+ ## TODO
+ Representation seen from Java: the ordinary sealed ABI comes first (a thrown-on-Err adapter is extra scope, later); `fail` typing
+ when the success type is inferred.
++
++## As implemented (M2 item 22)
++
++- **Types.** `Result[T, E]` and `!T` (`Result[T, Throwable]`) are types of the compiler, the class `uira.rt.Result`. `E` must be a throwable class (U0302); `T` is never `?T`
++  (a `Result` holds a value). `Result[Unit, E]` is the result of a function with nothing to return.
++- **Success injection** at `return`, a `let` with a declared type, and arguments: a `T` where a `Result[T, E]` is expected becomes `Result.ok(value)`; a bare `return` does it for `Unit`.
++  A `Result` is never wrapped twice (a value that already is a `Result` is not injected).
++- **`fail(x)`** only as `return fail(x)` in a function that returns a `Result` (U0308 elsewhere: its type comes from the return type). A `String` builds a
++  `uira.rt.Failure` (a `RuntimeException`) when the error type admits it (`!T`, `Throwable`, `Exception`, `RuntimeException`); a throwable must be an instance of the error type.
++- **`e?`** needs a function that returns a `Result` and an error type that is a subtype of the function's (U0303, no conversion). On an `Err` the function returns the same object.
++- **`try[E] body`** catches `E` and its subclasses and gives `Result[T, E]` holding that same exception object; anything else passes through (an uncaught exception ends the
++  program as a panic). It is emitted only where the operand stack is empty: a whole statement, the value of a `let` or `return`, or the operand of `?` there (U0309 elsewhere).
++  **A statement that is a bare `try[E] expr` propagates the error** (it is `(try[E] expr)?` with the value dropped), which is what the corpus case `try_checked` writes; the ADR
++  text above only had the parenthesised form. A `Result` that is dropped in any other statement is U0306.
++- **`match`** on a `Result`: `Result.Ok(x)` (or `Result.Ok` for a `Unit`), `Result.Err(e)`, `_`; both must be covered (U0212). The `Ok` payload is read as `Object`, checked non-null
++  (a Java caller may have built `Ok(null)`) and typed `T`.
++- **Not done.** A `main` that returns a `Result`; the generic `Signature` attribute for a `Result` in a method signature (Java sees the raw class); `Result.Ok(...)` and `Result.Err(...)` as
++  expressions; `fail` outside `return`; `try[E]` inside an expression; `?` in a lambda for a Java interface. All are reported, never accepted silently.
+diff --git a/prototype/src/uirac/Emitter.java b/prototype/src/uirac/Emitter.java
+index 2569851..bfd5105 100644
+--- a/prototype/src/uirac/Emitter.java
++++ b/prototype/src/uirac/Emitter.java
+@@ -20,7 +20,8 @@ import java.util.*;
+ 
+ /** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
+ public final class Emitter {
+-    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
++    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary"),
++            RESULT = ClassDesc.of("uira.rt.Result"), UNIT_CLASS = ClassDesc.of("uira.rt.Unit");
+     static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, INTS = ClassDesc.of("uira.rt.Ints"), LONGS = ClassDesc.of("uira.rt.Longs"), PANIC = ClassDesc.of("uira.rt.Panic");
+     static final ClassDesc SYSTEM = ClassDesc.of("java.lang.System"), PRINT_STREAM = ClassDesc.of("java.io.PrintStream");
+ 
+@@ -550,6 +551,28 @@ public final class Emitter {
+                 c.labelBinding(end);
+             }
+             case Ir.LetIn l -> { expr(c, self, l.init()); store(c, l.slotTy(), l.slot()); expr(c, self, l.body()); }
++            case Ir.Propagate p -> {                       // an `Err` is returned as it is (the same object), an `Ok` goes on with its value
++                expr(c, self, p.operand());
++                c.astore(p.slot());
++                Label ok = c.newLabel();
++                c.aload(p.slot()).invokevirtual(RESULT, "isOk", MethodTypeDesc.of(ConstantDescs.CD_boolean)).ifne(ok);
++                c.aload(p.slot()).areturn();
++                c.labelBinding(ok);
++                if (p.okValue() != null) expr(c, self, p.okValue());
++            }
++            case Ir.TryCatch t -> {
++                Label start = c.newLabel(), end = c.newLabel(), handler = c.newLabel(), join = c.newLabel();
++                c.labelBinding(start);
++                expr(c, self, t.body());
++                if (t.body().ty() == Ty.Prim.UNIT) c.getstatic(UNIT_CLASS, "INSTANCE", UNIT_CLASS);
++                c.invokestatic(RESULT, "ok", MethodTypeDesc.of(RESULT, OBJECT));
++                c.labelBinding(end);
++                c.goto_(join);
++                c.labelBinding(handler);                   // the caught exception is the only thing on the stack
++                c.invokestatic(RESULT, "err", MethodTypeDesc.of(RESULT, ClassDesc.of("java.lang.Throwable")));
++                c.labelBinding(join);
++                c.exceptionCatch(start, end, handler, ClassDesc.ofInternalName(t.exc()));
++            }
+             case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(classDesc(((Ty.Ref) k.to()).cls())); }
+             case Ir.Bin b -> {
+                 switch (b.op()) {
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index 2d113cc..dc3bb6b 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -105,6 +105,7 @@ public final class IrVerifier {
+         boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+         // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
+         firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
++        curRet = fn.ret();
+         boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
+         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
+     }
+@@ -126,6 +127,8 @@ public final class IrVerifier {
+     private final Deque<boolean[]> loops = new ArrayDeque<>();      // per enclosing loop: did a `break` target it
+ 
+     /** Returns true when control cannot reach the end of the block (`return`, `break`, `continue`, a loop that never ends). `slots` is the scope: slot to declared type. */
++    private Ty curRet = Ty.Prim.UNIT;          // the return type of the function being verified: `?` needs a `Result`
++
+     private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Set<Integer> uninitIn, Ty ret, int firstLet) {
+         Map<Integer, Ty> slots = new HashMap<>(scope);
+         Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
+@@ -442,6 +445,26 @@ public final class IrVerifier {
+                 proven = saved;
+                 return t;
+             }
++            case Ir.Propagate p -> {
++                Ty op = expr(p.operand(), slots);
++                if (!(op instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT) || r.args().size() != 2 || r.nullable()) { bad("`?` on " + op.show()); return p.ty(); }
++                if (!(curRet instanceof Ty.Ref cr) || !cr.cls().equals(Ty.RESULT)) bad("`?` in a function returning " + curRet.show());
++                for (var live : slots.entrySet()) if (live.getKey() == p.slot()) { bad("`?` uses the live slot " + p.slot()); break; }
++                if (p.ty() == Ty.Prim.UNIT ? p.okValue() != null : p.okValue() == null) bad("`?` of " + p.ty().show() + (p.okValue() == null ? " without" : " with") + " a value");
++                if (p.okValue() != null) {
++                    Map<Integer, Ty> inner = new HashMap<>(slots);
++                    inner.put(p.slot(), op);
++                    Ty v = expr(p.okValue(), inner);
++                    if (!accepts(p.ty(), v)) bad("`?` reads " + v.show() + " as " + p.ty().show());
++                }
++                return p.ty();
++            }
++            case Ir.TryCatch t -> {
++                Ty b = expr(t.body(), slots);
++                if (b == Ty.Prim.NULL || b == Ty.Prim.ERROR || b == Ty.Prim.INT || b == Ty.Prim.LONG || b == Ty.Prim.BOOL) bad("`try` of an unboxed " + b.show());
++                if (!(t.ty() instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT)) bad("`try` has type " + t.ty().show());
++                return t.ty();
++            }
+             case Ir.Cast k -> {
+                 Ty from = expr(k.operand(), slots);
+                 if (!(from instanceof Ty.Ref) || !(k.to() instanceof Ty.Ref)) bad("a cast between " + from.show() + " and " + k.to().show());
+diff --git a/runtime/src/uira/rt/Result.java b/runtime/src/uira/rt/Result.java
+index 55a43a9..b2ced3c 100644
+--- a/runtime/src/uira/rt/Result.java
++++ b/runtime/src/uira/rt/Result.java
+@@ -6,6 +6,12 @@ public abstract sealed class Result<T, E extends Throwable> permits Result.Ok, R
+ 
+     public abstract boolean isOk();
+ 
++    /** What generated code calls (the erased factories): `Ok(value)`; the value of a `Unit` result is `Unit.INSTANCE`. */
++    public static Result<Object, Throwable> ok(Object value) { return new Ok<>(value); }
++
++    /** `Err(error)`: the error is never null. */
++    public static Result<Object, Throwable> err(Throwable error) { return new Err<>(error); }
++
+     public static final class Ok<T, E extends Throwable> extends Result<T, E> {
+         private final T value;
+ 
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n 'curRet|inInit =|field.*init|widen\\(|fromList|isResult|fail\"|Env copy|class Env' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+23:    private static final class Env {
+30:        Env copy() {
+227:    private Ty curRet = Ty.Prim.UNIT;          // the return type of the function (method, lambda) being checked: `?` needs it to be a `Result`
+230:    private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
+260:    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x)) diags.add(x); }       // a field initializer is checked once per constructor
+335:            curRet = sig.ret();
+620:                    if (declared != null && init != null) { assign(declared, init.ty(), l.init().pos()); init = widen(declared, init); }
+655:                        else { assign(t, v.ty(), a.value().pos()); v = widen(t, v); }
+746:                    bodyOut.add(new Ir.Let(f.var(), vSlot, elem, fromList(next, elem)));
+766:                    if (r.value() == null && isResult(ret) && ((Ty.Ref) ret).args().get(0) == Ty.Prim.UNIT) {      // `Result[Unit, E]`: a bare `return` is success
+772:                    } else if (r.value() instanceof Call fc && fc.recv() == null && fc.name().equals("fail") && !isDeclared("fail")) {
+778:                        else { assign(ret, v.ty(), r.value().pos()); v = widen(ret, v); }
+788:                    if (isResult(e.ty())) report(Diag.at("U0306", d.expr().pos(), "this `" + e.ty().show() + "` is dropped", "use `?` to propagate the error, `match` it, or keep it in a `let`"));
+847:    private static boolean isResult(Ty t) { return t instanceof Ty.Ref r && r.cls().equals(Ty.RESULT) && r.args().size() == 2 && !r.nullable() && !r.readOnly(); }
+851:        if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // success injection (ADR 0003): a `T` where a `Result[T, E]` is expected, wrapped once
+881:    private static Ir.Expr widen(Ty to, Ir.Expr v) {
+882:        if (isResult(to) && !isResult(v.ty()) && v.ty() != Ty.Prim.NULL && v.ty() != Ty.Prim.UNIT) {          // success injection: `Result.ok(value)`
+883:            Ir.Expr ok = boxed(widen(((Ty.Ref) to).args().get(0), v));
+901:    private static Ir.Expr fromList(Ir.Expr obj, Ty elem) {
+1025:            items.set(k, widen(elem, items.get(k)));
+1063:                Ir.Expr v = widen(elem, args.get(1));
+1078:                return fromList(raw, elem);
+1257:            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is a `let` field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
+1278:        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(m.params.get(k).ty(), args.get(k))); d.append(descriptor(m.params.get(k).ty())); }
+1431:        curRet = m.ret;
+1438:     * A constructor: `super(...)` first (implicit when the superclass has a constructor without parameters), then the field initializers in
+1445:        for (Module.FieldSym f : cs.fields) { env.uninit.add("this." + f.name); env.declared.put("this." + f.name, f.ty); }
+1450:        inInit = true;
+1462:                if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); args.set(j, widen(target.params.get(j).ty(), args.get(j))); d.append(descriptor(target.params.get(j).ty())); }
+1480:                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + " " + f.ty.show() + " = ...`"));
+1481:        inInit = saved;
+1620:        return fromList(checked, ok);
+1627:        if (!isResult(operand.ty())) { report(Diag.at("U0307", at, "`?` needs a `Result`, found `" + operand.ty().show() + "`", "a `Result` comes from a function declared `-> !T` or `-> Result[T, E]`")); return bad; }
+1628:        if (!isResult(curRet)) { report(Diag.at("U0307", at, "`?` can only be used in a function that returns a `Result`, this one returns `" + curRet.show() + "`", "declare it `-> !T`")); return bad; }
+1630:        Ty.Ref e1 = (Ty.Ref) r.args().get(1), e2 = (Ty.Ref) ((Ty.Ref) curRet).args().get(1);
+1661:        if (!isResult(ret)) { report(Diag.at("U0308", c.pos(), "`fail` is only for a function that returns a `Result`, this one returns `" + ret.show() + "`", "declare it `-> !T`")); return bad; }
+1725:                                ? fromList(new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null, List.of(local, new Ir.Lit("Result.Ok.value", Ty.STRING)), OBJ_NN, false), payload)
+1753:        if (isResult(scr.ty())) return resultMatch(m, scr, env);
+1819:            l = widen(Ty.Prim.LONG, l); r = widen(Ty.Prim.LONG, r); lt = rt = Ty.Prim.LONG;
+1829:                return new Ir.Bin(b.op(), widen(t, l), widen(t, r), t);
+1834:                return new Ir.Bin(b.op(), widen(t, l), widen(t, r), Ty.Prim.BOOL);
+1964:        curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
+1965:        Ty savedRet = curRet;
+1966:        curRet = ret;
+1968:        curRet = savedRet;
+1971:        curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
+1996:                    bargs.add(fromList(checked, t));
+2006:        synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
+2054:            if (k != null) for (int j = 0; j < args.size(); j++) { assign(k.params.get(j).ty(), args.get(j).ty(), c.args().get(j).pos()); args.set(j, widen(k.params.get(j).ty(), args.get(j))); d.append(descriptor(k.params.get(j).ty())); }
+2065:            for (int k = 0; k < args.size(); k++) { assign(rs.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(rs.comps.get(k).ty(), args.get(k))); d.append(descriptor(rs.comps.get(k).ty())); }
+2079:            for (int k = 0; k < args.size(); k++) { assign(v.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(v.comps.get(k).ty(), args.get(k))); d.append(descriptor(v.comps.get(k).ty())); }
+2094:            for (int k = 0; k < args.size(); k++) { assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(sig.params().get(k).ty(), args.get(k))); }
+2233:                    item = widen(elem, item);
+2260:            args.set(k, var >= 0 ? boxed(widen(want, args.get(k))) : widen(want, args.get(k)));
+2272:                return fromList(call, elem);
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat runtime/src/uira/rt/Result.java; cat prototype/README.md' in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+package uira.rt;
+
+/** What ADR 0002 says `Result[T, E]` is, written by hand: a sealed class with `Ok` and `Err`. */
+public abstract sealed class Result<T, E extends Throwable> permits Result.Ok, Result.Err {
+    private Result() {}
+
+    public abstract boolean isOk();
+
+    /** What generated code calls (the erased factories): `Ok(value)`; the value of a `Unit` result is `Unit.INSTANCE`. */
+    public static Result<Object, Throwable> ok(Object value) { return new Ok<>(value); }
+
+    /** `Err(error)`: the error is never null. */
+    public static Result<Object, Throwable> err(Throwable error) { return new Err<>(error); }
+
+    public static final class Ok<T, E extends Throwable> extends Result<T, E> {
+        private final T value;
+
+        public Ok(T value) { this.value = value; }
+
+        public T value() { return value; }
+
+        @Override public boolean isOk() { return true; }
+
+        @Override public String toString() { return "Ok(" + value + ")"; }
+    }
+
+    public static final class Err<T, E extends Throwable> extends Result<T, E> {
+        private final E error;
+
+        public Err(E error) { this.error = Boundary.nonNull(error, "Err.error"); }
+
+        public E error() { return error; }
+
+        @Override public boolean isOk() { return false; }
+
+        @Override public String toString() { return "Err(" + error + ")"; }
+    }
+}
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it is **evolved** into the M1 compiler (its
+class-file code and tests stay; the single-file assumptions are replaced), see the roadmap. About 1000 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `pub`/`private fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`), the prelude `print`/`println` (Int, Bool, String) and `fn main()`. Everything else is not parsed or is U0901.
+
+## Several files
+
+`uirac ... -d out <file-or-folder>`: a folder is every `.uira` below it. The files are one **module** (ADR 0004): every top-level function is
+visible to every file of the module, except `private` ones (file-local). Resolution order for a bare name: this file, then the other files of the
+same package, then imports. `import pkg.name` brings a function of another package, or a Java class when no such function exists
+(U0208 when it is neither). A file `order_items.uira` becomes the class `OrderItemsFile` of its package (U0501 when two files collide).
+`private` is a private static method; everything else is public (module-internal is public until the compiler-only marker of ADR 0004 exists).
+All files are prepared (imports, signatures) before any body is checked, so forward and mutual references work in any file order. A file that
+does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Module | `Module.java`, `Compiler.java` | The units, the top-level functions of each package, the order of passes; U0207, U0501 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| IR verifier | `IrVerifier.java` | Checks the invariants the emitter relies on (scopes, types, call shapes, returns); a violation is U0999, a compiler bug, never emitted bytes |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
+`tests/java/IrVerifierTest.java` (34 checks) builds 30 invalid IRs by hand, each of which the verifier must reject, and 4 valid ones.
+`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions (type paths, `field` and `override` are read since M2 PR 18). Nullness annotations in Java classes are
+read by simple name; `@NullMarked`-style defaults are not.
+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No `Result`, lambdas or `double`. A class may implement a non-generic Java interface (ADR 0016). Java arrays are `Array[T]`
+(ADR 0014): they come from Java and go to Java, since Uira cannot create one yet; `char[]`, `byte[]`, `short[]`, `float[]` and `double[]` are not expressible.
+Overloads follow Java: subtyping and `Int` to `Long` widening, then boxing, then varargs packing; the most specific wins, otherwise U0204 ([ADR 0017](../docs/decisions/0017-java-overload-resolution.md)). `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '845,880p' prototype/src/uirac/Checker.java; sed -n '1230,1438p' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+
+    /** `to` must accept `from`. A `?T` is not a `T` (U0301). */
+    private static boolean isResult(Ty t) { return t instanceof Ty.Ref r && r.cls().equals(Ty.RESULT) && r.args().size() == 2 && !r.nullable() && !r.readOnly(); }
+
+    private void assign(Ty to, Ty from, Syntax.Pos at) {
+        if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
+        if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // success injection (ADR 0003): a `T` where a `Result[T, E]` is expected, wrapped once
+            Ty ok = ((Ty.Ref) to).args().get(0);
+            if (ok == Ty.Prim.UNIT) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result[Unit, E]` is returned with a bare `return`")); return; }
+            assign(ok, from, at);
+            return;
+        }
+        if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
+            if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
+            return;
+        }
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
+            boolean sub = isSub(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
+            if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!t.args().isEmpty() && !t.readOnly() && f.readOnly() && !listMayFlowTo(t.cls())) {          // a view cannot be written through
+                report(Diag.at("U0202", at, "a read-only list `" + from.show() + "` is not a `" + to.show() + "`", "M1 has no mutable copy yet"));
+                return;
+            }
+            if (f.isList() && t.args().isEmpty() && !listMayFlowTo(t.cls())) {       // a read-only list must not reach Java code that can modify it (ADR 0006)
+                report(Diag.at("U0202", at, "a list `" + from.show() + "` cannot be passed as `" + to.show() + "`: Java code could modify it", "M1 has no mutable copy yet"));
+                return;
+            }
+            if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
+                    "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
+            return;
+        }
+        if (to == Ty.Prim.LONG && from == Ty.Prim.INT) return;        // widening is implicit (ADR 0005); `widen` inserts the conversion
+        if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
+    }
+
+    /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
+        if (f.ty == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        boolean own = curClass == f.owner;
+        if (viaThis && inInit && beforeSuper) { report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`", "declare it `pub " + (f.mutable ? "var" : "let") + " " + f.name + "` to expose it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (viaThis && inInit && beforeSuper) {
+            report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (own && viaThis && inInit && env.uninit.contains("this." + f.name)) {
+            report(Diag.at("U0215", at, "field `" + f.name + "` can be read before it is assigned", "assign it first"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (own) return new Ir.GetField(recv, f.owner.cls, f.name, f.ty);
+        String getter = accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name);
+        return new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), getter, "()" + descriptor(f.ty), recv, List.of(), f.ty, false);
+    }
+
+    /** `recv.f = value`: a `let` only in an `init` (once), a `var` anywhere in its class, or through the public setter from outside. */
+    private void assignField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Expr valueAst, boolean viaThis, Env env, List<Ir.Stmt> out) {
+        Ir.Expr v = expr(valueAst, env);
+        boolean own = curClass == f.owner;
+        boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name) && !maybeSet.contains(f.name) && loops.isEmpty();
+        if (own && viaThis && inInit && !f.mutable) maybeSet.add(f.name);
+        if (own && viaThis) env.uninit.remove("this." + f.name);       // even when this statement has an error: one mistake, one report
+        if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`")); return; }
+        if (!f.mutable) {
+            boolean first = wasUninit;
+            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is a `let` field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
+        }
+        assign(f.ty, v.ty(), valueAst.pos());
+        if (f.ty == Ty.Prim.ERROR || v.ty() == Ty.Prim.ERROR) return;
+        if (own) {
+            out.add(new Ir.SetField(recv, f.owner.cls, f.name, f.ty, v));
+        } else out.add(new Ir.Do(new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), accessor("set", f.name), "(" + descriptor(f.ty) + ")V", recv, List.of(v), Ty.Prim.UNIT, false)));
+    }
+
+    private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
+        Module.MethodSym m = cs.method(c.name(), args.size());
+        if (m == null) {
+            report(Diag.at("U0203", c.pos(), "class `" + cs.ast.name() + "` has no method `" + c.name() + "` with " + args.size() + " parameters"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (m.isPrivate() && curClass != m.owner) { report(Diag.at("U0228", c.pos(), "method `" + m.name + "` is private to `" + m.owner.ast.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (viaThis && thisUnsafe(env)) {
+            report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        StringBuilder d = new StringBuilder("(");
+        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(m.params.get(k).ty(), args.get(k))); d.append(descriptor(m.params.get(k).ty())); }
+        if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        boolean checked = cs.iface && m.ret instanceof Ty.Ref rr && !rr.nullable();       // a Java class may implement the interface and return null
+        return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, checked);
+    }
+
+    /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
+    private static boolean sameSignature(Module.MethodSym a, Module.MethodSym b) {
+        if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
+        for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
+        return true;
+    }
+
+    /** The annotations of a class, its fields, constructors, methods and their parameters. */
+    private void annotateClass(Module.ClassSym cs, Ir.ClassDef def) {
+        annotate(def, unit.ast().annotsOf(cs.ast), "TYPE");
+        for (int k = 0; k < cs.fields.size() && k < def.fields().size(); k++) annotate(def.fields().get(k), unit.ast().annotsOf(cs.fields.get(k).ast), "FIELD");
+        for (int k = 0; k < cs.methods.size() && k < def.methods().size(); k++) {
+            Module.MethodSym m = cs.methods.get(k);
+            annotate(def.methods().get(k), unit.ast().annotsOf(m.ast), "METHOD");
+            for (int j = 0; j < m.params.size(); j++) annotate(m.params.get(j), unit.ast().annotsOf(m.ast.params().get(j)), "PARAMETER");
+        }
+        if (!cs.ctors.isEmpty())
+            for (int k = 0; k < cs.ctors.size() && k < def.ctors().size(); k++) {
+                Module.CtorSym c = cs.ctors.get(k);
+                annotate(def.ctors().get(k), unit.ast().annotsOf(c.ast), "CONSTRUCTOR");
+                for (int j = 0; j < c.params.size(); j++) annotate(c.params.get(j), unit.ast().annotsOf(c.ast.params().get(j)), "PARAMETER");
+            }
+    }
+
+    private Ir.ClassDef checkClass(Module.ClassSym cs) {
+        curClass = cs;
+        if (cs.iface) {
+            Set<String> sigs = new HashSet<>();
+            List<Ir.Fn> ms = new ArrayList<>();
+            for (Module.MethodSym m : cs.methods) {
+                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
+            }
+            curClass = null;
+            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
+        }
+        Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+        for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+            for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+        }
+        Set<String> own = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!f.pub) continue;
+            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+                own.add(a);
+            }
+        }
+        for (Module.MethodSym m : cs.methods) {
+            String key = m.name + "/" + m.params.size();
+            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+        }
+        for (Module.MethodSym m : cs.methods) {
+            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+            List<JavaIndex.IfaceMethod> jm = over == null ? javaRelated(cs, m) : List.of();
+            if (!jm.isEmpty() && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` implements the Java method `" + jm.get(0).declaring().replace('/', '.') + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over == null && jm.isEmpty() && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+            else if (over != null && !sameSignature(over, m))
+                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+        }
+        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+            for (Module.MethodSym im : i.methods) {
+                Module.MethodSym impl = cs.method(im.name, im.params.size());
+                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+                else if (!sameSignature(im, impl)) report(Diag.at("U0229", impl.owner == cs ? impl.ast.pos() : cs.ast.pos(), "`" + im.name + "` has another signature than `" + i.ast.name() + "." + im.name + "`", "an override keeps the parameter and return types"));
+            }
+        // Every group of Java declarations in the chain (this class's interfaces and its superclasses'): is there a body, and does it fit the contract?
+        for (var g : javaGroups(cs, false).values()) {
+            JavaIndex.IfaceMethod first = g.get(0);
+            boolean mine = g.stream().anyMatch(d -> cs.javaSupers.contains(d.declaring()));       // this class names an interface of the group (a superclass's alone was checked there)
+            int n = arity(first.desc());
+            List<Module.MethodSym> named = new ArrayList<>();
+            Module.MethodSym impl = null;
+            for (Module.ClassSym c = cs; c != null; c = c.superSym)
+                for (Module.MethodSym m : c.methods) {
+                    if (!m.name.equals(first.name()) || m.params.size() != n || (c != cs && m.isPrivate())) continue;
+                    if (impl == null && methodDesc(m).equals(first.desc())) impl = m;
+                    named.add(m);
+                }
+            boolean clash = false;
+            for (Module.ClassSym c = cs; c != null && !clash; c = c.superSym)         // the accessors generated for `pub` fields are methods Java can override or call
+                for (Module.FieldSym f : c.fields) {
+                    if (!f.pub) continue;
+                    boolean getter = first.name().equals(accessorName(f)) && first.desc().equals("()" + descriptor(f.ty));
+                    boolean setter = f.mutable && first.name().equals(accessorName("set", f)) && first.desc().equals("(" + descriptor(f.ty) + ")V");
+                    if ((getter || setter) && (mine || c == cs)) { report(Diag.at("U0207", c == cs ? f.ast.pos() : cs.ast.pos(), "the accessor `" + first.name() + "` of the `pub` field `" + f.name + "` is also a method of `" + first.declaring().replace('/', '.') + "`", "rename the field or make it private")); clash = true; break; }
+                }
+            if (clash) continue;
+            Module.MethodSym subject = impl != null ? impl : named.isEmpty() ? null : named.get(0);
+            if (subject == null) {
+                if (mine && mustImplement(g)) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`"));
+                continue;
+            }
+            if (impl == null && !mustImplement(g)) continue;         // an unrelated overload next to a default: the JVM keeps both
+            if (!mine && subject.owner != cs) continue;
+            String why = javaMismatch(g, subject);
+            if (why != null) report(Diag.at("U0229", subject.owner == cs ? subject.ast.pos() : cs.ast.pos(), (subject.owner == cs ? "`" : "inherited `") + first.name() + "` does not fit the Java interface: " + why));
+        }
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.Fn> ctors = new ArrayList<>();
+        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+        List<Ir.Fn> methods = new ArrayList<>();
+        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+        curClass = null;
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, allIfaces(cs), false);
+    }
+
+    /** The interfaces a class names, its own (program) ones first, then the Java ones. */
+    private static List<String> allIfaces(Module.ClassSym cs) {
+        List<String> out = new ArrayList<>(cs.ifaces.stream().map(i -> i.cls).toList());
+        out.addAll(cs.javaIfaces);
+        return out;
+    }
+
+    private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
+        Env env = new Env();
+        Ty self = new Ty.Ref(cs.cls, false);
+        env.types.put("this", self); env.declared.put("this", self); env.slots.put("this", 0); env.next = 1;
+        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next); env.next += p.ty().width(); }
+        return env;
+    }
+
+    private static List<Ir.Param> withThis(Module.ClassSym cs, List<Ir.Param> params) {
+        List<Ir.Param> all = new ArrayList<>();
+        all.add(new Ir.Param("this", new Ty.Ref(cs.cls, false)));
+        all.addAll(params);
+        return all;
+    }
+
+    private Ir.Fn checkMethod(Module.ClassSym cs, Module.MethodSym m) {
+        Env env = classEnv(cs, m.params);
+        List<Stmt> stmts = m.ast.body();
+        if (m.ret != Ty.Prim.UNIT && !stmts.isEmpty() && stmts.get(stmts.size() - 1) instanceof Do d && d.expr() instanceof Match) {
+            stmts = new ArrayList<>(stmts);
+            stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+        }
+        List<Ir.Stmt> body = new ArrayList<>();
+        curRet = m.ret;
+        boolean terminates = block(stmts, env, m.ret, body);
+        if (!terminates && m.ret != Ty.Prim.UNIT && m.ret != Ty.Prim.ERROR) report(Diag.at("U0210", m.ast.pos(), "method `" + m.name + "` can end without returning a `" + m.ret.show() + "`"));
+        return new Ir.Fn(m.vis, m.name, withThis(cs, m.params), m.ret, body);
+    }
+
+    /**
+     * A constructor: `super(...)` first (implicit when the superclass has a constructor without parameters), then the field initializers in
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Já encontrei dois caminhos suspeitos: o tipo de retorno ativo não é reinicializado em construtores, e a atribuição de campos aceita injeção de sucesso sem inserir o wrapper. Vou confirmar as consequências e verificar os payloads vindos de Java.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "ls build/roundtrip/compiler/uirac; ls /home/hope/.local/jdks/25/bin; sed -n '1,130p' prototype/src/uirac/Compiler.java; sed -n '895,925p' prototype/src/uirac/Checker.java; sed -n '1440,1487p' prototype/src/uirac/Checker.java" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+Checker$1.class
+Checker$Env.class
+Checker$Narrow.class
+Checker$Resolved.class
+Checker.class
+Compiler$Result.class
+Compiler$Source.class
+Compiler.class
+Diag.class
+Emitter$1.class
+Emitter.class
+Ir$Annot.class
+Ir$AnnotElem.class
+Ir$AnnotValue.class
+Ir$Annotations.class
+Ir$ArrayGet.class
+Ir$ArrayLen.class
+Ir$ArraySet.class
+Ir$Assign.class
+Ir$Bin.class
+Ir$Binding.class
+Ir$Break.class
+Ir$Call.class
+Ir$Cast.class
+Ir$ClassDef.class
+Ir$Concat.class
+Ir$Continue.class
+Ir$Do.class
+Ir$EnumDef.class
+Ir$Expr.class
+Ir$FieldDef.class
+Ir$File.class
+Ir$Fn.class
+Ir$GetField.class
+Ir$If.class
+Ir$IfExpr.class
+Ir$Instance.class
+Ir$JavaField.class
+Ir$Let.class
+Ir$LetIn.class
+Ir$Lit.class
+Ir$Local.class
+Ir$Match.class
+Ir$MatchArm.class
+Ir$New.class
+Ir$NewArray.class
+Ir$Param.class
+Ir$Print.class
+Ir$Propagate.class
+Ir$RecordDef.class
+Ir$Return.class
+Ir$SetField.class
+Ir$Stmt.class
+Ir$SuperInit.class
+Ir$TryCatch.class
+Ir$VariantDef.class
+Ir$While.class
+Ir$Widen.class
+Ir.class
+IrVerifier.class
+JavaIndex$1.class
+JavaIndex$AnnotElement.class
+JavaIndex$AnnotType.class
+JavaIndex$Contract.class
+JavaIndex$Field.class
+JavaIndex$IfaceMethod.class
+JavaIndex$Merged.class
+JavaIndex$Method.class
+JavaIndex$MethodTypeDescSplit.class
+JavaIndex$Said.class
+JavaIndex$Wild.class
+JavaIndex.class
+Main$Built.class
+Main.class
+Module$ClassSym.class
+Module$CtorSym.class
+Module$EnumSym.class
+Module$FieldSym.class
+Module$FnSym.class
+Module$MethodSym.class
+Module$RecordSym.class
+Module$Unit.class
+Module$VariantSym.class
+Module.class
+Parser$Embedded.class
+Parser$ParseError.class
+Parser$Tok.class
+Parser.class
+Syntax$AVArray.class
+Syntax$AVBool.class
+Syntax$AVInt.class
+Syntax$AVName.class
+Syntax$AVStr.class
+Syntax$Annot.class
+Syntax$AnnotArg.class
+Syntax$AnnotValue.class
+Syntax$Arm.class
+Syntax$Assign.class
+Syntax$AssignMember.class
+Syntax$Bin.class
+Syntax$BoolLit.class
+Syntax$Break.class
+Syntax$Call.class
+Syntax$ClassDecl.class
+Syntax$Coalesce.class
+Syntax$Construct.class
+Syntax$Continue.class
+Syntax$Do.class
+Syntax$EnumDecl.class
+Syntax$Expr.class
+Syntax$FieldDecl.class
+Syntax$File.class
+Syntax$Fn.class
+Syntax$ForIn.class
+Syntax$ForRange.class
+Syntax$If.class
+Syntax$IfExpr.class
+Syntax$Import.class
+Syntax$InitDecl.class
+Syntax$IntLit.class
+Syntax$Interp.class
+Syntax$Lambda.class
+Syntax$Let.class
+Syntax$ListLit.class
+Syntax$LongLit.class
+Syntax$Match.class
+Syntax$Member.class
+Syntax$MethodDecl.class
+Syntax$Name.class
+Syntax$NullLit.class
+Syntax$Param.class
+Syntax$Pattern.class
+Syntax$Pos.class
+Syntax$Propagate.class
+Syntax$RecordDecl.class
+Syntax$Ref.class
+Syntax$Return.class
+Syntax$Stmt.class
+Syntax$StrLit.class
+Syntax$SuperCall.class
+Syntax$TryExpr.class
+Syntax$TypeRef.class
+Syntax$Unary.class
+Syntax$Variant.class
+Syntax$While.class
+Syntax.class
+Ty$MutKind.class
+Ty$Prim.class
+Ty$Ref.class
+Ty.class
+java.base.stub
+jar
+jarsigner
+java
+javac
+javadoc
+javap
+jcmd
+jconsole
+jdb
+jdeprscan
+jdeps
+jfr
+jhsdb
+jimage
+jinfo
+jlink
+jmap
+jmod
+jnativescan
+jpackage
+jps
+jrunscript
+jshell
+jstack
+jstat
+jstatd
+jwebserver
+keytool
+rmiregistry
+serialver
+package uirac;
+
+import java.util.*;
+
+/** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+public final class Compiler {
+    public record Source(String name, String text) {}
+    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
+
+    private Compiler() {}
+
+    /**
+     * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
+     * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
+     */
+    public static Result compile(List<Source> given, JavaIndex java) {
+        // The order the files are handed over in (a build tool, a file system) must not change what is reported or generated: sort by name.
+        List<Source> sources = new ArrayList<>(given);
+        sources.sort(Comparator.comparing(Source::name));
+        Module module = new Module();
+        List<Diag> diags = new ArrayList<>();
+        for (Source s : sources) {
+            try { module.add(s.name(), Parser.parse(s.text())); }
+            catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
+        }
+        module.declare();
+        diags.addAll(module.diags);
+        // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
+        for (Module.Unit u : module.units)
+            if (java.find(u.internalName()).isPresent())
+                diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
+                        "rename the file", u.fileName()));
+        for (Module.Unit u : module.units) {
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                Module.EnumSym es = module.enumSymOf(e);
+                if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
+                    diags.add(Diag.at("U0501", e.pos(), "enum `" + e.name() + "` would become the class `" + es.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.ClassDecl cd : u.ast().classes()) {
+                Module.ClassSym cs = module.classSymOf(cd);
+                if (java.find(cs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(cs.cls)))
+                    diags.add(Diag.at("U0501", cd.pos(), "class `" + cd.name() + "` would become the class `" + cs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                Module.RecordSym rs = module.recordSymOf(r);
+                if (java.find(rs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(rs.cls)))
+                    diags.add(Diag.at("U0501", r.pos(), "record `" + r.name() + "` would become the class `" + rs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+        }
+        List<Checker> checkers = new ArrayList<>();
+        for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
+        for (Checker c : checkers) c.prepare();          // imports and signatures of every file first
+        List<Ir.File> files = new ArrayList<>();
+        for (Checker c : checkers) files.add(c.check());
+        for (Checker c : checkers) diags.addAll(c.diags());
+        // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
+        if (diags.isEmpty())
+            for (Ir.File f : files)
+                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf(), java::subtype)) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+        diags.addAll(java.diags);
+        List<String> order = sources.stream().map(Source::name).toList();
+        diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
+                .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
+        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
+    }
+}
+        if (!(v.ty() == Ty.Prim.INT || v.ty() == Ty.Prim.BOOL || v.ty() == Ty.Prim.LONG)) return v;
+        String box = boxOf(v.ty());
+        return new Ir.Call("static", box, "valueOf", "(" + descriptor(v.ty()) + ")L" + box + ";", null, List.of(v), new Ty.Ref(box, false), false);
+    }
+
+    /** A value read out of the list as `Object` (non-null, checked at the boundary), turned into `elem`. */
+    private static Ir.Expr fromList(Ir.Expr obj, Ty elem) {
+        if (!(elem == Ty.Prim.INT || elem == Ty.Prim.BOOL || elem == Ty.Prim.LONG)) return new Ir.Cast(obj, elem);
+        String box = boxOf(elem), prim = elem == Ty.Prim.INT ? "int" : elem == Ty.Prim.BOOL ? "boolean" : "long";
+        return new Ir.Call("virtual", box, prim + "Value", "()" + descriptor(elem), new Ir.Cast(obj, new Ty.Ref(box, false)), List.of(), elem, false);
+    }
+
+    private static final Ty OBJECT_NONNULL = new Ty.Ref("java/lang/Object", false);
+
+    /** `MutList[String]()`: an `ArrayList` (a `LinkedHashMap`, a `LinkedHashSet`) typed as the Java interface with its arguments (ADR 0006). */
+    private Ir.Expr construct(Construct k, Env env) {
+        Ty.MutKind mk = Ty.mutNamed(k.name());
+        if (mk == null) return javaConstruct(k, env);
+        if (k.typeArgs().size() != mk.arity()) { report(Diag.at("U0202", k.pos(), "`" + mk.name() + "` takes " + mk.arity() + " type argument" + (mk.arity() == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (!k.args().isEmpty()) { report(Diag.at("U0204", k.pos(), "`" + mk.name() + "(...)` takes no arguments yet")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        List<Ty> targs = new ArrayList<>();
+        for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR); targs.add(x); }
+        return new Ir.Cast(new Ir.New(mk.impl(), "()V", List.of(), new Ty.Ref(mk.impl(), false)), new Ty.Ref(mk.iface(), false, targs, false));
+    }
+
+    private Ty.Ref ctorTy;                    // while a Java constructor call is resolved: the class with its type arguments
+
+    /**
+     * `Hostile.Box[String]()`, `Pair[String, Int]("a", 1)`: a Java class given its type arguments and called (ADR 0019). Its constructors are resolved
+     * like a static method's overloads, with the type arguments for its type parameters. The class must be public and concrete, and every type
+     * parameter needs an argument. A class that takes no type parameter is built as `Name()` once that is supported; here the brackets are required.
+     */
+    private Ir.Fn checkInit(Module.ClassSym cs, Module.CtorSym k) {
+        List<Ir.Param> params = k == null ? List.of() : k.params;
+        Syntax.Pos at = k == null ? cs.ast.pos() : k.ast.pos();
+        Env env = classEnv(cs, params);
+        for (Module.FieldSym f : cs.fields) { env.uninit.add("this." + f.name); env.declared.put("this." + f.name, f.ty); }
+        List<Ir.Stmt> out = new ArrayList<>();
+        List<Stmt> stmts = k == null ? List.of() : k.ast.body();
+        maybeSet = new HashSet<>();
+        boolean saved = inInit;
+        inInit = true;
+        if (!stmts.isEmpty() && stmts.get(0) instanceof SuperCall sc) {
+            List<Ir.Expr> args = new ArrayList<>();
+            beforeSuper = true;
+            for (Expr a : sc.args()) args.add(expr(a, env));
+            beforeSuper = false;
+            stmts = stmts.subList(1, stmts.size());
+            Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
+            if (cs.superSym == null) { if (!cs.superError) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call")); }
+            else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
+            else {
+                StringBuilder d = new StringBuilder("(");
+                if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); args.set(j, widen(target.params.get(j).ty(), args.get(j))); d.append(descriptor(target.params.get(j).ty())); }
+                out.add(new Ir.SuperInit(cs.superCls(), d + ")V", args));
+            }
+        } else {
+            if (cs.superSym != null && !cs.superSym.ctors.isEmpty() && cs.superSym.ctor(0) == null)
+                report(Diag.at("U0224", at, "`" + cs.superSym.ast.name() + "` has no `init` without parameters: call `super(...)` first"));
+            else out.add(new Ir.SuperInit(cs.superCls(), "()V", List.of()));
+        }
+        for (Module.FieldSym f : cs.fields) {
+            if (f.ast.init() == null) continue;
+            Ir.Expr v = expr(f.ast.init(), env);
+            assign(f.ty, v.ty(), f.ast.init().pos());
+            if (f.ty != Ty.Prim.ERROR && v.ty() != Ty.Prim.ERROR) out.add(new Ir.SetField(thisLocal(env), cs.cls, f.name, f.ty, v));
+            env.uninit.remove("this." + f.name);
+        }
+        block(stmts, env, Ty.Prim.UNIT, out);
+        for (Module.FieldSym f : cs.fields)
+            if (env.uninit.contains("this." + f.name) && f.ty != Ty.Prim.ERROR)
+                report(Diag.at("U0222", at, "field `" + f.name + "` is not assigned by this constructor", "assign it in the `init`, or give it a value: `" + (f.mutable ? "var" : "let") + " " + f.name + " " + f.ty.show() + " = ...`"));
+        inInit = saved;
+        return new Ir.Fn("", "<init>", withThis(cs, params), Ty.Prim.UNIT, out);
+    }
+
+    /** The arms of a `match` or the branches of an `if` agree on one type; `null` or a `?T` makes it `?T`. Null when they do not (reported). */
+    private Ty joinArms(List<Ty> tys, List<Syntax.Pos> poss, Syntax.Pos whole, String what) {
+        Ty join = null; boolean sawNull = false, error = false;
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "git diff main...HEAD -- prototype/src/uirac/Parser.java prototype/tests/java/CompilerTest.java; sed -n '1,100p' prototype/tests/run/result_basic/main.uira; sed -n '1,110p' prototype/src/uirac/IrVerifier.java" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Parser.java b/prototype/src/uirac/Parser.java
+index d7d9ebe..ccd7d50 100644
+--- a/prototype/src/uirac/Parser.java
++++ b/prototype/src/uirac/Parser.java
+@@ -468,7 +468,10 @@ public final class Parser {
+ 
+     private TypeRef type() {
+         Pos p = peek().pos;
+-        if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
++        if (accept("!")) {                                                 // `!T` is `Result[T, Throwable]`
++            TypeRef ok = type();
++            return new TypeRef(p, "Result", false, List.of(ok, new TypeRef(p, "java.lang.Throwable", false)));
++        }
+         boolean nullable = accept("?");
+         if (accept("[")) {
+             TypeRef elem = type();
+@@ -680,6 +683,9 @@ public final class Parser {
+                 else if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); if (trailingLambda()) e = withLambda((Call) e); }
+                 else if (trailingLambda()) e = new Call(n.pos, e, n.text, List.of(lambda()));
+                 else e = new Member(n.pos, e, n.text);
++            } else if (is("?") && peek().pos.line() == lastLine()) {                       // `e?`: `??` is its own token
++                Tok q = toks.get(i++);
++                e = new Propagate(q.pos, e);
+             } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
+                 i++;
+                 e = new Call(nm.pos(), null, nm.name(), args());
+@@ -727,6 +733,12 @@ public final class Parser {
+             }
+             case "id" -> {
+                 if (t.text.equals("match")) return match();
++                if (t.text.equals("try") && toks.get(i + 1).text.equals("[")) {                     // `try[E] expr`
++                    i += 2;
++                    TypeRef err = type();
++                    expect("]");
++                    return new TryExpr(t.pos, err, unary());
++                }
+                 if (t.text.equals("if")) return ifExpr();
+                 i++;
+                 return switch (t.text) {
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 007436b..abdc756 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -424,6 +424,19 @@ public final class CompilerTest {
+         rejects("method_type_shared", "U0203", 7);                 // `<U> both(U, U)`
+         rejects("method_type_bound_nested", "U0203", 7);           // `<U extends Number> bounded(Sink<U>)`: the bound is lost in a raw `Sink`
+         rejects("method_type_bound_link", "U0203", 7);             // `<U, V extends U> viaBound(Sink<U>, V)`: linked through the bound
++        rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
++        rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
++        rejects("result_q_error_type", "U0303", 9);                // a `Throwable` error is not an `IOException`: no conversion
++        rejects("result_dropped", "U0306", 9);                     // a `Result` that is dropped
++        rejects("result_fail_plain_fn", "U0308", 7);               // `fail` in a function that returns an `Int`
++        rejects("result_fail_arg", "U0308", 7);                    // `fail(1)`
++        rejects("result_fail_message_for_io", "U0308", 7);         // a message builds a `Failure`, not an `IOException`
++        rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
++        rejects("result_try_not_throwable", "U0302", 7);           // `try[String]`
++        rejects("result_try_in_expr", "U0309", 7);                 // `try` where the stack is not empty
++        rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
++        rejects("result_arity", "U0202", 6);                       // `Result[Int]`
++        rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
+         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
+         rejects("construct_unknown", "U0203", 6);
+         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface
+package result_basic
+
+import java.io.IOException
+
+fn half(n Int) -> !Int {
+    if n % 2 != 0 { return fail("odd: {n}") }
+    return n / 2
+}
+
+fn quarter(n Int) -> !Int {
+    let h = half(n)?
+    let q = half(h)?
+    return q
+}
+
+fn sum(a Int, b Int) -> !Int {
+    return half(a)? + half(b)?
+}
+
+fn open(name String) -> Result[String, IOException] {
+    if name == "" { return fail(IOException("no name")) }
+    return "opened {name}"
+}
+
+fn reopen(name String) -> !String {
+    let first = open(name)?
+    return "{first} again"
+}
+
+fn log(msg String) -> Result[Unit, IOException] {
+    if msg == "" { return fail(IOException("empty message")) }
+    println("log: {msg}")
+    return
+}
+
+fn logTwice(msg String) -> Result[Unit, IOException] {
+    log(msg)?
+    log(msg)?
+    return
+}
+
+fn show(r !Int) -> String {
+    return match r {
+        Result.Ok(v) => "ok {v}"
+        Result.Err(e) => "err {e.getMessage()}"
+    }
+}
+
+fn main() {
+    println(show(quarter(8)))
+    println(show(quarter(6)))
+    println(show(quarter(3)))
+    println(show(sum(4, 6)))
+    println(show(sum(4, 5)))
+    match reopen("a") {
+        Result.Ok(s) => println(s)
+        Result.Err(e) => println("failed {e.getMessage()}")
+    }
+    match reopen("") {
+        Result.Ok(s) => println(s)
+        Result.Err(e) => println("failed {e.getMessage()}")
+    }
+    match logTwice("hi") {
+        Result.Ok(_) => println("logged")
+        Result.Err(e) => println("log failed {e.getMessage()}")
+    }
+    match logTwice("") {
+        Result.Ok => println("logged")
+        Result.Err(e) => println("log failed {e.getMessage()}")
+    }
+    let big = match half(10) {
+        Result.Ok(v) => v
+        _ => -1
+    }
+    println(big)
+}
+package uirac;
+
+import java.util.*;
+
+/**
+ * Checks the invariants the emitter relies on ("the emitter may assume the IR is valid"). A violation is a compiler bug, never a user
+ * mistake: the checker should have reported one first. The compiler reports it as U0999 instead of emitting bytes that fail to verify.
+ */
+public final class IrVerifier {
+    private final List<String> problems = new ArrayList<>();
+    private Set<Integer> proven = new HashSet<>();
+    private int firstLetOfFn;
+    private Set<Integer> uninit = new HashSet<>();
+    private String where = "";
+
+    private final Map<String, String> superOf;        // the direct superclass of every class of the program
+    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
+
+    private java.util.function.BiPredicate<String, String> javaSub = (a, b) -> false;     // does the classpath say `a` is a `b`? Set by the compiler
+    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
+
+    public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+
+    /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
+
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) { return verify(f, superOf, ifaceOf, (a, b) -> false); }
+
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf, java.util.function.BiPredicate<String, String> javaSub) {
+        IrVerifier v = new IrVerifier(superOf, ifaceOf);
+        v.javaSub = javaSub;
+        v.notes(f.notes());
+        for (Ir.Fn fn : f.fns()) v.function(f, fn);
+        for (Ir.ClassDef c : f.classes()) {
+            if (c.iface()) {
+                v.where = c.cls();
+                if (!c.fields().isEmpty() || !c.ctors().isEmpty()) v.bad("an interface has fields or constructors");
+                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
+                continue;
+            }
+            for (Ir.Fn k : c.ctors()) {
+                v.function(f, k);
+                if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+            }
+            for (Ir.Fn m : c.methods()) v.function(f, m);
+        }
+        return v.problems;
+    }
+
+    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
+        where = c.cls() + "." + m.name();
+        if (!m.body().isEmpty()) bad("an interface method has a body");
+        if (m.params().isEmpty() || !m.params().get(0).name().equals("this") || !m.params().get(0).ty().equals(new Ty.Ref(c.cls(), false))) bad("an interface method has no receiver of the interface type");
+        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
+    }
+
+    /** The JDK supertypes the checker relies on without reading the JDK: a `[T]` (a `java.util.List`) may be passed as an `Iterable`. */
+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
+
+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    private boolean sub(String a, String b) {
+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
+        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+        return javaSub.test(a, b);
+    }
+
+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
+
+    /** An annotation to write must be well formed: the emitter writes it as given. */
+    private void notes(Ir.Annotations notes) {
+        where = "annotations";
+        for (Map<String, List<Ir.Annot>> slots : notes.all())
+            for (List<Ir.Annot> as : slots.values())
+                for (Ir.Annot a : as) {
+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+                    Set<String> names = new HashSet<>();
+                    for (Ir.AnnotElem e : a.elems()) {
+                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
+                        annotValue(a.desc() + "." + e.name(), e.value());
+                    }
+                }
+    }
+
+    private void annotValue(String at, Ir.AnnotValue v) {
+        switch (v.kind()) {
+            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
+            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
+            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
+            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
+            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
+        }
+    }
+
+    private void bad(String what) { problems.add(where + ": " + what); }
+
+    private void function(Ir.File f, Ir.Fn fn) {
+        where = f.pkg() + "." + f.className() + "." + fn.name();
+        loops.clear();
+        Map<Integer, Ty> slots = new HashMap<>();
+        { int at = 0; for (Ir.Param p : fn.params()) { slots.put(at, p.ty()); at += p.ty().width(); } }
+        for (Ir.Param p : fn.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (fn.ret() == Ty.Prim.NULL || fn.ret() == Ty.Prim.ERROR) bad("return type " + fn.ret().show());
+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+        // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
+        firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
+        curRet = fn.ret();
+        boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
+        if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n 'public JavaIndex|public static|byte\\[\\]|emit\\(' prototype/src/uirac/JavaIndex.java prototype/src/uirac/Emitter.java | head -35; sed -n '310,355p' prototype/src/uirac/Checker.java; sed -n '1487,1545p' prototype/src/uirac/Checker.java; rg -n 'try|truncat' prototype/tests/java/*Test.java | tail -20" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+prototype/src/uirac/Emitter.java:80:    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) { return emitAll(f, superOf, Set.of()); }
+prototype/src/uirac/Emitter.java:82:    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf, Set<String> interfaces) {
+prototype/src/uirac/Emitter.java:90:    public static Map<String, byte[]> emitAll(Ir.File f) {
+prototype/src/uirac/Emitter.java:92:        Map<String, byte[]> out = new LinkedHashMap<>();
+prototype/src/uirac/Emitter.java:94:        out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
+prototype/src/uirac/Emitter.java:109:    private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
+prototype/src/uirac/Emitter.java:195:    private static byte[] emitEnum(Ir.EnumDef e) {
+prototype/src/uirac/Emitter.java:219:     * one without has a private constructor and `public static final INSTANCE` (matched as a type pattern, not as a constant).
+prototype/src/uirac/Emitter.java:221:    private static byte[] emitVariant(Ir.EnumDef e, Ir.VariantDef v) {
+prototype/src/uirac/Emitter.java:321:    private static byte[] emitRecord(Ir.RecordDef r) {
+prototype/src/uirac/Emitter.java:389:    public static byte[] emit(Ir.File f) {
+prototype/src/uirac/Emitter.java:431:        // `fn main()` is `public static void main(String[] args)` (ADR 0002); whatever escapes it is a panic, reported and exit code 1.
+        for (Fn fn : f.fns()) {
+            if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
+                report(Diag.at("U0219", fn.pos(), "`main` takes no parameters and returns nothing (the prototype)", "write `fn main() { ... }`"));
+            List<Ir.Param> ps = new ArrayList<>();
+            for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
+            Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
+            module.symOf(fn).sig = new Ir.Fn(fn.vis(), fn.name(), ps, ret, List.of());
+        }
+    }
+
+    /** Second pass: the bodies. Call after `prepare` on every file. */
+    public Ir.File check() {
+        List<Ir.Fn> out = new ArrayList<>();
+        for (Fn fn : unit.ast().fns()) {
+            Ir.Fn sig = module.symOf(fn).sig;
+            Env env = new Env();
+            if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next); env.next += p.ty().width(); }
+            List<Ir.Stmt> body = new ArrayList<>();
+            List<Stmt> stmts = fn.body();
+            // a `match` at the end of a function body is its value
+            if (sig.ret() != Ty.Prim.UNIT && !stmts.isEmpty() && stmts.get(stmts.size() - 1) instanceof Do d && d.expr() instanceof Match) {
+                stmts = new ArrayList<>(stmts);
+                stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+            }
+            curRet = sig.ret();
+            boolean terminates = block(stmts, env, sig.ret(), body);
+            if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+            Ir.Fn irFn = new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body);
+            out.add(irFn);
+            annotate(irFn, unit.ast().annotsOf(fn), "METHOD");
+            for (int k = 0; k < fn.params().size(); k++) annotate(sig.params().get(k), unit.ast().annotsOf(fn.params().get(k)), "PARAMETER");
+        }
+        List<Ir.RecordDef> records = new ArrayList<>();
+        for (Syntax.RecordDecl r : unit.ast().records()) {
+            Module.RecordSym rs = module.recordSymOf(r);
+            if (module.recordByClass(rs.cls) == rs) {                                                      // a duplicate is reported, not emitted
+                Ir.RecordDef def = new Ir.RecordDef(rs.cls, rs.comps);
+                records.add(def);
+                annotate(def, unit.ast().annotsOf(r), "TYPE");
+                for (int k = 0; k < r.comps().size() && k < rs.comps.size(); k++) annotateComponent(rs.comps.get(k), unit.ast().annotsOf(r.comps().get(k)));
+            }
+        }
+        List<Ir.EnumDef> enums = new ArrayList<>();
+        for (Syntax.EnumDecl e : unit.ast().enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+        Ty join = null; boolean sawNull = false, error = false;
+        for (int k = 0; k < tys.size(); k++) {
+            Ty t = tys.get(k);
+            if (t == Ty.Prim.ERROR) { error = true; continue; }
+            if (t == Ty.Prim.NULL) { sawNull = true; continue; }
+            if (join == null) join = t;
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args()) && a.readOnly() == b.readOnly()) join = a.withNullable(a.nullable() || b.nullable());
+            else if (!join.equals(t)) { report(Diag.at("U0202", poss.get(k), "the " + (what.equals("if") ? "branches of an `if`" : "arms of a `match`") + " must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
+        }
+        if (sawNull) {
+            if (join instanceof Ty.Ref r) join = r.withNullable(true);
+            else if (join == null && !error) { report(Diag.at("U0202", whole, "every " + (what.equals("if") ? "branch" : "arm") + " is `null`: the `" + what + "` has no type")); error = true; }
+            else if (join != null) { report(Diag.at("U0301", whole, "a " + (what.equals("if") ? "branch" : "arm") + " is `null` but the others are `" + join.show() + "`")); error = true; }
+        }
+        return error ? null : join;
+    }
+
+    /** `x == null` / `x != null` on a local nullable variable: its name and whether it is non-null when the test is true. Null for anything else. */
+    private record Narrow(String name, boolean nonNullWhenTrue) {}
+
+    private Narrow narrowing(Expr cond, Env env) {
+        if (cond instanceof Bin b && (b.op().equals("==") || b.op().equals("!=")) && b.left() instanceof Name n && b.right() instanceof NullLit
+                && env.types.get(n.name()) instanceof Ty.Ref r && r.nullable()) return new Narrow(n.name(), b.op().equals("!="));
+        return null;
+    }
+
+    private Ir.Expr ifExpr(IfExpr e, Env env) {
+        Ir.Expr cond = expr(e.cond(), env);
+        if (cond.ty() != Ty.Prim.BOOL && cond.ty() != Ty.Prim.ERROR) report(Diag.at("U0202", e.cond().pos(), "the condition must be `Bool`, not `" + cond.ty().show() + "`"));
+        Narrow n = narrowing(e.cond(), env);
+        Env thenEnv = env.copy(), elseEnv = env.copy();
+        if (n != null) (n.nonNullWhenTrue() ? thenEnv : elseEnv).types.put(n.name(), env.types.get(n.name()).withNullable(false));
+        Ir.Expr a = expr(e.then(), thenEnv), b = expr(e.otherwise(), elseEnv);
+        env.next = Math.max(env.next, Math.max(thenEnv.next, elseEnv.next));
+        if (cond.ty() == Ty.Prim.ERROR || cond.ty() != Ty.Prim.BOOL) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Ty join = joinArms(List.of(a.ty(), b.ty()), List.of(e.then().pos(), e.otherwise().pos()), e.pos(), "if");
+        if (join == null) return new Ir.Lit(0, Ty.Prim.ERROR);
+        return new Ir.IfExpr(cond, a, b, join);
+    }
+
+    /** `a ?? b`: `a` is evaluated once, into a hidden slot. */
+    private Ir.Expr coalesce(Coalesce k, Env env) {
+        Ir.Expr l = expr(k.left(), env), r = expr(k.right(), env);
+        if (l.ty() == Ty.Prim.ERROR || r.ty() == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        if (!(l.ty() instanceof Ty.Ref lr) || !lr.nullable()) {
+            report(Diag.at("U0305", k.pos(), "`" + l.ty().show() + "` can never be null: `??` never uses its right side", "`??` takes a `?T` on the left"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (r.ty() == Ty.Prim.NULL) { report(Diag.at("U0202", k.right().pos(), "the right side of `??` is `null`: it gives nothing instead of the missing value")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        Ty.Ref nonNull = (Ty.Ref) lr.withNullable(false);
+        boolean rightNullable = r.ty().isNullableRef();
+        Ty res = rightNullable ? lr : nonNull;
+        int before = diags.size();
+        assign(res, r.ty(), k.right().pos());
+        if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+        String name = "$c" + hidden++;
+        int slot = env.next++;
+        Ir.Expr test = new Ir.Bin("!=", new Ir.Local(name, slot, lr), new Ir.Lit(null, Ty.Prim.NULL), Ty.Prim.BOOL);
+        return new Ir.LetIn(name, slot, lr, l, new Ir.IfExpr(test, new Ir.Local(name, slot, nonNull), r, res));
+prototype/tests/java/RunTest.java:54:        var errF = java.util.concurrent.CompletableFuture.supplyAsync(() -> { try { return new String(pr.getErrorStream().readAllBytes()); } catch (IOException e) { return ""; } });
+prototype/tests/java/RunTest.java:75:        try { code = Main.run(dir, out, jdk21, classpath(), caseStubs(dir), false); } finally { System.setErr(oldErr); }
+prototype/tests/java/RunTest.java:76:        try {
+prototype/tests/java/RunTest.java:83:        try (var files = Files.list(out)) { that(files.findAny().isEmpty(), label + ": wrote class files although it has errors"); }
+prototype/tests/java/RunTest.java:88:        try (var walk = Files.walk(dir)) { for (Path p : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) Files.deleteIfExists(p); }
+prototype/tests/java/RunTest.java:106:        try (var dirs = Files.list(tests.resolve("run"))) {
+prototype/tests/java/CompilerTest.java:14:    static Map.Entry<Integer, String> compile(String file, String... stubs) throws Exception {
+prototype/tests/java/CompilerTest.java:19:        try {
+prototype/tests/java/CompilerTest.java:23:        return Map.entry(code, buf.toString());
+prototype/tests/java/CompilerTest.java:28:        try (JavaIndex java = new JavaIndex()) {
+prototype/tests/java/CompilerTest.java:40:    static Map.Entry<Integer, String> compileDir(Path dir) throws Exception {
+prototype/tests/java/CompilerTest.java:45:        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))), List.of(), false); }
+prototype/tests/java/CompilerTest.java:47:        return Map.entry(code, buf.toString());
+prototype/tests/java/CompilerTest.java:435:        rejects("result_try_not_throwable", "U0302", 7);           // `try[String]`
+prototype/tests/java/CompilerTest.java:436:        rejects("result_try_in_expr", "U0309", 7);                 // `try` where the stack is not empty
+prototype/tests/java/CompilerTest.java:477:        try (var dirs = Files.list(tests.resolve("multi/bad"))) {
+prototype/tests/java/CompilerTest.java:491:        try (var dirs = Files.list(tests.resolve("multi"))) {
+prototype/tests/java/CompilerTest.java:493:            for (Path kind : (Iterable<Path>) dirs.sorted()::iterator) try (var cases = Files.list(kind)) { cases.sorted().forEach(all::add); }
+prototype/tests/java/CompilerTest.java:496:                try (var walk = Files.walk(dir)) {
+prototype/tests/java/CompilerTest.java:515:        try { exit = Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/jshell --class-path build/roundtrip/compiler --execution local <<'EOF'
+import uirac.*;
+import java.util.*;
+var j = new JavaIndex();
+void check(String s) { try { var r = uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",s)),j); System.out.println(r.diags()); } catch(Throwable t) {t.printStackTrace();} }
+check(\"fn r() -> "'!Int { return 1 }'"\\nclass C { init() { let x = r()? } }\");
+check(\"class C { let x "'!Int = 1 }");
+check("fn r() -> !Unit { return }'"\\nfn f(r "'!Unit) -> !Int { return match r { Result.Ok(x) => 1 Result.Err(e) => 2 } }");
+/exit
+EOF' in /home/hope/Documents/projects/uira-result
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'EOF'
+import uirac.*;
+import java.util.*;
+class Probe { public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) { for(var s: List.of(\"fn r() -> "'!Int { return 1 }'"\\nclass C { init() { let x = r()? } }\", \"class C { let x "'!Int = 1 }", "fn f(r !Unit) -> !Int { return match r { Result.Ok(x) => x Result.Err(e) => 2 } }")) { try { var r = uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira",s)),j); System.out.println(r.diags()); } catch(Throwable t) {t.printStackTrace();} } } } }
+EOF' in /home/hope/Documents/projects/uira-result
+ succeeded in 570ms:
+[Diag[code=U0101, line=1, col=1, message=expected `package`, found `fn`, help=null, file=probe.uira]]
+[Diag[code=U0101, line=1, col=1, message=expected `package`, found `class`, help=null, file=probe.uira]]
+[Diag[code=U0101, line=1, col=1, message=expected `package`, found `fn`, help=null, file=probe.uira]]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files build | rg '(Result.class|runtime.*jar)"'$'"'; sed -n '1,75p' prototype/src/uirac/JavaIndex.java; sed -n '1,85p' prototype/src/uirac/Ty.java; rg -n 'SetField|case Ir.Match' prototype/src/uirac/IrVerifier.java prototype/src/uirac/Emitter.java" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+package uirac;
+
+import java.io.IOException;
+import java.lang.classfile.*;
+import java.lang.classfile.attribute.*;
+import java.lang.reflect.AccessFlag;
+import java.net.*;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Reads Java classes from class files, never by loading them: a JDK's runtime image (here the TARGET JDK 21, not the JDK this
+ * compiler runs on), jars and folders. Also holds the stubs that refine nullness (ADR 0008, a subset).
+ */
+public final class JavaIndex implements AutoCloseable {
+    /** A Java method as the compiler sees it, with the nullness that the stubs say. */
+    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
+                         List<Integer> paramVars, int retVar, String conflict, boolean varargs) {
+        /** Does any parameter or the result mention the declaring class's type parameters (`E` of `List<E>`)? A parameter that does so inside another type (`Map<? extends K, ? extends V>`) is -2 in `paramVars`. */
+        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
+        public boolean hasNestedParam() { return paramVars.contains(-2); }
+    }
+
+    /** An element of an annotation type: its name, the descriptor of its value and whether it has a default. */
+    public record AnnotElement(String name, String desc, boolean hasDefault) {}
+    /** What an annotation type says about itself: `retention` is SOURCE, CLASS or RUNTIME; `targets` is null when it has no `@Target`. */
+    public record AnnotType(String retention, Set<String> targets, boolean repeatable, List<AnnotElement> elements) {}
+
+    /** The annotation type `internalName`, or empty when it is not found or is not an annotation. */
+    public Optional<AnnotType> annotationType(String internalName) {
+        Optional<ClassModel> m = find(internalName);
+        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ANNOTATION)) return Optional.empty();
+        String retention = "CLASS";
+        Set<String> targets = null;
+        boolean repeatable = false;
+        for (var a : m.get().findAttributes(Attributes.runtimeVisibleAnnotations()))
+            for (var an : a.annotations()) {
+                String t = an.className().stringValue();
+                if (t.equals("Ljava/lang/annotation/Retention;")) for (var e : an.elements()) if (e.value() instanceof AnnotationValue.OfEnum en) retention = en.constantName().stringValue();
+                if (t.equals("Ljava/lang/annotation/Target;")) {
+                    targets = new HashSet<>();
+                    for (var e : an.elements()) {
+                        if (e.value() instanceof AnnotationValue.OfArray arr) for (var v : arr.values()) { if (v instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue()); }
+                        else if (e.value() instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue());
+                    }
+                }
+                if (t.equals("Ljava/lang/annotation/Repeatable;")) repeatable = true;
+            }
+        List<AnnotElement> elems = new ArrayList<>();
+        for (MethodModel mm : m.get().methods())
+            if (!mm.flags().has(AccessFlag.STATIC)) elems.add(new AnnotElement(mm.methodName().stringValue(), mm.methodType().stringValue().substring(2), mm.findAttribute(Attributes.annotationDefault()).isPresent()));
+        return Optional.of(new AnnotType(retention, targets, repeatable, elems));
+    }
+
+    /** The constants of the enum `internalName`, or empty when it is not an enum. */
+    public Optional<Set<String>> enumConstants(String internalName) {
+        Optional<ClassModel> m = find(internalName);
+        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ENUM)) return Optional.empty();
+        Set<String> out = new HashSet<>();
+        for (FieldModel f : m.get().fields()) if (f.flags().has(AccessFlag.ENUM)) out.add(f.fieldName().stringValue());
+        return Optional.of(out);
+    }
+
+    /** A public Java field as the compiler sees it: a reference is `?T` unless a contract says non-null, and then each read is checked. */
+    public record Field(String owner, String name, String desc, boolean isStatic, Ty ty, boolean checked, String conflict) {}
+
+    /** What a stub or an annotation says about one place; `override` (stubs only) settles a disagreement with the class file. */
+    private record Contract(String nullness, String where, boolean override) {
+        Contract(String nullness, String where) { this(nullness, where, false); }
+    }
+
+    /** The merged contract at a target with its type path (`return`, `return<0>`, `param 1<0>`, `type`). */
+    private interface Said { Contract at(String target); }
+
+    private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
+package uirac;
+
+import java.util.List;
+
+/** Types of the subset: Int, Bool, Unit, references with nullness, the type of `null`, and the error type. */
+public sealed interface Ty {
+    enum Prim implements Ty { INT, LONG, BOOL, UNIT, NULL, ERROR }
+    /** A class by internal name (`java/lang/String`); `nullable` is the `?` of the type. */
+    record Ref(String cls, boolean nullable, List<Ty> args, boolean readOnly) implements Ty {
+        public Ref(String cls, boolean nullable) { this(cls, nullable, List.of(), false); }
+        public Ref(String cls, boolean nullable, List<Ty> args) { this(cls, nullable, args, false); }
+        /** `[T]`: a read-only view, a `java.util.List` with one type argument (ADR 0006). `MutList[T]` is the same class, writable. */
+        public boolean isList() { return readOnly && cls.equals(LIST) && args.size() == 1; }
+        /** A Java array: `cls` is the JVM array descriptor (`[I`, `[Ljava/lang/String;`, `[[I`) and `args` holds the element type as Uira sees it. */
+        public boolean isArray() { return cls.startsWith("[") && args.size() == 1; }
+        /** The JVM descriptor of the component (`I`, `Ljava/lang/String;`, `[I`) of an array. */
+        public String componentDesc() { return cls.substring(1); }
+        /** Is an `Int`, `Long` or `Bool` element stored as a boxed `Integer`, `Long` or `Boolean` (`Integer[]`)? */
+        public boolean boxedElems() { return isArray() && cls.startsWith("[L") && (args.get(0) == Prim.INT || args.get(0) == Prim.LONG || args.get(0) == Prim.BOOL); }
+    }
+
+    /** The mutable collection types of ADR 0006: the name in the program, the Java interface, the class a constructor builds, and the number of type arguments. */
+    record MutKind(String name, String iface, String impl, int arity) {}
+    List<MutKind> MUT = List.of(new MutKind("MutList", "java/util/List", "java/util/ArrayList", 1), new MutKind("MutMap", "java/util/Map", "java/util/LinkedHashMap", 2),
+            new MutKind("MutSet", "java/util/Set", "java/util/LinkedHashSet", 1));
+    static MutKind mutNamed(String name) { return MUT.stream().filter(k -> k.name().equals(name)).findFirst().orElse(null); }
+
+    String LIST = "java/util/List";
+    String RESULT = "uira/rt/Result";
+
+    /** The JVM descriptor of an element type as an array stores it: `Int` is `I` (an `int[]`), a class `Ljava/lang/String;`, an array its own descriptor. */
+    private static String elemDesc(Ty elem) {
+        return switch (elem) {
+            case Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; default -> throw new IllegalArgumentException("no array of " + p); };
+            case Ref r -> r.isArray() ? r.cls : "L" + r.cls + ";";
+        };
+    }
+
+    /** `Array[T]` as a program writes it: an `int[]` for `Int`, a `String[]` for `String`. (Boxed `Integer[]` arrives from Java only.) */
+    static Ref array(Ty elem, boolean nullable) { return new Ref("[" + elemDesc(elem), nullable, List.of(elem), false); }
+    static Ref list(Ty elem) { return new Ref(LIST, false, List.of(elem), true); }
+
+    Ty STRING = new Ref("java/lang/String", false);
+
+    default String show() {
+        return switch (this) {
+            case Prim p -> switch (p) { case INT -> "Int"; case LONG -> "Long"; case BOOL -> "Bool"; case UNIT -> "Unit"; case NULL -> "null"; case ERROR -> "<error>"; };
+            case Ref r when r.cls.equals(RESULT) && r.args.size() == 2 && !r.readOnly -> {            // `!T` is a `Result[T, Throwable]`
+                String t = r.args.get(0).show();
+                yield (r.nullable ? "?" : "") + (r.args.get(1) instanceof Ref e && e.cls.equals("java/lang/Throwable") && !e.nullable ? "!" + t : "Result[" + t + ", " + r.args.get(1).show() + "]");
+            }
+            case Ref r when r.isList() -> (r.nullable ? "?" : "") + "[" + r.args.get(0).show() + "]";
+            case Ref r when r.isArray() -> (r.nullable ? "?" : "") + "Array[" + (r.boxedElems() ? r.cls.substring(r.cls.lastIndexOf('/') + 1, r.cls.length() - 1) : r.args.get(0).show()) + "]";
+            case Ref r -> {
+                String simple = r.cls.substring(r.cls.lastIndexOf('/') + 1);
+                if (!r.readOnly) for (MutKind k : MUT) if (k.iface.equals(r.cls) && k.arity == r.args.size()) simple = k.name;
+                yield (r.nullable ? "?" : "") + simple + (r.args.isEmpty() ? "" : "[" + String.join(", ", r.args.stream().map(Ty::show).toList()) + "]");
+            }
+        };
+    }
+
+    /** Local variable slots the type takes: `Long` takes two. */
+    default int width() { return this == Prim.LONG ? 2 : 1; }
+    default boolean isInteger() { return this == Prim.INT || this == Prim.LONG; }
+
+    default Ty withNullable(boolean n) { return this instanceof Ref r ? new Ref(r.cls, n, r.args, r.readOnly) : this; }
+    default boolean isNullableRef() { return this instanceof Ref r && r.nullable; }
+}
+prototype/src/uirac/Emitter.java:466:            case Ir.SetField sf -> { expr(c, self, sf.recv()); expr(c, self, sf.value()); c.putfield(ClassDesc.ofInternalName(sf.owner()), sf.name(), desc(sf.ty())); }
+prototype/src/uirac/Emitter.java:657:            case Ir.Match m -> {
+prototype/src/uirac/IrVerifier.java:166:                case Ir.SetField sf -> {
+prototype/src/uirac/IrVerifier.java:380:            case Ir.Match m -> {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.util.*;
+class Probe { public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) { for(var s: List.of(\"fn r() -> "'!Int { return 1 }'"\\nclass C { init() { let x = r()? } }\", \"class C { let x "'!Int = 1 }", "fn f(r !Unit) -> !Int { return match r { Result.Ok(x) => x Result.Err(e) => 2 } }", "fn f(r !Int) -> !!Int { return 1 }")) { try { var r = uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira","package probe'"\\n\"+s)),j); System.out.println(r.diags()); } catch(Throwable t) {t.printStackTrace();} } } } }
+EOF" in /home/hope/Documents/projects/uira-result
+ succeeded in 599ms:
+[Diag[code=U0201, line=2, col=11, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira]]
+[Diag[code=U0201, line=2, col=17, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira]]
+[Diag[code=U0201, line=2, col=8, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira], Diag[code=U0201, line=2, col=18, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira]]
+[Diag[code=U0201, line=2, col=8, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira], Diag[code=U0201, line=2, col=17, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira], Diag[code=U0201, line=2, col=18, message=unknown type `java.lang.Throwable`, help=import it with `import some.package.java.lang.Throwable`, file=probe.uira]]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n 'public .*\\(' prototype/src/uirac/JavaIndex.java | head -32; ls build; rg --files --hidden --no-ignore build | rg '(Result.class|runtime.*jar)"'$'"'" in /home/hope/Documents/projects/uira-result
+ succeeded in 0ms:
+17:    public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
+20:        public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
+21:        public boolean hasNestedParam() { return paramVars.contains(-2); }
+25:    public record AnnotElement(String name, String desc, boolean hasDefault) {}
+27:    public record AnnotType(String retention, Set<String> targets, boolean repeatable, List<AnnotElement> elements) {}
+30:    public Optional<AnnotType> annotationType(String internalName) {
+56:    public Optional<Set<String>> enumConstants(String internalName) {
+65:    public record Field(String owner, String name, String desc, boolean isStatic, Ty ty, boolean checked, String conflict) {}
+82:    public final List<Diag> diags = new ArrayList<>();
+85:    public void addJdk(Path home) throws IOException {
+93:    public void addClasspath(Path jarOrDir) throws IOException {
+98:    @Override public void close() throws IOException { for (FileSystem f : open) f.close(); }
+100:    public boolean isPublic(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.PUBLIC)).orElse(false); }
+102:    public boolean isAbstract(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.ABSTRACT)).orElse(false); }
+104:    public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
+106:    public Optional<ClassModel> find(String internalName) {
+147:    public boolean subtype(String a, String b) {
+163:    public Set<String> superInterfaces(String iface) {
+175:     * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
+179:    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
+182:     * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
+185:    public List<IfaceMethod> interfaceMethods(String iface) {
+209:    public List<Method> methods(String owner, String name) {
+233:     * The public field `name` visible on `owner` (its own, then its superclasses' and interfaces'), or empty. A reference is `?T`: Java can
+237:    public Optional<Field> field(String owner, String name) {
+277:    public boolean isInnerInstance(String cls) {
+286:    public List<List<String>> typeParamBounds(String cls) {
+305:    public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
+327:        @Override public Contract at(String target) {
+562:    public void addStub(Path file) throws IOException { addStub(file.getFileName().toString(), Files.readAllLines(file)); }
+569:    public void addStub(String name, List<String> lines) {
+fixtures
+fx-lib.jar
+roundtrip
+uira-ref.jar
+build/roundtrip/rt/uira/rt/Result.class
+build/fixtures/uira/rt/Result.class
+build/roundtrip/compiler/uirac/Compiler$Result.class
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler:build/roundtrip/rt --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.util.*; import java.nio.file.*;
+class Probe { public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) { j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk-amd64\")); for(var s: List.of(\"fn r() -> "'!Int { return 1 }'"\\nclass C { init() { let x = r()? } }\", \"class C { let x "'!Int = 1 }", "fn f(r !Unit) -> !Int { return match r { Result.Ok(x) => x Result.Err(e) => 2 } }", "fn f(r !Int) -> !!Int { return 1 }")) { try { var r = uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira","package probe'"\\n\"+s)),j); System.out.println(r.diags()); } catch(Throwable t) {t.printStackTrace();} } } } }
+EOF" in /home/hope/Documents/projects/uira-result
+ exited 1 in 551ms:
+Exception in thread "main" java.io.IOException: /usr/lib/jvm/java-21-openjdk-amd64/lib/jrt-fs.jar not exist
+	at java.base/jdk.internal.jrtfs.JrtFileSystemProvider.newFileSystem(JrtFileSystemProvider.java:120)
+	at java.base/jdk.internal.jrtfs.JrtFileSystemProvider.newFileSystem(JrtFileSystemProvider.java:108)
+	at java.base/java.nio.file.FileSystems.newFileSystem(FileSystems.java:322)
+	at uirac.JavaIndex.addJdk(JavaIndex.java:87)
+	at Probe.main(stdin:2)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler:build/roundtrip/rt --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.util.*; import java.nio.file.*;
+class Probe { public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) { j.addJdk(Path.of(System.getProperty(\"java.home\"))); for(var s: List.of(\"fn r() -> "'!Int { return 1 }'"\\nclass C { init() { let x = r()? } }\", \"class C { let x "'!Int = 1 }", "fn f(r !Unit) -> !Int { return match r { Result.Ok(x) => x Result.Err(e) => 2 } }", "fn f(r !Int) -> !!Int { return 1 }")) { try { var r = uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira","package probe'"\\n\"+s)),j); System.out.println(r.diags()); } catch(Throwable t) {t.printStackTrace();} } } } }
+EOF" in /home/hope/Documents/projects/uira-result
+ succeeded in 662ms:
+[Diag[code=U0999, line=0, col=0, message=internal compiler error: invalid IR: probe.ProbeFile.<init>: `?` in a function returning Unit, help=this is a bug in uirac, please report it, file=null]]
+[Diag[code=U0999, line=0, col=0, message=internal compiler error: invalid IR: probe.ProbeFile.<init>: field `x` of type !Int assigned Int, help=this is a bug in uirac, please report it, file=null]]
+[Diag[code=U0201, line=2, col=58, message=unknown name `x`, help=null, file=probe.uira]]
+[]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Confirmei dois erros internos `U0999` com programas mínimos: `?` em `init` após uma função `!Int`, e campo `!Int = 1`. A extração de `Ok` checa null e faz cast/unboxing; o caminho `Err` de `?`, porém, devolve o objeto sem conferir a classe do erro.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java -Xverify:all --class-path build/roundtrip/compiler:build/roundtrip/rt --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.util.*; import java.nio.file.*;
+class Probe {
+static class L extends ClassLoader { Class<?> load(byte[] b){return defineClass(null,b,0,b.length);} }
+public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) {j.addJdk(Path.of(System.getProperty(\"java.home\")));
+String s=\"package probe\\nimport java.io.IOException\\nfn f(r Result[Int, IOException]) -> Result[String, IOException] { let x = r()? return \\\"ok\\\" }\\nfn g(r "'!Int) -> !Int { return 1 + r? }'"\\nfn h(r "'!Int) -> !Int { let x = try[Throwable] (1 + r?) return x? }";
+var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira",s)),j);System.out.println(r.diags()); if(r.diags().isEmpty()){ var c=new L().load(Emitter.emitAll(r.files().getFirst(),r.superOf(),r.interfaces()).get("probe/ProbeFile")); var bad=new uira.rt.Result.Err<>(new IllegalStateException("wrong E")); var v=c.getMethod("f",uira.rt.Result.class).invoke(null,bad);System.out.println("wrong E propagated unchanged: "+(v==bad)); System.out.println(c.getMethod("g",uira.rt.Result.class).invoke(null,new uira.rt.Result.Ok<>(3)));System.out.println(c.getMethod("h",uira.rt.Result.class).invoke(null,bad)); }
+int n=0;for(String file:List.of("prototype/tests/run/result_basic/main.uira","prototype/tests/run/result_try_let/main.uira")){String src=Files.readString(Path.of(file));for(int k=0;k<src.length();k++){try{uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira",src.substring(0,k))),j);}catch(Throwable t){System.out.println("CRASH prefix "+file+":"+k+" "+t);n++;if(n>6)break;}}}System.out.println("prefix crashes: "+n);
+}}}
+EOF' in /home/hope/Documents/projects/uira-result
+ succeeded in 1487ms:
+[Diag[code=U0201, line=3, col=75, message=unknown function `r`, help=a function of another package needs `import package.r`, file=probe.uira], Diag[code=U0201, line=5, col=36, message=unknown type `Throwable`, help=import it with `import some.package.Throwable`, file=probe.uira]]
+prefix crashes: 0
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java -Xverify:all --class-path build/roundtrip/compiler:build/roundtrip/rt --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.util.*; import java.nio.file.*;
+class Probe {static class L extends ClassLoader { Class<?> load(byte[] b){return defineClass(null,b,0,b.length);} } public static void main(String[] args) throws Exception { try(var j = new JavaIndex()) {j.addJdk(Path.of(System.getProperty(\"java.home\")));String s=\"package probe\\nimport java.io.IOException\\nimport java.lang.Throwable\\nfn f(r Result[Int, IOException]) -> Result[String, IOException] { let x = r? return \\\"ok\\\" }\\nfn g(r "'!Int) -> !Int { return 1 + r? }'"\\nfn h(r "'!Int) -> !Int { let x = try[Throwable] (1 + r?) return x? }";var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source("probe.uira",s)),j);System.out.println(r.diags()); if(r.diags().isEmpty()){ var c=new L().load(Emitter.emitAll(r.files().getFirst(),r.superOf(),r.interfaces()).get("probe/ProbeFile")); var bad=new uira.rt.Result.Err<>(new IllegalStateException("wrong E")); var v=c.getMethod("f",uira.rt.Result.class).invoke(null,bad);System.out.println("wrong E propagated unchanged: "+(v==bad)); System.out.println(c.getMethod("g",uira.rt.Result.class).invoke(null,new uira.rt.Result.Ok<>(3)));System.out.println(c.getMethod("h",uira.rt.Result.class).invoke(null,bad)); } } } }
+EOF' in /home/hope/Documents/projects/uira-result
+ succeeded in 947ms:
+[]
+wrong E propagated unchanged: true
+Ok(4)
+Err(java.lang.IllegalStateException: wrong E)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Ainda há BLOCKING.**
+
+- **BLOCKING — `?` propaga `Err` sem validar `E`.** [Emitter.java:560](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Emitter.java:560). Reproduzi via Java: passei `Err(IllegalStateException)` para parâmetro `Result[Int, IOException]`; a função devolveu o mesmo objeto como `Result[String, IOException]`. Falta validar o payload contra `E` antes da propagação. Reutilizar o objeto é correto quando o erro satisfaz o contrato.
+
+- **BLOCKING — `curRet` vaza para construtores.** [Checker.java:1628](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:1628). `fn r() -> !Int { return 1 }` seguido de `class C { init() { let x = r()? } }` produz **U0999**, pois `checkInit` não reinicializa `curRet`. O verificador impede a emissão, mas o checker deveria rejeitar com diagnóstico normal.
+
+- **BLOCKING — injeção aceita sem conversão nos campos.** [Checker.java:851](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:851). `class C { let x !Int = 1 }` produz **U0999**: `assign` aceita, mas inicializadores e `assignField` não aplicam `widen` para construir `Result.ok`.
+
+Validação em memória, sem alterações: `-Xverify:all` passou para `1 + r?` e `try` contendo essa expressão; todos os prefixos dos dois novos programas de execução passaram sem crash. Isso não cobre todas as posições enumeradas.
+hook: Stop
+hook: Stop Completed
+2026-12-08T22:33:13.968348Z ERROR codex_core::session: failed to record rollout items: thread 01a257c8-0fbe-7073-9d00-3f5c95c39a69 not found
+tokens used
+47,703
+**Ainda há BLOCKING.**
+
+- **BLOCKING — `?` propaga `Err` sem validar `E`.** [Emitter.java:560](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Emitter.java:560). Reproduzi via Java: passei `Err(IllegalStateException)` para parâmetro `Result[Int, IOException]`; a função devolveu o mesmo objeto como `Result[String, IOException]`. Falta validar o payload contra `E` antes da propagação. Reutilizar o objeto é correto quando o erro satisfaz o contrato.
+
+- **BLOCKING — `curRet` vaza para construtores.** [Checker.java:1628](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:1628). `fn r() -> !Int { return 1 }` seguido de `class C { init() { let x = r()? } }` produz **U0999**, pois `checkInit` não reinicializa `curRet`. O verificador impede a emissão, mas o checker deveria rejeitar com diagnóstico normal.
+
+- **BLOCKING — injeção aceita sem conversão nos campos.** [Checker.java:851](/home/hope/Documents/projects/uira-result/prototype/src/uirac/Checker.java:851). `class C { let x !Int = 1 }` produz **U0999**: `assign` aceita, mas inicializadores e `assignField` não aplicam `widen` para construir `Result.ok`.
+
+Validação em memória, sem alterações: `-Xverify:all` passou para `1 + r?` e `try` contendo essa expressão; todos os prefixos dos dois novos programas de execução passaram sem crash. Isso não cobre todas as posições enumeradas.

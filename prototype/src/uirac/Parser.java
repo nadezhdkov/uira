@@ -468,7 +468,10 @@ public final class Parser {
 
     private TypeRef type() {
         Pos p = peek().pos;
-        if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
+        if (accept("!")) {                                                 // `!T` is `Result[T, Throwable]`
+            TypeRef ok = type();
+            return new TypeRef(p, "Result", false, List.of(ok, new TypeRef(p, "java.lang.Throwable", false)));
+        }
         boolean nullable = accept("?");
         if (accept("[")) {
             TypeRef elem = type();
@@ -680,6 +683,9 @@ public final class Parser {
                 else if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); if (trailingLambda()) e = withLambda((Call) e); }
                 else if (trailingLambda()) e = new Call(n.pos, e, n.text, List.of(lambda()));
                 else e = new Member(n.pos, e, n.text);
+            } else if (is("?") && peek().pos.line() == lastLine()) {                       // `e?`: `??` is its own token
+                Tok q = toks.get(i++);
+                e = new Propagate(q.pos, e);
             } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
                 i++;
                 e = new Call(nm.pos(), null, nm.name(), args());
@@ -727,6 +733,12 @@ public final class Parser {
             }
             case "id" -> {
                 if (t.text.equals("match")) return match();
+                if (t.text.equals("try") && toks.get(i + 1).text.equals("[")) {                     // `try[E] expr`
+                    i += 2;
+                    TypeRef err = type();
+                    expect("]");
+                    return new TryExpr(t.pos, err, unary());
+                }
                 if (t.text.equals("if")) return ifExpr();
                 i++;
                 return switch (t.text) {

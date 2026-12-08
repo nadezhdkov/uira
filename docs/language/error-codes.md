@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0301 to U0309, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -17,7 +17,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | Code | Meaning |
 | ---- | ------- |
 | U0301 | `?T` used where `T` is required |
-| U0302 | `try[E]` where `E` is not a throwable class testable at run time |
+| U0302 | `try[E]` or `Result[T, E]` where `E` is not a throwable class |
 | U0303 | `?` where the error type is not a subtype of the function's |
 | U0401 | Two stubs disagree about a place, a stub disagrees with a Java annotation (unless the stub says `override`), or one Java member is annotated both non-null and nullable; the last two are reported where the member is called or the field read ([ADR 0008](../decisions/0008-stubs.md)) |
 | U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
@@ -42,6 +42,10 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0218 | A class extends a class that is not `open` (reserved for M1) |
 | U0304 | A member is read from a `?T` (it can be null) |
 | U0305 | Comparing a `T` with `null`: it can never be null |
+| U0306 | A `Result` value is dropped (a statement that is a call returning a `Result`) |
+| U0307 | `?` on something that is not a `Result`, or in a function that does not return one |
+| U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit |
+| U0309 | `try[E]` where the operand stack is not empty (only a whole statement, a `let` or `return` value, or the operand of `?` there) |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0239 | The same annotation is written twice on one declaration and is not repeatable |
 | U0238 | An annotation value is not a constant, has the wrong type for its element, or names no constant of the enum |

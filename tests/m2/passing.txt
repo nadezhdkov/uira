@@ -8,3 +8,5 @@ varargs
 callback_null_argument
 generic_read
 optional_null
+result_question
+try_checked

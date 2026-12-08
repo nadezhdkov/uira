@@ -28,6 +28,10 @@ public final class Syntax {
     public record IntLit(Pos pos, long value) implements Expr {}
     /** `MutList[String]()`: a collection built with its type arguments. */
     public record Construct(Pos pos, String name, List<TypeRef> typeArgs, List<Expr> args) implements Expr {}
+    /** `e?`: the value of a `Result`, or the function returns the error (ADR 0003). */
+    public record Propagate(Pos pos, Expr operand) implements Expr {}
+    /** `try[E] body`: catches `E` (and its subclasses) from `body`, giving a `Result[T, E]` with the same exception object. */
+    public record TryExpr(Pos pos, TypeRef error, Expr body) implements Expr {}
     /** `if c { a } else { b }` as a value. */
     public record IfExpr(Pos pos, Expr cond, Expr then, Expr otherwise) implements Expr {}
     /** `a ?? b`: `a` when it is not null, otherwise `b`. */

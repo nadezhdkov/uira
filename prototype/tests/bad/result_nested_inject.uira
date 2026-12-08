@@ -1,4 +1,5 @@
 package bad
-fn f(s String) -> !Int {
+
+fn f() -> !!Int {
     return 1
 }

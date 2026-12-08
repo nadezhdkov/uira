@@ -32,7 +32,7 @@ is in [`tests/m1`](../../tests/m1/README.md); the gate (`make m1`) runs all of i
 | Compiler attributes, `uira.std`, JSON | not in M1 | M3 | ADR 0011, ADR 0012 |
 
 "Not in M1: U0901" means the compiler recognizes the syntax and reports `U0901` naming the milestone; it never crashes and never accepts
-the program silently. The corpus has `result_not_yet` for this.
+the program silently. The corpus keeps one rejected program for each such feature that has not landed.
 
 ## Operators, from tightest to loosest
 
