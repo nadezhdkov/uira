@@ -1,0 +1,213 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a253d5-88e2-7732-8659-bbe114835ae0
+--------
+user
+Round 7, from Claude. The project is now a git repo (nadezhdkov/uira, private). M0 task 1 is written: read
+/home/hope/Documents/projects/uira-m0-abi/docs/decisions/0002-jvm-target-and-abi.md (branch docs/m0-abi, PR #1).
+
+Review it as a JVM expert. For each finding give: the line or row, why it breaks (JVM spec, javac behaviour, or Java
+framework behaviour), and the one-line fix. Focus on what a Java 21 class file / verifier / reflection / frameworks
+will actually do:
+1. Record emission: can a compiler-emitted `Record` class have a hand-written canonical constructor and our own
+   `toString`? Any rule about `RecordComponent` attributes, accessor names, or `@Nullable` on components?
+2. Sealed enum emission: `PermittedSubclasses` with nested classes (`NestHost`/`NestMembers`, `InnerClasses`), the
+   payloadless singleton `INSTANCE`, and Java `switch` exhaustiveness over it.
+3. `Result<T, E extends Throwable>` as sealed abstract class: any issue with generics and `Err<T,E>` retyping in `?`
+   (casting the same object vs allocating a new one)?
+4. Type annotations (`RUNTIME` type-use) as the nullness carrier: do they survive in class files for generic type
+   arguments (`List<@Nullable String>`) and arrays, and can another Uira compilation read them from a jar? Is
+   `RuntimeVisibleTypeAnnotations` the right attribute?
+5. `Rune` as `int` with a marker: does the marker survive on method parameters, return types and fields, and in generics?
+6. File class `OrdersFile` collision rules and the module-internal-as-public choice: any problem with JPMS or with
+   frameworks that scan public members?
+7. Anything missing that the first Java->Uira->Java fixture will immediately need (e.g. `Unit`, `main` entry point,
+   top-level properties/constants, `static` initialisation order).
+
+Max ~600 words. End with "BLOCKING" and "NON-BLOCKING" lists.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the ABI decision and check the JVM, javac, and reflection details against primary sources.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'nl -ba /home/hope/Documents/projects/uira-m0-abi/docs/decisions/0002-jvm-target-and-abi.md' in /home/hope/Documents/projects/uira/rounds
+ succeeded in 0ms:
+     1	# 0002: JVM target and emitted ABI
+     2	
+     3	Status: proposed, **provisional until the M0 fixtures pass**. This is task 1 of M0: it fixes what the first fixtures
+     4	assume, so they can fail against something precise. Anything here may change when a fixture shows it is wrong; the
+     5	change then comes with the fixture that showed it.
+     6	
+     7	## Context
+     8	
+     9	Java must be able to call Uira code and Uira must call Java (decision F3). Both directions need an agreed shape of the
+    10	class files: names, descriptors, generic signatures, where nullness and visibility live, and what a `Result` looks
+    11	like from Java.
+    12	
+    13	## Decision
+    14	
+    15	### Target
+    16	- Class files for **Java 21** (major version 65), emitted directly as bytecode with stack map frames, no Java source.
+    17	  A newer target is a compiler flag, not a language change.
+    18	- A small runtime jar, `uira-runtime`, is the only library the emitted code depends on: `Result`, `Panic`,
+    19	  `Boundary` checks, nullness marker annotations, helpers for `Rune` and checked arithmetic. It has no other
+    20	  dependency.
+    21	
+    22	### Names
+    23	- A file `orders.uira` in package `shop` is the class `shop.OrdersFile` (file name in UpperCamel + `File`), final,
+    24	  with `pub` top-level functions as `public static` methods and module-internal ones public with the internal marker.
+    25	  Two files that map to the same class name, or a declared type with that name, are a compile error.
+    26	- A package is the JVM package. The module (the build artifact) is not visible in names.
+    27	- A `private` top-level function is a `private static` method of the file class; a `private` type is
+    28	  package-private with the marker. (The compiler, not the JVM, keeps other files of the package from naming it.)
+    29	
+    30	### Primitive and basic types
+    31	
+    32	| Uira | JVM descriptor | In generics (erased) |
+    33	|---|---|---|
+    34	| `Int` | `I` | `java.lang.Integer` |
+    35	| `Long` | `J` | `java.lang.Long` |
+    36	| `Short` / `Byte` | `S` / `B` | `Short` / `Byte` |
+    37	| `Float` / `Double` | `F` / `D` | `Float` / `Double` |
+    38	| `Bool` | `Z` | `Boolean` |
+    39	| `Char` | `C` | `Character` |
+    40	| `Rune` | `I` (a code point) with the `@Rune` marker | `Integer` |
+    41	| `String` | `Ljava/lang/String;` | same |
+    42	| `Unit` | `V` as a return type; `uira.rt.Unit` as a type argument | `uira.rt.Unit` |
+    43	| `Decimal` | `Ljava/math/BigDecimal;` | same |
+    44	
+    45	### Nullness in the emitted code
+    46	- A reference type `T` is emitted as the plain class with a `@uira.rt.NonNull` type annotation; `?T` is the same class
+    47	  with `@uira.rt.Nullable`. Both are `RUNTIME`-visible type annotations, so Java tools and other compilers can read
+    48	  them. A `?Int` is `Ljava/lang/Integer;` with `@Nullable`; an `Int` never boxes unless it is a type argument.
+    49	- The emitted code itself never stores null in a `T`; a public entry point that receives a `T` from Java
+    50	  checks it (`Boundary.nonNull`) before using it, since Java callers can pass null.
+    51	- Other compilations read a `@uira.rt.Meta` class annotation (format versioned, content to be fixed in task 4) for what
+    52	  descriptors cannot say: module-internal visibility, `Rune`, and variance of Uira-declared types.
+    53	
+    54	### Records and enums
+    55	- `record Order(id: Long, customer: String)` is a real **Java record** (a final class extending `java.lang.Record`
+    56	  with the `Record` attribute), accessors named like the components (`long id()`), a canonical constructor that
+    57	  rejects null for non-null components, component-wise `equals` and `hashCode`, and a generated `toString` that
+    58	  guards against cycles.
+    59	- `enum Lookup { Found(order: Order)  Missing }` is a **sealed abstract class** `Lookup` with the
+    60	  `PermittedSubclasses` attribute and one **final nested class** per variant (`Lookup$Found`, with the same shape as a
+    61	  record; `Lookup$Missing`, with a single `INSTANCE`). Java 21 `switch` pattern matching works on it.
+    62	- A class is a final class unless declared `open`; fields are private, accessors are generated only if declared.
+    63	
+    64	### `Result`
+    65	- `uira.rt.Result<T, E extends Throwable>` is a **sealed abstract class** with final subclasses `Result.Ok<T, E>`
+    66	  (`T value()`) and `Result.Err<T, E>` (`E error()`), plus `isOk()`. Nothing else: no methods that throw, no adapter.
+    67	- `-> !T` is `Result<T, Throwable>`; `Result[T, E]` keeps `E` in the generic signature.
+    68	- `try[E] expr` is an exception table entry: the handler catches `E` (subclasses included), puts the original
+    69	  throwable, with its stack trace, in `Err`, and rethrows nothing. Any other exception leaves the method unchanged.
+    70	- `?` is a branch on `Err` that returns the same `Err` (re-typed), which is a subtype check at compile time.
+    71	- A function returning `Unit` that can fail is `Result<Unit, E>`.
+    72	
+    73	### Panics and the boundary
+    74	- `uira.rt.Panic extends RuntimeException`; `Boundary.nonNull(value, where)` throws `BoundaryViolation extends Panic` with
+    75	  the name of the Java member whose contract was broken. Overflow and index errors are `Panic` too.
+    76	- No emitted method declares `throws`. Checked Java exceptions pass through untouched (the JVM does not check them).
+    77	
+    78	### Generics and wildcards
+    79	- Erasure, with the `Signature` attribute always emitted so Java sees `List<Order>`.
+    80	- Java `? extends T` is imported as `out T` and `? super T` as `in T`; an unbounded `?` as `out Any?`. A Java method that
+    81	  returns `List<? extends Number>` is therefore `List[out Number]` (read-only for us); the elements are checked on read.
+    82	- Declaration-site variance on Uira types is emitted as the matching wildcard at every use in a signature (use-site
+    83	  variance is what Java sees).
+    84	
+    85	### Annotations
+    86	- `@Name(args)` is emitted with its own retention. Targets: an annotation on a record component goes to the component,
+    87	  the field, the accessor and the constructor parameter as Java's record rules allow; `@field:`, `@getter:`, `@param:`
+    88	  choose one. On a top-level function the target is the static method. A class-target annotation on a file needs
+    89	  an explicit file-owner target (`@file:Name`).
+    90	
+    91	## Out of scope for this decision
+    92	Overload selection of Java methods with boxed arguments (ADR 0005), what a Java caller sees for a function with
+    93	default or named arguments (to be decided with the fixtures; the first fixtures use none), the stub file format (M0
+    94	task 3), the contents of `@Meta` (M0 task 4).
+    95	
+    96	## Consequences
+    97	- A Java developer reads Uira's output as ordinary Java: records, sealed classes, a `Result` class, annotations.
+    98	- The runtime jar is a small compatibility surface that must be versioned with the compiler.
+    99	- Every row above is covered by a fixture in task 2, so a wrong row shows up as a failing test, not a surprise in M3.
+   100	
+   101	## Open questions
+   102	1. Is a nested class per enum variant the right name scheme when two enums in one file have the same variant name?
+   103	   (Nested names avoid the clash; confirm in the fixture.)
+   104	2. `@NonNull`/`@Nullable` of our own versus JSpecify: ours avoids a dependency; a later compatibility switch is likely.
+   105	3. `Unit` as a type argument: a real singleton class, or `Object`/`Void`.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The design is viable, but several ABI details need tightening before fixtures become authoritative.
+
+1. **L55–58, 86–88 — Custom record methods are legal.** A canonical constructor may check nulls, and `toString` need not use `ObjectMethods`. There is no separate `RecordComponent` attribute: components are entries inside `Record`. Reflection needs consistent names, descriptors, signatures and public zero-argument accessors; Java also prohibits component names such as `toString` and `hashCode`. **Fix:** Specify complete record emission, reject Java-forbidden component names, and explicitly copy applicable annotations onto component types, fields, accessor returns and constructor parameters. Bytecode emission gets no automatic javac propagation. ([JLS §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10), [reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/RecordComponent.html))
+
+2. **L59–61 — “Same shape as a record” must exclude actual records.** `Found` cannot extend both `Lookup` and `java.lang.Record`; Java record deconstruction patterns therefore cannot apply. **Fix:** Say “ordinary final subclass with record-like members”; emit public static member-class `InnerClasses` entries, reciprocal `NestHost`/`NestMembers` when using private nest access, and direct subclasses in `PermittedSubclasses`. Keep variants in the same named module, or same package in the unnamed module. ([JVMS §4.7](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7))
+
+3. **L61 — Singleton cases are type patterns, not enum constants.** `case Lookup.Missing.INSTANCE` is invalid; `case Lookup.Missing m` works. Covering both variant types is exhaustive, but does not handle null. **Fix:** Specify `public static final Missing INSTANCE`, a private constructor, and fixture an exhaustive type-pattern switch plus explicit null behavior. ([JLS §14.11](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.11))
+
+4. **L65–71 — Same-object `Err` propagation works, but is not generic subtyping.** Java generics are invariant; `Err<A,E>` is not `Err<B,E>`. Erasure allows the bytecode return without allocation. Safety requires immutable `Err`, no observable `T` payload, and source error type assignable to destination error type. **Fix:** Define `?` as a privileged, representation-safe retyping operation under those conditions. ([JLS §8.1.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2))
+
+5. **L40, 46–52 — Annotation transport works; its contract is incomplete.** `RuntimeVisibleTypeAnnotations` preserves generic arguments and individual array dimensions through `type_path`; another compiler can read it directly from jars. Reflection uses `AnnotatedType`, not ordinary declaration annotations. Bare boxed `Integer` loses Rune identity. **Fix:** Define `RUNTIME`/`TYPE_USE` markers, exact paths including `List<@Rune Integer>`, and precedence relative to `@Meta`; custom nullness annotations provide no automatic Java enforcement. ([JVMS §4.7.20](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7.20))
+
+6. **L23–28 — Internal-as-public is exposure, not encapsulation.** Public-member scanners can discover these members; JPMS exports govern ordinary access and opens govern deep reflection. **Fix:** Document this exposure, specify module exports/opens, and reserve generated binary names, including `$` variants, across compilation inputs and dependencies. ([Java reflection access rules](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/AccessibleObject.html))
+
+7. **L42, 71, 105; Names section — Bootstrap/value ABI remains incomplete.** `V` cannot represent fields or parameters; `Result<Unit,E>` needs an actual value. **Fix:** Choose `Unit.INSTANCE` and boxed Unit positions now; define `public static void main(String[])`, property accessors/backing fields, constant emission, and source-order `<clinit>` initialization with cross-file cycle semantics. ([JLS §12](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html))
+
+**BLOCKING**
+- Findings 2, 4, 5, 7; complete record metadata/annotation rules in 1.
+
+**NON-BLOCKING**
+- Findings 3 and 6: valid choices needing explicit interop contracts.
+hook: Stop
+hook: Stop Completed
+tokens used
+17,028
+The design is viable, but several ABI details need tightening before fixtures become authoritative.
+
+1. **L55–58, 86–88 — Custom record methods are legal.** A canonical constructor may check nulls, and `toString` need not use `ObjectMethods`. There is no separate `RecordComponent` attribute: components are entries inside `Record`. Reflection needs consistent names, descriptors, signatures and public zero-argument accessors; Java also prohibits component names such as `toString` and `hashCode`. **Fix:** Specify complete record emission, reject Java-forbidden component names, and explicitly copy applicable annotations onto component types, fields, accessor returns and constructor parameters. Bytecode emission gets no automatic javac propagation. ([JLS §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10), [reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/RecordComponent.html))
+
+2. **L59–61 — “Same shape as a record” must exclude actual records.** `Found` cannot extend both `Lookup` and `java.lang.Record`; Java record deconstruction patterns therefore cannot apply. **Fix:** Say “ordinary final subclass with record-like members”; emit public static member-class `InnerClasses` entries, reciprocal `NestHost`/`NestMembers` when using private nest access, and direct subclasses in `PermittedSubclasses`. Keep variants in the same named module, or same package in the unnamed module. ([JVMS §4.7](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7))
+
+3. **L61 — Singleton cases are type patterns, not enum constants.** `case Lookup.Missing.INSTANCE` is invalid; `case Lookup.Missing m` works. Covering both variant types is exhaustive, but does not handle null. **Fix:** Specify `public static final Missing INSTANCE`, a private constructor, and fixture an exhaustive type-pattern switch plus explicit null behavior. ([JLS §14.11](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.11))
+
+4. **L65–71 — Same-object `Err` propagation works, but is not generic subtyping.** Java generics are invariant; `Err<A,E>` is not `Err<B,E>`. Erasure allows the bytecode return without allocation. Safety requires immutable `Err`, no observable `T` payload, and source error type assignable to destination error type. **Fix:** Define `?` as a privileged, representation-safe retyping operation under those conditions. ([JLS §8.1.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2))
+
+5. **L40, 46–52 — Annotation transport works; its contract is incomplete.** `RuntimeVisibleTypeAnnotations` preserves generic arguments and individual array dimensions through `type_path`; another compiler can read it directly from jars. Reflection uses `AnnotatedType`, not ordinary declaration annotations. Bare boxed `Integer` loses Rune identity. **Fix:** Define `RUNTIME`/`TYPE_USE` markers, exact paths including `List<@Rune Integer>`, and precedence relative to `@Meta`; custom nullness annotations provide no automatic Java enforcement. ([JVMS §4.7.20](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7.20))
+
+6. **L23–28 — Internal-as-public is exposure, not encapsulation.** Public-member scanners can discover these members; JPMS exports govern ordinary access and opens govern deep reflection. **Fix:** Document this exposure, specify module exports/opens, and reserve generated binary names, including `$` variants, across compilation inputs and dependencies. ([Java reflection access rules](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/AccessibleObject.html))
+
+7. **L42, 71, 105; Names section — Bootstrap/value ABI remains incomplete.** `V` cannot represent fields or parameters; `Result<Unit,E>` needs an actual value. **Fix:** Choose `Unit.INSTANCE` and boxed Unit positions now; define `public static void main(String[])`, property accessors/backing fields, constant emission, and source-order `<clinit>` initialization with cross-file cycle semantics. ([JLS §12](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html))
+
+**BLOCKING**
+- Findings 2, 4, 5, 7; complete record metadata/annotation rules in 1.
+
+**NON-BLOCKING**
+- Findings 3 and 6: valid choices needing explicit interop contracts.

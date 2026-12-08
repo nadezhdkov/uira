@@ -1,0 +1,21 @@
+The design is viable, but several ABI details need tightening before fixtures become authoritative.
+
+1. **L55–58, 86–88 — Custom record methods are legal.** A canonical constructor may check nulls, and `toString` need not use `ObjectMethods`. There is no separate `RecordComponent` attribute: components are entries inside `Record`. Reflection needs consistent names, descriptors, signatures and public zero-argument accessors; Java also prohibits component names such as `toString` and `hashCode`. **Fix:** Specify complete record emission, reject Java-forbidden component names, and explicitly copy applicable annotations onto component types, fields, accessor returns and constructor parameters. Bytecode emission gets no automatic javac propagation. ([JLS §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10), [reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/RecordComponent.html))
+
+2. **L59–61 — “Same shape as a record” must exclude actual records.** `Found` cannot extend both `Lookup` and `java.lang.Record`; Java record deconstruction patterns therefore cannot apply. **Fix:** Say “ordinary final subclass with record-like members”; emit public static member-class `InnerClasses` entries, reciprocal `NestHost`/`NestMembers` when using private nest access, and direct subclasses in `PermittedSubclasses`. Keep variants in the same named module, or same package in the unnamed module. ([JVMS §4.7](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7))
+
+3. **L61 — Singleton cases are type patterns, not enum constants.** `case Lookup.Missing.INSTANCE` is invalid; `case Lookup.Missing m` works. Covering both variant types is exhaustive, but does not handle null. **Fix:** Specify `public static final Missing INSTANCE`, a private constructor, and fixture an exhaustive type-pattern switch plus explicit null behavior. ([JLS §14.11](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.11))
+
+4. **L65–71 — Same-object `Err` propagation works, but is not generic subtyping.** Java generics are invariant; `Err<A,E>` is not `Err<B,E>`. Erasure allows the bytecode return without allocation. Safety requires immutable `Err`, no observable `T` payload, and source error type assignable to destination error type. **Fix:** Define `?` as a privileged, representation-safe retyping operation under those conditions. ([JLS §8.1.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2))
+
+5. **L40, 46–52 — Annotation transport works; its contract is incomplete.** `RuntimeVisibleTypeAnnotations` preserves generic arguments and individual array dimensions through `type_path`; another compiler can read it directly from jars. Reflection uses `AnnotatedType`, not ordinary declaration annotations. Bare boxed `Integer` loses Rune identity. **Fix:** Define `RUNTIME`/`TYPE_USE` markers, exact paths including `List<@Rune Integer>`, and precedence relative to `@Meta`; custom nullness annotations provide no automatic Java enforcement. ([JVMS §4.7.20](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7.20))
+
+6. **L23–28 — Internal-as-public is exposure, not encapsulation.** Public-member scanners can discover these members; JPMS exports govern ordinary access and opens govern deep reflection. **Fix:** Document this exposure, specify module exports/opens, and reserve generated binary names, including `$` variants, across compilation inputs and dependencies. ([Java reflection access rules](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/AccessibleObject.html))
+
+7. **L42, 71, 105; Names section — Bootstrap/value ABI remains incomplete.** `V` cannot represent fields or parameters; `Result<Unit,E>` needs an actual value. **Fix:** Choose `Unit.INSTANCE` and boxed Unit positions now; define `public static void main(String[])`, property accessors/backing fields, constant emission, and source-order `<clinit>` initialization with cross-file cycle semantics. ([JLS §12](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html))
+
+**BLOCKING**
+- Findings 2, 4, 5, 7; complete record metadata/annotation rules in 1.
+
+**NON-BLOCKING**
+- Findings 3 and 6: valid choices needing explicit interop contracts.
