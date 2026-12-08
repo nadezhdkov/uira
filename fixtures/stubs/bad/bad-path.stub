@@ -1,0 +1,13 @@
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return<0> nonnull
+  fn names ()Ljava/util/List;
+    return<3> nonnull
+  fn args ()[Ljava/lang/String;
+    return[][] nonnull
+  fn orEmpty (Ljava/lang/String;)Ljava/lang/String;
+    param 4 nullable
+  fn count ()I
+    return nonnull

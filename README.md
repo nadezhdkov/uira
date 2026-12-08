@@ -73,8 +73,8 @@ More in [docs/02-tour.md](docs/02-tour.md).
 | ----- | ----- |
 | Charter, decisions, documentation structure | written (drafts; decisions are marked proposed or provisional) |
 | ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, written by hand and tested with `javac` |
-| Java fixtures: a hostile library, three test programs, both directions | [`make fixtures`](fixtures/README.md), in review |
-| Stubs: contracts for Java libraries without nullness annotations | next (M0 task 3) |
+| Java fixtures: a hostile library, four test programs, both directions | [`make fixtures`](fixtures/README.md) |
+| Stubs: contracts for Java libraries without nullness annotations ([ADR 0008](docs/decisions/0008-stubs.md)) | format and a prototype checker, tested (M0 task 3) |
 | Bytecode tooling comparison, minimal round trip | M0 tasks 4 and 5 |
 | Compiler, runtime jar, formatter, language server, Gradle plugin | not started |
 

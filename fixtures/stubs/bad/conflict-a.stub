@@ -1,0 +1,5 @@
+stubs 1
+library org.example:fx-lib [1.0,2.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nonnull
