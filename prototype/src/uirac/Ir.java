@@ -33,6 +33,18 @@ public final class Ir {
      * descriptor. `checked` means a contract promised non-null: the emitted code checks it (Boundary.nonNull), as for a `checked` call.
      */
     public record JavaField(Expr recv, String owner, String name, String desc, Ty ty, boolean checked) implements Expr {}
+    /** `arr.size()` of a Java array: `arr.length`. */
+    public record ArrayLen(Expr arr) implements Expr { public Ty ty() { return Ty.Prim.INT; } }
+    /**
+     * Reads element `index` of a Java array (an out-of-range index is Java's `ArrayIndexOutOfBoundsException`, a panic). `ty` is what the JVM stores:
+     * `Int`, `Long` or `Bool` for `int[]`, `long[]` and `boolean[]`, otherwise the component class (`Integer` for an `Integer[]`). A non-null reference is
+     * always `checked` (`Boundary.nonNull`): Java can store null in any array, so a `T` read out of one is never trusted.
+     */
+    public record ArrayGet(Expr arr, Expr index, Ty ty, boolean checked) implements Expr {}
+    /** `arr.set(index, value)` on a Java array; `value` is already boxed for an `Integer[]`. Its type is Unit, like a `void` call. */
+    public record ArraySet(Expr arr, Expr index, Expr value) implements Expr { public Ty ty() { return Ty.Prim.UNIT; } }
+    /** A new array holding `items` (the packed arguments of a Java varargs call); `ty` is the array type. */
+    public record NewArray(Ty ty, List<Expr> items) implements Expr {}
     /** The single instance of a variant without components (`Shape.Empty`); `ty` is the enum type. */
     public record Instance(String cls, Ty ty) implements Expr {}
     /** One component of a variant read into a new variable `slot`: `accessor` is called on the variant. */
@@ -53,6 +65,7 @@ public final class Ir {
     /** `step` runs after the body and on `continue` (the increment of a `for`). */
     public record While(Expr cond, List<Stmt> body, List<Stmt> step) implements Stmt {}
     public record SetField(Expr recv, String owner, String name, Ty ty, Expr value) implements Stmt {}
+
     /** `super(...)`: the superclass constructor, the first statement of every `<init>`. */
     public record SuperInit(String cls, String desc, List<Expr> args) implements Stmt {}
     public record Break() implements Stmt {}
@@ -157,6 +170,10 @@ public final class Ir {
             case GetField g -> "(field " + show(g.recv) + "." + g.name + " : " + g.ty.show() + ")";
             case JavaField f -> "(java-field " + (f.recv == null ? f.owner : show(f.recv)) + "." + f.name + ":" + f.desc + (f.checked ? " [checked non-null]" : "") + " : " + f.ty.show() + ")";
             case Instance n -> "(instance " + n.cls + ")";
+            case ArrayLen a -> "(array-length " + show(a.arr) + ")";
+            case ArraySet a -> "(array-set " + show(a.arr) + " " + show(a.index) + " " + show(a.value) + ")";
+            case ArrayGet a -> "(array-get " + show(a.arr) + " " + show(a.index) + (a.checked ? " [checked non-null]" : "") + " : " + a.ty.show() + ")";
+            case NewArray n -> "(new-array " + n.ty.show() + n.items.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Match m -> {
                 StringBuilder sb = new StringBuilder("(match#" + m.slot + " " + show(m.scrutinee) + " : " + m.ty.show());
                 for (MatchArm a : m.arms) {

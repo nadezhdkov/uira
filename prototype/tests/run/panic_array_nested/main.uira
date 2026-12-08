@@ -1,0 +1,11 @@
+package panic_array_nested
+
+import demo.gen.Arr
+
+// An inner array that is null is an element like any other: the read stops there, it never becomes an `Array[String]`.
+fn main() {
+    let g = Arr.holey()
+    if g == null { return }
+    println(g.get(0).get(0))
+    println(g.get(1).size())
+}

@@ -2,3 +2,6 @@ unannotated
 lying_return
 null_list_element
 public_field
+null_array_element
+boxed_array
+varargs

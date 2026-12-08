@@ -442,8 +442,8 @@ public final class Checker {
     }
 
     private Ty type(TypeRef t) {
-        if (!t.args().isEmpty() && !t.name().equals("[]") && Ty.mutNamed(t.name()) == null)
-            return unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `MutList`, `MutMap` and `MutSet` take type arguments)");
+        if (!t.args().isEmpty() && !t.name().equals("[]") && !t.name().equals("Array") && Ty.mutNamed(t.name()) == null)
+            return unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `Array`, `MutList`, `MutMap` and `MutSet` take type arguments)");
         return switch (t.name()) {
             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
             case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
@@ -452,6 +452,12 @@ public final class Checker {
                 Ty elem = typeArg(t.args().get(0));
                 if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
                 yield Ty.list(elem).withNullable(t.nullable());
+            }
+            case "Array" -> {                                       // `Array[T]`: a Java array (ADR 0014)
+                if (t.args().size() != 1) { report(Diag.at("U0202", t.pos(), "`Array` takes 1 type argument, not " + t.args().size(), "write `Array[String]`")); yield Ty.Prim.ERROR; }
+                Ty elem = typeArg(t.args().get(0));
+                if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
+                yield Ty.array(elem, t.nullable());
             }
             case "Unit" -> Ty.Prim.UNIT;
             default -> {
@@ -566,8 +572,33 @@ public final class Checker {
                 case ForIn f -> {
                     Ir.Expr coll = expr(f.collection(), env);
                     if (coll.ty() == Ty.Prim.ERROR) break;
+                    if (coll.ty() instanceof Ty.Ref ar && ar.isArray() && !ar.nullable()) {          // an index loop: the array, its length and the index are read once
+                        Ty elem = ar.args().get(0);
+                        forgetNarrowing(env, assignedNames(f.body()));
+                        int n = hidden++;
+                        String an = "$a" + n, in = "$i" + n, en = "$n" + n;
+                        int aSlot = env.next++, iSlot = env.next++, nSlot = env.next++;
+                        Ir.Expr arrL = new Ir.Local(an, aSlot, ar), idxL = new Ir.Local(in, iSlot, Ty.Prim.INT);
+                        out.add(new Ir.Let(an, aSlot, ar, coll));
+                        out.add(new Ir.Let(in, iSlot, Ty.Prim.INT, new Ir.Lit(0, Ty.Prim.INT)));
+                        out.add(new Ir.Let(en, nSlot, Ty.Prim.INT, new Ir.ArrayLen(arrL)));
+                        Env bodyEnv = env.copy();
+                        if (bodyEnv.types.containsKey(f.var())) report(Diag.at("U0206", f.pos(), "`" + f.var() + "` is already defined here"));
+                        int vSlot = bodyEnv.next; bodyEnv.next += elem.width();
+                        bodyEnv.types.put(f.var(), elem); bodyEnv.declared.put(f.var(), elem); bodyEnv.slots.put(f.var(), vSlot);
+                        List<Ir.Stmt> bodyOut = new ArrayList<>();
+                        bodyOut.add(new Ir.Let(f.var(), vSlot, elem, arrayRead(arrL, idxL)));
+                        loops.push(new boolean[1]);
+                        block(f.body(), bodyEnv, ret, bodyOut);
+                        loops.pop();
+                        Ir.Expr cond = new Ir.Bin("<", idxL, new Ir.Local(en, nSlot, Ty.Prim.INT), Ty.Prim.BOOL);
+                        Ir.Stmt step = new Ir.Assign(in, iSlot, Ty.Prim.INT, new Ir.Bin("+", idxL, new Ir.Lit(1, Ty.Prim.INT), Ty.Prim.INT));
+                        out.add(new Ir.While(cond, bodyOut, List.of(step)));
+                        env.next = Math.max(env.next, bodyEnv.next);
+                        break;
+                    }
                     if (!(coll.ty() instanceof Ty.Ref cr && cr.cls().equals(Ty.LIST) && cr.args().size() == 1 && !cr.nullable())) {
-                        report(Diag.at("U0202", f.collection().pos(), "`for x in ...` goes over a list `[T]` or a `MutList[T]`, found `" + coll.ty().show() + "`", "a range works too: `for i in 0..n { ... }`"));
+                        report(Diag.at("U0202", f.collection().pos(), "`for x in ...` goes over a list `[T]`, a `MutList[T]` or an `Array[T]`, found `" + coll.ty().show() + "`", "a range works too: `for i in 0..n { ... }`"));
                         break;
                     }
                     Ty elem = ((Ty.Ref) coll.ty()).args().get(0);
@@ -760,6 +791,41 @@ public final class Checker {
         for (Ir.Expr item : items)
             chain = new Ir.Call("virtual", builder, "add", "(Ljava/lang/Object;)L" + builder + ";", chain, List.of(boxed(item)), new Ty.Ref(builder, false), false);
         return new Ir.Call("virtual", builder, "build", "()Ljava/util/List;", chain, List.of(), Ty.list(elem), false);
+    }
+
+    /** Element `idx` of a Java array as Uira reads it: a non-null reference is checked (Java can store null anywhere), a boxed `Integer` is unboxed after that check. */
+    private static Ir.Expr arrayRead(Ir.Expr arr, Ir.Expr idx) {
+        Ty.Ref ar = (Ty.Ref) arr.ty();
+        Ty elem = ar.args().get(0);
+        if (elem == Ty.Prim.INT || elem == Ty.Prim.LONG || elem == Ty.Prim.BOOL) {
+            if (!ar.boxedElems()) return new Ir.ArrayGet(arr, idx, elem, false);
+            String box = boxOf(elem), prim = elem == Ty.Prim.INT ? "int" : elem == Ty.Prim.BOOL ? "boolean" : "long";
+            Ir.Expr raw = new Ir.ArrayGet(arr, idx, new Ty.Ref(box, false), true);
+            return new Ir.Call("virtual", box, prim + "Value", "()" + descriptor(elem), raw, List.of(), elem, false);
+        }
+        Ty.Ref er = (Ty.Ref) elem;
+        return new Ir.ArrayGet(arr, idx, er, !er.nullable());
+    }
+
+    /** `get`, `set` and `size` on an `Array[T]`. An index out of range is Java's `ArrayIndexOutOfBoundsException`, a panic. */
+    private Ir.Expr arrayMethod(Call c, Ty.Ref arr, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs) {
+        if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
+        Ty elem = arr.args().get(0);
+        int want = switch (c.name()) { case "size" -> 0; case "get" -> 1; case "set" -> 2; default -> -1; };
+        if (want < 0) { report(Diag.at("U0901", c.pos(), "`Array[T]` has `get`, `set` and `size` in M2, not `" + c.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (args.size() != want) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + want + " argument" + (want == 1 ? "" : "s") + ", not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (want > 0 && args.get(0).ty() != Ty.Prim.INT) { report(Diag.at("U0202", c.args().get(0).pos(), "the index is an `Int`, found `" + args.get(0).ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        switch (c.name()) {
+            case "size" -> { return new Ir.ArrayLen(recv); }
+            case "get" -> { return arrayRead(recv, args.get(0)); }
+            default -> {
+                int before = diags.size();
+                assign(elem, args.get(1).ty(), c.args().get(1).pos());
+                if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+                Ir.Expr v = widen(elem, args.get(1));
+                return new Ir.ArraySet(recv, args.get(0), arr.boxedElems() ? boxed(v) : v);
+            }
+        }
     }
 
     /** `get`, `size` and `isEmpty` on a `[T]`. */
@@ -1450,6 +1516,7 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (r.isList()) return listMethod(c, r, recv, args, bad);
+        if (r.isArray()) return arrayMethod(c, r, recv, args, bad);
         return member(c, r.cls(), recv, args, bad, false);
     }
 
@@ -1485,7 +1552,10 @@ public final class Checker {
         List<JavaIndex.Method> candidates = new ArrayList<>();
         for (JavaIndex.Method m : java.methods(owner, c.name()))
             if (m.isStatic() == wantStatic && m.params().size() == args.size()) candidates.add(m);
-        if (candidates.isEmpty()) {
+        List<JavaIndex.Method> varargs = new ArrayList<>();                 // `String...`: the arguments from the last parameter on are packed into an array
+        for (JavaIndex.Method m : java.methods(owner, c.name()))
+            if (m.isStatic() == wantStatic && m.varargs() && args.size() >= m.params().size() - 1 && m.params().get(m.params().size() - 1) instanceof Ty.Ref lp && lp.isArray()) varargs.add(m);
+        if (candidates.isEmpty() && varargs.isEmpty()) {
             report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
@@ -1500,12 +1570,44 @@ public final class Checker {
             for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true)) return false;
             return true;
         }).toList();
+        boolean packed = false;
+        if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
+            for (boolean widening : new boolean[] {false, true}) {
+                if (!fit.isEmpty()) break;
+                fit = varargs.stream().filter(m -> {
+                    int n = m.params().size();
+                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), widening)) return false;
+                    Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), widening)) return false;
+                    return true;
+                }).toList();
+            }
+            packed = !fit.isEmpty();
+        }
         if (fit.size() != 1) {
             report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
                     + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         JavaIndex.Method m = fit.get(0);
+        if (packed) {                                                    // `f(a, b, c)` for `f(A, B...)`: the last arguments become one array, never null
+            int n = m.params().size();
+            Ty.Ref arrTy = (Ty.Ref) m.params().get(n - 1).withNullable(false);
+            Ty elem = arrTy.args().get(0);
+            List<Ir.Expr> items = new ArrayList<>();
+            for (int k = n - 1; k < args.size(); k++) {
+                Ir.Expr item = args.get(k);
+                if (elem instanceof Ty.Ref eo && eo.cls().equals("java/lang/Object") && (item.ty() == Ty.Prim.INT || item.ty() == Ty.Prim.BOOL || item.ty() == Ty.Prim.LONG)) item = boxed(item);
+                else {
+                    assign(elem, item.ty(), c.args().get(k).pos());
+                    item = widen(elem, item);
+                    if (arrTy.boxedElems()) item = boxed(item);
+                }
+                items.add(item);
+            }
+            while (args.size() > n - 1) args.remove(args.size() - 1);
+            args.add(new Ir.NewArray(arrTy, items));
+        }
         if (m.conflict() != null) report(Diag.at("U0401", c.pos(), "conflicting nullness contracts for " + m.conflict(), "remove one of them, or settle it with a stub"));
         // A receiver with type arguments (`MutMap[K, V]`): the parameters and the result that are the class's type parameters take them.
         Ty.Ref generic = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() && m.generic() ? rr : null;
@@ -1524,7 +1626,7 @@ public final class Checker {
                 args.set(k, boxed(args.get(k)));                  // an `Object` parameter takes the boxed value
                 continue;
             }
-            assign(want, args.get(k).ty(), c.args().get(k).pos());
+            assign(want, args.get(k).ty(), k < c.args().size() ? c.args().get(k).pos() : c.pos());
             args.set(k, var >= 0 ? boxed(widen(want, args.get(k))) : widen(want, args.get(k)));
         }
         // The symbolic owner is the class the program names (Java's qualifying type), not the class that declares the method:
@@ -1573,7 +1675,7 @@ public final class Checker {
     static String descriptor(Ty t) {
         return switch (t) {
             case Ty.Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
-            case Ty.Ref r -> "L" + r.cls() + ";";
+            case Ty.Ref r -> r.isArray() ? r.cls() : "L" + r.cls() + ";";
         };
     }
 }

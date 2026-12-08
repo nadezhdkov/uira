@@ -1,0 +1,18 @@
+stubs 1
+library demo:gen [1.0,2.0)
+class demo.gen.Arr
+  fn names ()[Ljava/lang/String;
+    return nonnull
+  fn squares (I)[I
+    return nonnull
+  fn bigs ()[J
+    return nonnull
+  fn flags ()[Z
+    return nonnull
+  fn boxed ()[Ljava/lang/Integer;
+    return nonnull
+  fn grid ()[[Ljava/lang/String;
+    return nonnull
+  fn maybeNulls ()[Ljava/lang/String;
+    return nonnull
+    return[] nullable

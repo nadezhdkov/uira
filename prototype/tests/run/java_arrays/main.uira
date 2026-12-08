@@ -1,0 +1,47 @@
+package java_arrays
+
+import demo.gen.Arr
+
+fn total(xs Array[Int]) -> Int {
+    var sum = 0
+    for x in xs { sum = sum + x }
+    return sum
+}
+
+fn same(xs Array[String]) -> Array[String] { return xs }
+
+// Java arrays are `Array[T]`: `get`, `set`, `size`, `for`; every element read is checked; arguments for `T...` are packed.
+fn main() {
+    let names = Arr.names()
+    println("{names.size()} {names.get(0)} {names.get(2)}")
+    names.set(1, "BIA")
+    for n in names { print("{n} ") }
+    println("")
+    println(Arr.join(names))
+    let sq = Arr.squares(4)
+    sq.set(0, 100)
+    println(total(sq))
+    println(Arr.sum(sq))
+    let bigs = Arr.bigs()
+    println(bigs.get(0) + bigs.get(1))
+    println(Arr.flags().get(0))
+    let boxed = Arr.boxed()
+    var b = 0
+    for x in boxed { b = b + x }
+    println(b)
+    boxed.set(0, 1)
+    println(boxed.get(0))
+    let grid = Arr.grid()
+    println(grid.get(0).get(1))
+    println(grid.get(1).size())
+    println(Arr.count())
+    println(Arr.count("a", "b"))
+    println(Arr.describe("n", 1, "two", true))
+    println(Arr.total(1, 2, 3))
+    println(Arr.sumBoxed(1, 2, 3))
+    let mine Array[String] = Arr.names()
+    println(mine.size())
+    for s in Arr.maybeNulls() { println(s ?? "none") }
+    println(Arr.nothing() == null)
+    println(same(names).get(0))
+}

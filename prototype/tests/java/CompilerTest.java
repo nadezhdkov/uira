@@ -350,6 +350,18 @@ public final class CompilerTest {
                 "the help stops at `}` and the end of the file:\n" + compile("bad/colon_eof.uira").getValue());
         that(compile("bad/param_no_type.uira").getValue().contains("expected the type of `x`"), "a parameter without a type says so");
 
+        // Java arrays (M2 PR 19): `Array[T]`, checked reads, packed varargs.
+        rejects("array_index_type", "U0202", 3);          // the index is an Int
+        rejects("array_set_null", "U0301", 3);            // `null` is not a String
+        rejects("array_set_type", "U0202", 3);
+        rejects("array_unknown_method", "U0901", 3);      // `Array[T]` has `get`, `set` and `size`
+        rejects("array_nullable_recv", "U0304", 3);
+        rejects("array_mismatch", "U0202", 4);            // an `Array[String]` is not an `Array[Int]`
+        rejects("array_for_nullable", "U0202", 3);
+        rejects("array_type_args", "U0202", 2);
+        rejects("varargs_wrong_elem", "U0203", 4);        // `String...` does not take Ints
+        rejects("array_char", "U0203", 4);                // `char[]` is not expressible yet
+
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
         var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
         for (String want : List.of("paths.stub:6: there is no type argument 1 at `return<1>`", "paths.stub:7: `return[]` is not an array",

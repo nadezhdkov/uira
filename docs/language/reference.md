@@ -15,6 +15,7 @@ example is in [docs/02-tour.md](../02-tour.md).
 | `Result`, `!T`, `try[E]`, `?`, success injection | [ADR 0003](../decisions/0003-results-and-success-injection.md) | provisional |
 | Records and enums | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | provisional |
 | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
+| Java arrays: `Array[T]`, checked reads, varargs | [ADR 0014](../decisions/0014-java-arrays.md) | proposed |
 | Classes, interfaces, `open` | [CHARTER](../../CHARTER.md) section 3 | proposed |
 | Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
 | Java interop: nullness, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | proposed |

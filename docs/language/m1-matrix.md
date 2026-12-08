@@ -55,7 +55,7 @@ Operands are evaluated left to right. Widening (`Int` to `Long`, to `Double`) is
 They are what the corpus assumes. Each is confirmed or changed by the pull request named, and the corpus moves with it.
 
 1. **`println(x)` and `print(x)` are the only built-in functions** (a prelude, mapped to `System.out`; a function of the program with the same name wins). Everything else comes from Java. *Implemented in PR 4.*
-2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args [String])` takes the arguments (needs arrays, later). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
+2. **`fn main()` is the entry point** (it becomes `public static void main(String[])`); `fn main(args Array[String])` would take the arguments ([ADR 0014](../decisions/0014-java-arrays.md) has the type; the entry point is not done). *`fn main()` implemented in PR 4.* It is the program's one entry point in the module being run.
 3. **A panic prints `panic: <message>` to standard error and exits with code 1.** *Implemented in PR 4 (`uira.rt.Panic.exit`); an escaping Java exception is a panic named by its class.* Overflow says `integer overflow`, division `division by zero`,
    `.expect(m)` says `m`.
 4. **A record's `toString` follows Java's: `Point[x=1, y=2]`.** Java tools and logs then read it the usual way.

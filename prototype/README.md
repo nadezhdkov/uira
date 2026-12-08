@@ -51,6 +51,7 @@ code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLE
 
 Stubs are read without library coordinates or versions (type paths, `field` and `override` are read since M2 PR 18). Nullness annotations in Java classes are
 read by simple name; `@NullMarked`-style defaults are not.
-`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No generics, records, enums, `Result`, lambdas, `long`, `double`
-or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No `Result`, lambdas or `double`. Java arrays are `Array[T]`
+(ADR 0014): they come from Java and go to Java, since Uira cannot create one yet; `char[]`, `byte[]`, `short[]`, `float[]` and `double[]` are not expressible.
+Overloads are resolved by exact argument shape only, then by packing varargs. `Boundary` and the annotations come from `fixtures/abi-ref`, the
 hand-written runtime of ADR 0002.

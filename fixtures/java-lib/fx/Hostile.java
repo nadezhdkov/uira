@@ -26,6 +26,9 @@ public final class Hostile {
 
     public static Integer[] boxedWithNull() { return new Integer[] {1, null}; }
 
+    /** Like `boxedWithNull`, but non-null and with no stub on its elements: `Array[Integer]`, each element checked before it is unboxed. */
+    public static @NonNull Integer[] poisonedBoxed() { return new Integer[] {1, null}; }
+
     public static char loneSurrogate() { return '\uD800'; }
 
     /** Deserialization skips the constructor: the field comes back null. */
