@@ -1,0 +1,3 @@
+package bad
+class A { new() {} }
+class B : A { new() { super() } }

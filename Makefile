@@ -3,7 +3,7 @@ JAVAC ?= javac
 JAVA  ?= java
 OUT   := build/fixtures
 
-.PHONY: help fixtures bytecode roundtrip clean
+.PHONY: help fixtures bytecode roundtrip corpus clean
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
@@ -31,6 +31,9 @@ bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and v
 	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
 	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
 	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
+	@tests/m1/check.sh
 
 clean: ## Remove build output
 	rm -rf build

@@ -19,6 +19,7 @@ example is in [docs/02-tour.md](../02-tour.md).
 | Java interop: nullness, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | proposed |
 | Stubs: contracts for Java libraries | [ADR 0008](../decisions/0008-stubs.md) | proposed, prototype tested |
 | Annotations | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
+| M1 feature and operator matrix | [m1-matrix.md](m1-matrix.md) | plan, corpus written |
 | Concurrency: scopes as a library | [CHARTER](../../CHARTER.md) section 3 | provisional |
 
 When a section is implemented it gets its text here, with an example that is compiled by the tests.
