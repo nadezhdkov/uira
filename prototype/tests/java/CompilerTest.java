@@ -394,6 +394,10 @@ public final class CompilerTest {
         rejects("lambda_alone", "U0202", 8);                       // a lambda has no type of its own
         rejects("lambda_user_fn", "U0202", 8);                     // only Java methods take lambdas for now
         rejects("lambda_clash", "U0206", 9);                       // a lambda parameter hides a variable
+        rejects("lambda_contract_a", "U0301", 6);                  // `Both2` promises a non-null result, whichever interface comes first
+        rejects("lambda_contract_b", "U0301", 6);
+        rejects("lambda_default_redeclared", "U0202", 6);          // a child redeclares a parent's default as abstract: two methods to implement
+        rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
         rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
         rejects("array_unit", "U0202", 2);
 

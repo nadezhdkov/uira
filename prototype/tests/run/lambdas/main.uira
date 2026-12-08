@@ -13,6 +13,8 @@ fn main() {
     println(Handlers.tagged({ s -> "{label}:{s}" }, "x"))
     Handlers.runTwice { -> println("run") }
     println(Handlers.widen({ x, up -> if up { x + 1L } else { x } }, 41L))
+    println(Handlers.both2({ -> "b2" }))
+    println(Handlers.both3({ -> "b3" }))
     var n = 0
     while n < 2 {
         let k = n

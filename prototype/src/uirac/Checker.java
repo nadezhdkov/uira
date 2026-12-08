@@ -1605,18 +1605,24 @@ public final class Checker {
         }
         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
         if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
-        List<JavaIndex.IfaceMethod> all = java.interfaceMethods(w.cls());
-        Set<String> defaults = new HashSet<>();
-        for (JavaIndex.IfaceMethod im : all) if (!im.isAbstract()) defaults.add(im.name() + im.desc());
-        Map<String, JavaIndex.IfaceMethod> abs = new LinkedHashMap<>();
-        for (JavaIndex.IfaceMethod im : all) if (im.isAbstract() && !defaults.contains(im.name() + im.desc())) abs.putIfAbsent(im.name() + im.desc(), im);
-        if (abs.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + abs.size() + " abstract methods, a lambda needs exactly one")); return bad; }
-        JavaIndex.IfaceMethod sam = abs.values().iterator().next();
-        JavaIndex.Method jm = sam.method();
-        if (sam.methodGeneric() || jm == null || jm.generic() || jm.varargs()) {
+        Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
+        for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
+        List<List<JavaIndex.IfaceMethod>> needed = groups.values().stream().filter(this::mustImplement).toList();
+        if (needed.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + needed.size() + " methods to implement, a lambda needs exactly one")); return bad; }
+        List<JavaIndex.IfaceMethod> group = needed.get(0);
+        JavaIndex.IfaceMethod sam = group.get(0);
+        if (group.stream().anyMatch(d -> d.methodGeneric() || d.method() == null || d.method().generic() || d.method().varargs())) {
             report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` is generic, has varargs or uses a type the compiler cannot express"));
             return bad;
         }
+        JavaIndex.Method jm = sam.method();
+        // The contracts of every declaration of the method together (as for a class, ADR 0016): a parameter is `?T` if any says so, the result is `?T` only if all do.
+        List<Ty> samParams = new ArrayList<>();
+        for (int k = 0; k < jm.params().size(); k++) {
+            int kk = k;
+            samParams.add(jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
+        }
+        Ty samRet = jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
         if (jm.params().size() != l.params().size()) {
             report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
             return bad;
@@ -1634,7 +1640,7 @@ public final class Checker {
         be.next = 1;
         List<Ir.Param> mparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
         for (int k = 0; k < l.params().size(); k++) {
-            Ty t = jm.params().get(k);
+            Ty t = samParams.get(k);
             String n = l.params().get(k);
             be.types.put(n, t); be.declared.put(n, t); be.slots.put(n, be.next); be.next += t.width();
             mparams.add(new Ir.Param(n, t));
@@ -1660,11 +1666,15 @@ public final class Checker {
                 be.next += t.width();
             }
         }
-        Ty ret = jm.ret();
+        Ty ret = samRet;
         List<Stmt> stmts = ret == Ty.Prim.UNIT ? l.body() : tailValue(l.body());
         Module.ClassSym savedClass = curClass; boolean savedInit = inInit, savedBefore = beforeSuper; Set<String> savedMaybe = maybeSet;
+        List<boolean[]> savedLoops = new ArrayList<>(loops);
+        loops.clear();                                                       // a `break` in the lambda cannot reach a loop outside it
         curClass = null; inInit = false; beforeSuper = false; maybeSet = new HashSet<>();
         boolean terminates = block(stmts, be, ret, body);
+        loops.clear();
+        for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
         curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
         if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
         synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),

@@ -75,6 +75,13 @@ public final class Handlers {
     public static void runTwice(Runnable r) { r.run(); r.run(); }
     public static void two(Two t) { t.a(); }
     public static long widen(Wide w, long x) { return w.wide(x, true); }
+    public interface Both2 extends Vague, Sure {}
+    public interface Both3 extends Sure, Vague {}
+    public interface DefBase { default String f() { return "f"; } }
+    public interface Redecl extends DefBase { String f(); String g(); }
+    public static String both2(Both2 b) { return b.get(); }
+    public static String both3(Both3 b) { return b.get(); }
+    public static void redecl(Redecl r) { r.g(); }
     public static String call(Handler h, String s) { return h.handle(s); }
     public static String callNull(Handler h) { return h.handle(null); }
     public static String twice(Handler h, String s) { return h.twice(s); }
