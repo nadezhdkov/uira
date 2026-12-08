@@ -66,5 +66,20 @@ public final class Syntax {
     public record FieldDecl(Pos pos, boolean pub, boolean mutable, String name, TypeRef type, Expr init) {}
     public record InitDecl(Pos pos, List<Param> params, List<Stmt> body) {}
     public record MethodDecl(Pos pos, String vis, boolean override, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
-    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums, List<ClassDecl> classes) {}
+    /** `@Name(args)`: a Java annotation (or, reserved, a compiler attribute `@uira.compiler.x`). `name` is as written, possibly dotted. */
+    public record Annot(Pos pos, String name, List<AnnotArg> args) {}
+    /** An argument: `name = value`, or just `value` (`name` is null, the shorthand for `value = ...`). */
+    public record AnnotArg(Pos pos, String name, AnnotValue value) {}
+    /** What may stand in an annotation argument: a constant, an enum constant (`Level.HIGH`) or an array of them. */
+    public sealed interface AnnotValue { Pos pos(); }
+    public record AVInt(Pos pos, long value) implements AnnotValue {}
+    public record AVBool(Pos pos, boolean value) implements AnnotValue {}
+    public record AVStr(Pos pos, String value) implements AnnotValue {}
+    public record AVName(Pos pos, String name) implements AnnotValue {}
+    public record AVArray(Pos pos, List<AnnotValue> items) implements AnnotValue {}
+    /** `annots` maps a declaration (a `Fn`, `RecordDecl`, `ClassDecl`, `FieldDecl`, `InitDecl`, `MethodDecl` or `Param`, by identity) to what is written before it. */
+    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums, List<ClassDecl> classes, java.util.Map<Object, List<Annot>> annots) {
+        public File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records, List<EnumDecl> enums, List<ClassDecl> classes) { this(pkg, imports, fns, records, enums, classes, new java.util.IdentityHashMap<>()); }
+        public List<Annot> annotsOf(Object decl) { return annots.getOrDefault(decl, List.of()); }
+    }
 }

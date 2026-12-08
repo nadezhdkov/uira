@@ -8,6 +8,10 @@ import java.lang.classfile.attribute.NestHostAttribute;
 import java.lang.classfile.attribute.NestMembersAttribute;
 import java.lang.classfile.attribute.PermittedSubclassesAttribute;
 import java.lang.classfile.attribute.RecordAttribute;
+import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute;
 import java.lang.classfile.attribute.RecordComponentInfo;
 import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
 import java.lang.constant.*;
@@ -21,6 +25,52 @@ public final class Emitter {
     static final ClassDesc SYSTEM = ClassDesc.of("java.lang.System"), PRINT_STREAM = ClassDesc.of("java.io.PrintStream");
 
     private Emitter() {}
+
+    /** What the declarations of the file being written carry (set by `emitAll` and `emit`). */
+    private static Ir.Annotations NOTES = new Ir.Annotations();
+
+    private static AnnotationValue toValue(Ir.AnnotValue v) {
+        return switch (v.kind()) {
+            case 'I' -> AnnotationValue.ofInt((Integer) v.v());
+            case 'Z' -> AnnotationValue.ofBoolean((Boolean) v.v());
+            case 's' -> AnnotationValue.ofString((String) v.v());
+            case 'e' -> AnnotationValue.ofEnum(ClassDesc.ofDescriptor(v.enumDesc()), (String) v.v());
+            default -> AnnotationValue.ofArray(v.items().stream().map(Emitter::toValue).toList());
+        };
+    }
+
+    private static Annotation toAnnotation(Ir.Annot a) {
+        return Annotation.of(ClassDesc.ofDescriptor(a.desc()), a.elems().stream().map(e -> AnnotationElement.of(e.name(), toValue(e.value()))).toList());
+    }
+
+    /** The annotation attributes for `as`: RUNTIME ones visible, CLASS ones invisible. */
+    private static List<Attribute<?>> annotAttrs(List<Ir.Annot> as) {
+        List<Attribute<?>> out = new ArrayList<>();
+        List<Annotation> vis = as.stream().filter(Ir.Annot::visible).map(Emitter::toAnnotation).toList();
+        List<Annotation> inv = as.stream().filter(a -> !a.visible()).map(Emitter::toAnnotation).toList();
+        if (!vis.isEmpty()) out.add(RuntimeVisibleAnnotationsAttribute.of(vis));
+        if (!inv.isEmpty()) out.add(RuntimeInvisibleAnnotationsAttribute.of(inv));
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E extends ClassFileElement, B extends ClassFileBuilder<E, B>> void annots(B b, List<Ir.Annot> as) {
+        for (Attribute<?> a : annotAttrs(as)) b.with((E) a);
+    }
+
+    /** `@Tag` on parameters: one list per parameter, visible and invisible apart. `slot` is "" except for a record's canonical constructor ("ctor"). */
+    private static void paramAnnots(MethodBuilder mb, List<Ir.Param> ps, String slot) {
+        List<List<Annotation>> vis = new ArrayList<>(), inv = new ArrayList<>();
+        boolean anyVis = false, anyInv = false;
+        for (Ir.Param p : ps) {
+            List<Ir.Annot> as = NOTES.get(p, slot);
+            List<Annotation> v = as.stream().filter(Ir.Annot::visible).map(Emitter::toAnnotation).toList(), i = as.stream().filter(a -> !a.visible()).map(Emitter::toAnnotation).toList();
+            vis.add(v); inv.add(i);
+            anyVis |= !v.isEmpty(); anyInv |= !i.isEmpty();
+        }
+        if (anyVis) mb.with(RuntimeVisibleParameterAnnotationsAttribute.of(vis));
+        if (anyInv) mb.with(RuntimeInvisibleParameterAnnotationsAttribute.of(inv));
+    }
 
     /** The class-file writer; frames of code that joins two program classes need to know the program's hierarchy (set by `emitAll`). */
     private static ClassFile CF = ClassFile.of();
@@ -37,6 +87,7 @@ public final class Emitter {
 
     /** Every class of a file: its file class and one class per record, enum variant and class, by internal name. */
     public static Map<String, byte[]> emitAll(Ir.File f) {
+        NOTES = f.notes();
         Map<String, byte[]> out = new LinkedHashMap<>();
         for (Ir.ClassDef c : f.classes()) out.put(c.cls(), emitClass(c, f));
         out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
@@ -59,10 +110,13 @@ public final class Emitter {
         if (cd.iface()) return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
+            annots(cb, NOTES.get(cd, ""));
             cb.withSuperclass(sup);
             for (Ir.Fn m : cd.methods()) {
                 List<Ir.Param> ps = m.params().subList(1, m.params().size());
                 cb.withMethod(m.name(), MethodTypeDesc.of(desc(m.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new)), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> {
+                    annots(mb, NOTES.get(m, ""));
+                    paramAnnots(mb, ps, "");
                     List<TypeAnnotation> marks = new ArrayList<>();
                     if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
                     for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
@@ -73,11 +127,13 @@ public final class Emitter {
         return CF.build(self, cb -> {
             cb.withVersion(65, 0);
             cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
+            annots(cb, NOTES.get(cd, ""));
             if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(sup);
             for (Ir.FieldDef fd : cd.fields()) {
                 cb.withField(fd.name(), desc(fd.ty()), fb -> {
                     if (fd.mutable()) fb.withFlags(AccessFlag.PRIVATE); else fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                    annots(fb, NOTES.get(fd, ""));
                     if (fd.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofField())));
                 });
                 if (!fd.pub()) continue;
@@ -111,6 +167,8 @@ public final class Emitter {
         List<Ir.Param> ps = fn.params().subList(1, fn.params().size());
         MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new));
         cb.withMethod(name, mt, flags, mb -> {
+            annots(mb, NOTES.get(fn, ""));
+            paramAnnots(mb, ps, "");
             List<TypeAnnotation> marks = new ArrayList<>();
             if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
             for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
@@ -273,17 +331,22 @@ public final class Emitter {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(ClassDesc.of("java.lang.Record"));
+            annots(cb, NOTES.get(r, ""));
             List<RecordComponentInfo> infos = new ArrayList<>();
             ClassDesc[] ps = r.comps().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
             for (Ir.Param p : r.comps()) {
                 cb.withField(p.name(), desc(p.ty()), fb -> {
                     fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
                     if (p.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
+                    annots(fb, NOTES.get(p, "field"));
                 });
-                infos.add(p.ty() instanceof Ty.Ref ? RecordComponentInfo.of(p.name(), desc(p.ty()), RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())))
-                                                   : RecordComponentInfo.of(p.name(), desc(p.ty())));
+                List<Attribute<?>> componentAttrs = new ArrayList<>();
+                if (p.ty() instanceof Ty.Ref) componentAttrs.add(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
+                componentAttrs.addAll(annotAttrs(NOTES.get(p, "component")));
+                infos.add(RecordComponentInfo.of(p.name(), desc(p.ty()), componentAttrs));
             }
             cb.withMethod("<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ps), ClassFile.ACC_PUBLIC, mb -> {
+                paramAnnots(mb, r.comps(), "ctor");
                 List<TypeAnnotation> marks = new ArrayList<>();
                 for (int k = 0; k < r.comps().size(); k++) if (r.comps().get(k).ty() instanceof Ty.Ref) marks.add(mark(r.comps().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
                 if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
@@ -304,6 +367,7 @@ public final class Emitter {
             });
             for (Ir.Param p : r.comps()) {
                 cb.withMethod(p.name(), MethodTypeDesc.of(desc(p.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    annots(mb, NOTES.get(p, "accessor"));
                     if (p.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofMethodReturn())));
                     mb.withCode(c -> {
                         c.aload(0).getfield(self, p.name(), desc(p.ty()));
@@ -322,6 +386,7 @@ public final class Emitter {
     }
 
     public static byte[] emit(Ir.File f) {
+        NOTES = f.notes();
         ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
         return CF.build(self, cb -> {
             cb.withVersion(65, 0);
@@ -359,6 +424,8 @@ public final class Emitter {
         MethodTypeDesc mt = isMain ? MethodTypeDesc.of(ConstantDescs.CD_void, STRING.arrayType()) : MethodTypeDesc.of(desc(fn.ret()), ps);
         // `private` is file-local, a rule of the compiler; in the class file it is package-private so the classes of the same file can call it; everything else is public, module rules being the compiler's (ADR 0004).
         cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? 0 : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
+            annots(mb, NOTES.get(fn, ""));
+            paramAnnots(mb, fn.params(), "");
             List<TypeAnnotation> marks = new ArrayList<>();
             if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
             for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));

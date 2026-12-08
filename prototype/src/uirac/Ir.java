@@ -1,6 +1,6 @@
 package uirac;
 
-import java.util.List;
+import java.util.*;
 
 /** The typed IR: every expression has a type, names are resolved to slots and to exact Java members, nullness is explicit. */
 public final class Ir {
@@ -61,7 +61,26 @@ public final class Ir {
     }
     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
     public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
-    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) {
+    /** A constant in an annotation: `kind` is `I` (Int), `Z` (Bool), `s` (String), `e` (enum constant: `v` is its name, `enumDesc` the enum's descriptor) or `[` (`items`). */
+    public record AnnotValue(char kind, Object v, String enumDesc, List<AnnotValue> items) {}
+    public record AnnotElem(String name, AnnotValue value) {}
+    /** An annotation to write: `desc` is the descriptor of its type; `visible` is RUNTIME retention (CLASS retention is written invisible, SOURCE is not written). */
+    public record Annot(String desc, boolean visible, List<AnnotElem> elems) {}
+
+    /**
+     * What the declarations of a file carry, by identity: a `Fn`, `ClassDef`, `RecordDef`, `FieldDef` or `Param` and a slot. The slot is "" for
+     * most; a record component has "component", "field", "accessor" and "ctor" (the places Java copies an annotation on a component to).
+     */
+    public static final class Annotations {
+        private final java.util.IdentityHashMap<Object, Map<String, List<Annot>>> m = new java.util.IdentityHashMap<>();
+        public void put(Object node, String slot, List<Annot> as) { if (!as.isEmpty()) m.computeIfAbsent(node, k -> new HashMap<>()).put(slot, as); }
+        public List<Annot> get(Object node, String slot) { Map<String, List<Annot>> s = m.get(node); return s == null ? List.of() : s.getOrDefault(slot, List.of()); }
+        public boolean isEmpty() { return m.isEmpty(); }
+        public java.util.Collection<Map<String, List<Annot>>> all() { return m.values(); }
+    }
+
+    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes, Annotations notes) {
+        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) { this(pkg, className, fns, records, enums, classes, new Annotations()); }
         public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of(), List.of(), List.of()); }
         public File(String pkg, String className, List<Fn> fns, List<RecordDef> records) { this(pkg, className, fns, records, List.of(), List.of()); }
         public File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums) { this(pkg, className, fns, records, enums, List.of()); }

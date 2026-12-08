@@ -32,6 +32,157 @@ public final class Checker {
         }
     }
 
+    private final Ir.Annotations notes = new Ir.Annotations();      // what the declarations of this file carry (ADR 0012)
+
+    private static final Set<String> DECLARATION_TARGETS = Set.of("TYPE", "FIELD", "METHOD", "PARAMETER", "CONSTRUCTOR", "LOCAL_VARIABLE", "ANNOTATION_TYPE", "PACKAGE", "MODULE", "RECORD_COMPONENT");
+
+    private record Resolved(Syntax.Annot ast, Ir.Annot ir, Set<String> targets) {}
+
+    /** The class a written annotation name stands for (`@Tag` through imports, `@java.lang.Deprecated` in full, `@Deprecated` from `java.lang`), or null after reporting. */
+    private String annotationClass(Syntax.Annot a) {
+        String name = a.name();
+        if (name.equals("uira.compiler") || name.startsWith("uira.compiler.")) { report(Diag.at("U0901", a.pos(), "compiler attributes (`@" + name + "`) are not supported yet")); return null; }
+        String cls;
+        if (name.contains(".")) cls = name.replace('.', '/');
+        else if (classes.get(name) != null) cls = classes.get(name);
+        else cls = "java/lang/" + name;
+        if (module.classByClass(cls) != null || module.recordByClass(cls) != null || module.enumByClass(cls) != null) {
+            report(Diag.at("U0234", a.pos(), "`" + name + "` is a type of this program, not an annotation", "annotation types are written in Java for now"));
+            return null;
+        }
+        if (java.find(cls).isEmpty()) { report(Diag.at("U0201", a.pos(), "unknown annotation `@" + name + "`", "import it with `import some.package." + name + "`")); return null; }
+        return cls;
+    }
+
+    /** Checks the arguments of `a` against the annotation type and builds what to write; null (after reporting) when something is wrong. */
+    private Resolved resolveAnnotation(Syntax.Annot a) {
+        String cls = annotationClass(a);
+        if (cls == null) return null;
+        Optional<JavaIndex.AnnotType> found = java.annotationType(cls);
+        if (found.isEmpty()) { report(Diag.at("U0234", a.pos(), "`" + a.name() + "` is not an annotation type")); return null; }
+        JavaIndex.AnnotType at = found.get();
+        if (at.targets() != null && Collections.disjoint(at.targets(), DECLARATION_TARGETS)) {
+            report(Diag.at("U0901", a.pos(), "`@" + a.name() + "` applies to types (`TYPE_USE`): annotations on types are not supported yet"));
+            return null;
+        }
+        boolean ok = true;
+        Map<String, Ir.AnnotValue> given = new LinkedHashMap<>();
+        boolean shorthand = a.args().stream().anyMatch(x -> x.name() == null);
+        if (shorthand && a.args().size() > 1) { report(Diag.at("U0236", a.args().get(1).pos(), "a lone value stands for `value = ...`: name every argument when there are several")); return null; }
+        for (Syntax.AnnotArg arg : a.args()) {
+            String en = arg.name() == null ? "value" : arg.name();
+            JavaIndex.AnnotElement el = at.elements().stream().filter(x -> x.name().equals(en)).findFirst().orElse(null);
+            if (el == null) { report(Diag.at("U0236", arg.pos(), "`@" + a.name() + "` has no element `" + en + "`", "its elements are " + (at.elements().isEmpty() ? "none" : String.join(", ", at.elements().stream().map(JavaIndex.AnnotElement::name).toList())))); ok = false; continue; }
+            if (given.containsKey(en)) { report(Diag.at("U0236", arg.pos(), "element `" + en + "` is given twice")); ok = false; continue; }
+            Ir.AnnotValue v = annotationValue(arg.value(), el.desc());
+            if (v == null) ok = false; else given.put(en, v);
+        }
+        for (JavaIndex.AnnotElement el : at.elements())
+            if (!el.hasDefault() && !given.containsKey(el.name()) && !(a.args().isEmpty() ? false : given.isEmpty())) { report(Diag.at("U0237", a.pos(), "`@" + a.name() + "` needs a value for `" + el.name() + "`", "write `@" + a.name() + "(" + el.name() + " = ...)`")); ok = false; }
+        if (!ok || at.retention().equals("SOURCE")) return ok ? new Resolved(a, null, at.targets()) : null;
+        List<Ir.AnnotElem> elems = new ArrayList<>();
+        for (var e : given.entrySet()) elems.add(new Ir.AnnotElem(e.getKey(), e.getValue()));
+        return new Resolved(a, new Ir.Annot("L" + cls + ";", at.retention().equals("RUNTIME"), elems), at.targets());
+    }
+
+    /** `v` as a value for an element whose type has descriptor `desc`; null (after reporting) when it does not fit. */
+    private Ir.AnnotValue annotationValue(Syntax.AnnotValue v, String desc) {
+        if (desc.startsWith("[")) {
+            List<Syntax.AnnotValue> src = v instanceof Syntax.AVArray arr ? arr.items() : List.of(v);
+            List<Ir.AnnotValue> items = new ArrayList<>();
+            boolean ok = true;
+            for (Syntax.AnnotValue x : src) { Ir.AnnotValue c = annotationValue(x, desc.substring(1)); if (c == null) ok = false; else items.add(c); }
+            return ok ? new Ir.AnnotValue('[', null, null, items) : null;
+        }
+        switch (desc) {
+            case "I" -> {
+                if (v instanceof Syntax.AVInt n && n.value() >= Integer.MIN_VALUE && n.value() <= Integer.MAX_VALUE) return new Ir.AnnotValue('I', (int) n.value(), null, null);
+                report(Diag.at("U0238", v.pos(), "this element is an `Int`: expected a whole number that fits"));
+                return null;
+            }
+            case "Z" -> {
+                if (v instanceof Syntax.AVBool b) return new Ir.AnnotValue('Z', b.value(), null, null);
+                report(Diag.at("U0238", v.pos(), "this element is a `Bool`: expected `true` or `false`"));
+                return null;
+            }
+            case "Ljava/lang/String;" -> {
+                if (v instanceof Syntax.AVStr s) return new Ir.AnnotValue('s', s.value(), null, null);
+                report(Diag.at("U0238", v.pos(), "this element is a `String`: expected a string"));
+                return null;
+            }
+            default -> {}
+        }
+        if (desc.startsWith("L")) {
+            String ec = desc.substring(1, desc.length() - 1);
+            Optional<Set<String>> consts = java.enumConstants(ec);
+            if (consts.isPresent()) {
+                if (!(v instanceof Syntax.AVName n) || !n.name().contains(".")) { report(Diag.at("U0238", v.pos(), "this element is the enum `" + ec.substring(ec.lastIndexOf('/') + 1) + "`: expected one of its constants, as `" + ec.substring(ec.lastIndexOf('/') + 1) + ".NAME`")); return null; }
+                int dot = n.name().lastIndexOf('.');
+                String typeName = n.name().substring(0, dot), constant = n.name().substring(dot + 1);
+                String named = typeName.contains(".") ? typeName.replace('.', '/') : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
+                if (!named.equals(ec)) { report(Diag.at("U0238", v.pos(), "`" + n.name() + "` is not a constant of `" + ec.replace('/', '.') + "`")); return null; }
+                if (!consts.get().contains(constant)) { report(Diag.at("U0238", v.pos(), "`" + typeName + "` has no constant `" + constant + "`", "its constants are " + String.join(", ", new TreeSet<>(consts.get())))); return null; }
+                return new Ir.AnnotValue('e', constant, desc, null);
+            }
+        }
+        report(Diag.at("U0901", v.pos(), "an element of type `" + desc + "` (a class literal, a nested annotation or a number other than `Int`) is not supported yet"));
+        return null;
+    }
+
+    private List<Resolved> resolveAll(List<Syntax.Annot> as) {
+        List<Resolved> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Syntax.Annot a : as) {
+            Resolved r = resolveAnnotation(a);
+            if (r == null) continue;
+            String key = annotationClass(a);
+            if (!seen.add(key)) {
+                if (java.annotationType(key).map(JavaIndex.AnnotType::repeatable).orElse(false)) report(Diag.at("U0901", a.pos(), "a repeated annotation (`@" + a.name() + "` has a container) is not supported yet"));
+                else report(Diag.at("U0239", a.pos(), "`@" + a.name() + "` is written twice and is not repeatable"));
+                continue;
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    private static boolean applies(Set<String> targets, String target) { return targets == null || targets.contains(target); }
+
+    /** Resolves what is written before a declaration and records it for the emitter; `target` is the `ElementType` of the declaration. */
+    private void annotate(Object node, List<Syntax.Annot> as, String target) {
+        if (as.isEmpty()) return;
+        List<Ir.Annot> out = new ArrayList<>();
+        for (Resolved r : resolveAll(as)) {
+            if (!applies(r.targets(), target)) { report(Diag.at("U0235", r.ast().pos(), "`@" + r.ast().name() + "` cannot be written on " + describe(target), "it applies to " + String.join(", ", new TreeSet<>(r.targets())))); continue; }
+            if (r.ir() != null) out.add(r.ir());
+        }
+        notes.put(node, "", out);
+    }
+
+    private static String describe(String target) {
+        return switch (target) {
+            case "TYPE" -> "a class, an interface or a record";
+            case "FIELD" -> "a field";
+            case "METHOD" -> "a function or a method";
+            case "CONSTRUCTOR" -> "an `init`";
+            case "PARAMETER" -> "a parameter";
+            default -> "this";
+        };
+    }
+
+    /** A record component: Java copies the annotation to the component, the field, the accessor and the constructor parameter, wherever its targets allow. */
+    private void annotateComponent(Ir.Param comp, List<Syntax.Annot> as) {
+        if (as.isEmpty()) return;
+        Map<String, List<Ir.Annot>> slots = new LinkedHashMap<>();
+        for (Resolved r : resolveAll(as)) {
+            boolean any = false;
+            for (String[] pair : new String[][] {{"RECORD_COMPONENT", "component"}, {"FIELD", "field"}, {"METHOD", "accessor"}, {"PARAMETER", "ctor"}})
+                if (applies(r.targets(), pair[0])) { any = true; if (r.ir() != null) slots.computeIfAbsent(pair[1], k -> new ArrayList<>()).add(r.ir()); }
+            if (!any) report(Diag.at("U0235", r.ast().pos(), "`@" + r.ast().name() + "` cannot be written on a record component", "it applies to " + String.join(", ", new TreeSet<>(r.targets()))));
+        }
+        for (var e : slots.entrySet()) notes.put(comp, e.getKey(), e.getValue());
+    }
+
     private Module.ClassSym curClass;          // the class whose members are being checked, or null
     private boolean inInit;                    // checking the body of an `init`
     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
@@ -140,12 +291,20 @@ public final class Checker {
             }
             boolean terminates = block(stmts, env, sig.ret(), body);
             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
-            out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
+            Ir.Fn irFn = new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body);
+            out.add(irFn);
+            annotate(irFn, unit.ast().annotsOf(fn), "METHOD");
+            for (int k = 0; k < fn.params().size(); k++) annotate(sig.params().get(k), unit.ast().annotsOf(fn.params().get(k)), "PARAMETER");
         }
         List<Ir.RecordDef> records = new ArrayList<>();
         for (Syntax.RecordDecl r : unit.ast().records()) {
             Module.RecordSym rs = module.recordSymOf(r);
-            if (module.recordByClass(rs.cls) == rs) records.add(new Ir.RecordDef(rs.cls, rs.comps));      // a duplicate is reported, not emitted
+            if (module.recordByClass(rs.cls) == rs) {                                                      // a duplicate is reported, not emitted
+                Ir.RecordDef def = new Ir.RecordDef(rs.cls, rs.comps);
+                records.add(def);
+                annotate(def, unit.ast().annotsOf(r), "TYPE");
+                for (int k = 0; k < r.comps().size() && k < rs.comps.size(); k++) annotateComponent(rs.comps.get(k), unit.ast().annotsOf(r.comps().get(k)));
+            }
         }
         List<Ir.EnumDef> enums = new ArrayList<>();
         for (Syntax.EnumDecl e : unit.ast().enums()) {
@@ -156,9 +315,9 @@ public final class Checker {
         List<Ir.ClassDef> classDefs = new ArrayList<>();
         for (Syntax.ClassDecl cd : unit.ast().classes()) {
             Module.ClassSym cs = module.classSymOf(cd);
-            if (module.classByClass(cs.cls) == cs) classDefs.add(checkClass(cs));
+            if (module.classByClass(cs.cls) == cs) { Ir.ClassDef def = checkClass(cs); classDefs.add(def); annotateClass(cs, def); }
         }
-        return new Ir.File(pkg, fileClass, out, records, enums, classDefs);
+        return new Ir.File(pkg, fileClass, out, records, enums, classDefs, notes);
     }
 
     /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
@@ -601,6 +760,23 @@ public final class Checker {
         if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
         for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
         return true;
+    }
+
+    /** The annotations of a class, its fields, constructors, methods and their parameters. */
+    private void annotateClass(Module.ClassSym cs, Ir.ClassDef def) {
+        annotate(def, unit.ast().annotsOf(cs.ast), "TYPE");
+        for (int k = 0; k < cs.fields.size() && k < def.fields().size(); k++) annotate(def.fields().get(k), unit.ast().annotsOf(cs.fields.get(k).ast), "FIELD");
+        for (int k = 0; k < cs.methods.size() && k < def.methods().size(); k++) {
+            Module.MethodSym m = cs.methods.get(k);
+            annotate(def.methods().get(k), unit.ast().annotsOf(m.ast), "METHOD");
+            for (int j = 0; j < m.params.size(); j++) annotate(m.params.get(j), unit.ast().annotsOf(m.ast.params().get(j)), "PARAMETER");
+        }
+        if (!cs.ctors.isEmpty())
+            for (int k = 0; k < cs.ctors.size() && k < def.ctors().size(); k++) {
+                Module.CtorSym c = cs.ctors.get(k);
+                annotate(def.ctors().get(k), unit.ast().annotsOf(c.ast), "CONSTRUCTOR");
+                for (int j = 0; j < c.params.size(); j++) annotate(c.params.get(j), unit.ast().annotsOf(c.ast.params().get(j)), "PARAMETER");
+            }
     }
 
     private Ir.ClassDef checkClass(Module.ClassSym cs) {

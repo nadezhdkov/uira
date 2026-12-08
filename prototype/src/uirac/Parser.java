@@ -52,7 +52,7 @@ public final class Parser {
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
             if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
-            if ("(){}:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+            if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
         toks.add(new Tok("eof", "end of file", new Pos(line, col)));
@@ -171,6 +171,70 @@ public final class Parser {
     }
     private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
 
+    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
+
+    private <T> T noted(T decl, List<Annot> as) { if (!as.isEmpty()) annots.put(decl, as); return decl; }
+
+    /** Zero or more `@Name(args)` in front of a declaration. */
+    private List<Annot> annots() {
+        List<Annot> out = new ArrayList<>();
+        while (is("@")) {
+            Pos p = toks.get(i++).pos;
+            String name = qname();
+            List<AnnotArg> args = new ArrayList<>();
+            if (accept("(")) {
+                while (!is(")")) {
+                    Pos ap = peek().pos;
+                    String an = null;
+                    if (peek().kind.equals("id") && toks.get(i + 1).text.equals("=") && toks.get(i + 1).kind.equals("p")) { an = toks.get(i).text; i += 2; }
+                    args.add(new AnnotArg(ap, an, annotValue()));
+                    if (!accept(",")) break;
+                }
+                expect(")");
+            }
+            out.add(new Annot(p, name, args));
+        }
+        return out;
+    }
+
+    private AnnotValue annotValue() {
+        Tok t = peek();
+        if (accept("-")) {
+            Tok n = peek();
+            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
+            i++;
+            return new AVInt(t.pos, -Long.parseLong(n.text));
+        }
+        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, Long.parseLong(t.text)); }
+        if (t.kind.equals("str")) {
+            StringBuilder b = new StringBuilder();
+            for (Object part : t.parts) {
+                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
+                b.append(s);
+            }
+            i++;
+            return new AVStr(t.pos, b.toString());
+        }
+        if (accept("[")) {
+            List<AnnotValue> items = new ArrayList<>();
+            while (!is("]")) { items.add(annotValue()); if (!accept(",")) break; }
+            expect("]");
+            return new AVArray(t.pos, items);
+        }
+        if (t.kind.equals("id")) {
+            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
+            return new AVName(t.pos, qname());
+        }
+        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
+    }
+
+    private Param param() {
+        List<Annot> as = annots();
+        Tok pn = ident();
+        expect(":");
+        return noted(new Param(pn.pos, pn.text, type()), as);
+    }
+
     private File file() {
         expect("package");
         String pkg = qname();
@@ -181,12 +245,14 @@ public final class Parser {
         List<EnumDecl> enums = new ArrayList<>();
         List<ClassDecl> classes = new ArrayList<>();
         while (!peek().kind.equals("eof")) {
-            if (is("record")) records.add(record());
-            else if (is("enum")) enums.add(enumDecl());
-            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
-            else fns.add(fn());
+            Pos ap = peek().pos;
+            List<Annot> as = annots();
+            if (is("record")) records.add(noted(record(), as));
+            else if (is("enum")) { if (!as.isEmpty()) throw new ParseError(Diag.at("U0901", ap, "an annotation on an enum is not supported yet")); enums.add(enumDecl()); }
+            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(noted(classDecl(), as));
+            else fns.add(noted(fn(), as));
         }
-        return new File(pkg, imports, fns, records, enums, classes);
+        return new File(pkg, imports, fns, records, enums, classes, annots);
     }
 
     private ClassDecl classDecl() {
@@ -207,6 +273,7 @@ public final class Parser {
         List<MethodDecl> methods = new ArrayList<>();
         while (!is("}")) {
             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            List<Annot> as = annots();
             Pos p = peek().pos;
             String vis = ""; boolean override = false;
             while (is("pub") || is("private") || is("override")) {
@@ -220,24 +287,24 @@ public final class Parser {
                 Tok fname = ident();
                 expect(":");
                 TypeRef t = type();
-                fields.add(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null));
+                fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
             } else if (is("init")) {
                 i++;
                 expect("(");
                 List<Param> ps = new ArrayList<>();
-                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
                 expect(")");
-                inits.add(new InitDecl(p, ps, block()));
+                inits.add(noted(new InitDecl(p, ps, block()), as));
             } else if (is("fn")) {
                 Tok fk = expect("fn");
                 Tok mname = ident();
                 expect("(");
                 List<Param> ps = new ArrayList<>();
-                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
                 expect(")");
                 TypeRef ret = accept("->") ? type() : null;
                 if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
-                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()));
+                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()), as));
             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
         }
         expect("}");
@@ -304,8 +371,7 @@ public final class Parser {
         expect("(");
         List<Param> comps = new ArrayList<>();
         while (!is(")")) {
-            Tok pn = ident(); expect(":");
-            comps.add(new Param(pn.pos, pn.text, type()));
+            comps.add(param());
             if (!accept(",")) break;
         }
         expect(")");
@@ -319,8 +385,7 @@ public final class Parser {
         expect("(");
         List<Param> ps = new ArrayList<>();
         while (!is(")")) {
-            Tok pn = ident(); expect(":");
-            ps.add(new Param(pn.pos, pn.text, type()));
+            ps.add(param());
             if (!accept(",")) break;
         }
         expect(")");

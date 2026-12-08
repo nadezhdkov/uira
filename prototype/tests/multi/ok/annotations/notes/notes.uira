@@ -1,0 +1,43 @@
+package notes
+
+import demo.ann.Tag
+import demo.ann.Level
+import demo.ann.Invisible
+import demo.ann.Gone
+import demo.ann.OnlyField
+import demo.ann.OnlyType
+import demo.ann.OnlyParam
+
+@Tag(value = "record", priority = 9)
+record Point(@Tag("x") x: Int, @OnlyField y: Int, @OnlyParam z: Int)
+
+@Tag(value = "class", names = ["a", "b"], nums = [1, -2, 3], level = Level.HIGH, levels = [Level.LOW, Level.HIGH])
+@Invisible
+@OnlyType
+open class Service {
+    @Tag("field") @OnlyField
+    pub var count: Int = 0
+
+    @Tag("init")
+    init(@Tag("p") @OnlyParam label: String) {
+        count = label.length()
+    }
+
+    @Tag(value = "method", on = false)
+    @Gone
+    @Deprecated
+    fn run(@Tag("arg") n: Int, @Invisible plain: Int) -> Int { return n + plain + count }
+}
+
+@Tag("iface")
+interface Job {
+    @Tag("abstract")
+    fn go(@Tag("job-arg") n: Int) -> Int
+}
+
+@Tag("function")
+@java.lang.Deprecated(since = "1", forRemoval = true)
+pub fn helper(@Tag("fn-arg") a: Int) -> Int { return a }
+
+pub fn make() -> Service { return Service("hi") }
+pub fn point() -> Point { return Point(1, 2, 3) }
