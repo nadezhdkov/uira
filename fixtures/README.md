@@ -10,7 +10,13 @@ the ABI is at least consistent; when the compiler exists, its output replaces `a
 | `abi-ref/uira/rt` | The runtime jar of ADR 0002: `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. |
 | `abi-ref/shop` | What the compiler must emit for `uira/orders.uira.txt`: a record, a sealed enum, a file class. |
 | `uira/` | The Uira source that `abi-ref/shop` stands for (not compiled yet). |
-| `java-callers` | `CallUira` (Java -> Uira) and `Hazards` (Uira -> Java: what generated code must do per call). |
+| `java-callers` | `CallUira` (Java -> Uira), `Hazards` (Uira -> Java: what generated code must do per call) and `JarConsumer` (reads the markers from jars only, through reflection). |
+
+## Controls and acceptance checks
+
+`Check.that` and `Check.throwsA` are **acceptance checks**: what the Uira side must do. `Check.control` shows that Java really
+does the hostile thing, so an acceptance check beside it is not vacuous; a failed control means the fixture is broken, not
+the compiler. Controls do not count as proof of anything about Uira.
 
 ## Contracts: what Uira must make of each Java member
 
@@ -32,14 +38,28 @@ the ABI is at least consistent; when the compiler exists, its output replaces `a
 | `Wildcards.max` | the recursive bound is accepted |
 | `Exceptions.checked()` inside `try[IOException]` | `Err` holds the same object, with its stack trace; a subclass (`AppException`) is caught, its cause kept |
 | `Exceptions.unchecked()`, `error()` | not an `IOException`: they propagate unchanged |
-| `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira must store fields before calling `super(...)` (legal in bytecode), so `Hazards` must report `"set"` once the compiler exists |
+| `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira must store fields before calling `super(...)` (legal in bytecode), so the **acceptance test for the compiler** is: the subclass override observes `"set"`. Today `Hazards` only holds the control (observes `null`) |
+| `Hostile.Box<T>.get()`, `Hostile.Source<T>` default, `Hostile.Names` covariant override | checked after generic substitution, through both receivers |
+| `Hostile.nullOptional()` | a violation, never an empty `Optional` |
+| `Hostile.varargsLength` | a null array and an array holding null are different; `?String` elements only |
+| `Hostile.boxedWithNull()` | checked before unboxing |
+| `Hostile.loneSurrogate()` | `Char` keeps it; a `Rune` check refuses it (surrogates, past U+10FFFF, null boxed) |
+| `Hostile.Persisted` | deserialization skips constructors: a field read through checked access, or the type excluded from the guarantee |
+| reflection on `final` fields | outside the guarantee for ordinary classes (records forbid it); reads are still checked |
 | `Constructors.Bean` | a class meant for frameworks has nullable fields or a constructor that sets them |
+
+## Not covered yet (needs the compiler, or is nondeterministic)
+
+Automatic checks and imported types, diagnostics for refused Java members (raw types), static-initialiser reentrancy,
+`this` escape from inner classes, and finalizer resurrection (GC-triggered, so no deterministic test).
 
 ## What building this showed about ADR 0002
 
 - A sealed abstract class with nested `final` variants, a `private` super constructor and `Result.Ok/Err` compile and
   switch exhaustively in Java 21, with no `default`.
-- Retyping `Err` by an unchecked cast works at run time, as the ADR says; it needs the `Err` to carry no `T`.
+- Type-use markers (`@NonNull`, `@Rune`) on parameters, returns and generic arguments survive in a jar and are readable
+  through `AnnotatedType` without any of our code (`JarConsumer`).
+- Retyping `Err` by an unchecked cast works at run time, as the ADR says, and `describeFrom(r) == r` proves no copy is made; it needs the `Err` to carry no `T`.
 - A `switch` on a null `Lookup` throws `NullPointerException`, which the ADR now documents as Java's own behaviour.
 - A `final String` initialised with a literal is a compile-time constant that javac inlines: the constructor hazard only
   shows with a non-constant initialiser. The Uira compiler must treat that case too (a constant never reads null).

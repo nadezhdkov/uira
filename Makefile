@@ -13,6 +13,8 @@ fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both di
 	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers -name '*.java')
 	$(JAVA) -cp $(OUT) CallUira
 	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
 
 clean: ## Remove build output
 	rm -rf build

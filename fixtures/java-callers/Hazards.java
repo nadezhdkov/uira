@@ -12,8 +12,9 @@ import uira.rt.BoundaryViolation;
 public final class Hazards {
     public static void main(String[] args) {
         // Unannotated and annotated returns.
-        Check.that(NullReturns.unannotated() == null, "an unannotated return can be null: Uira must type it ?String");
-        Check.that(NullReturns.declaredNullable() == null, "a @Nullable return: ?String");
+        Check.control(NullReturns.unannotated() == null, "an unannotated return can be null: Uira must type it ?String");
+        Check.control(NullReturns.declaredNullable() == null, "a @Nullable return: ?String");
+        Check.control(NullReturns.lying() == null, "the lying @NonNull return really is null");
         Check.that(Boundary.nonNull(NullReturns.honest(), "NullReturns.honest").equals("ok"), "an honest @NonNull return passes the check");
         BoundaryViolation lie = Check.throwsA(BoundaryViolation.class,
                 () -> Boundary.nonNull(NullReturns.lying(), "fx.NullReturns.lying"), "a lying @NonNull return");
@@ -34,7 +35,7 @@ public final class Hazards {
         Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(view.get(1), "SHARED[1]"), "...and a later null is caught on read");
 
         // Public mutable field.
-        Check.that(NullReturns.field == null, "a public field can be null: Uira must type it ?String");
+        Check.control(NullReturns.field == null, "a public field can be null: Uira must type it ?String");
 
         // Parameters: a nullable one accepts none; the other throws if given null.
         Check.that(NullReturns.orDefault(null).equals("default"), "a @Nullable parameter accepts none");
@@ -43,7 +44,11 @@ public final class Hazards {
         // Callbacks: Java passes null; the Uira handler must see a boundary violation, not a null String.
         Check.that(Callbacks.fromSupplier(() -> "s").equals("s"), "a supplier written in Uira");
         Check.that(Callbacks.count(Arrays.asList("a", "bb"), String::length) == 3, "a function over elements");
-        Check.throwsA(NullPointerException.class, () -> Callbacks.count(Arrays.asList("a", null), String::length), "a null element reaches an unguarded callback");
+        Check.control(Check.throwsA(NullPointerException.class, () -> Callbacks.count(Arrays.asList("a", null), String::length), "unguarded callback") != null,
+                "a null element reaches an unguarded callback");
+        Check.throwsA(BoundaryViolation.class,
+                () -> Callbacks.count(Arrays.asList("a", null), s -> Boundary.nonNull(s, "count.item").length()),
+                "the guarded counterpart: a null element is a BoundaryViolation, not an NPE");
         RuntimeException thrown = new RuntimeException("from the callback");
         Check.that(Check.throwsA(RuntimeException.class, () -> Callbacks.run(() -> { throw thrown; }), "a callback that throws") == thrown,
                 "a throwing callback passes through Java unchanged");
@@ -80,10 +85,41 @@ public final class Hazards {
             @Override protected void init() { observed = String.valueOf(name); }
         }
         new Sub();
-        Check.that(Constructors.observed.equals("null"),
-                "HAZARD: a superclass constructor calling an override sees the subclass field as null (javac initialises fields after super())");
+        Check.control(Constructors.observed.equals("null"),
+                "CONTROL: javac initialises subclass fields after super(), so an override sees null. The acceptance test for the Uira "
+                        + "compiler (fixtures/README.md) is the opposite: it must observe \"set\"");
         Constructors.Bean bean = new Constructors.Bean();
-        Check.that(bean.getName() == null, "a bean is null until its setter runs: a Uira class meant for frameworks needs ?String or a constructor");
+        Check.control(bean.getName() == null, "a bean is null until its setter runs: a Uira class meant for frameworks needs ?String or a constructor");
+
+        // More hostile Java: generics, defaults, Optional, varargs, boxing, surrogates, deserialization, reflection.
+        Check.control(new Hostile.Box<String>().get() == null, "Box<String>.get() declared non-null returns null");
+        Check.throwsA(BoundaryViolation.class, () -> { String s = Boundary.nonNull(new Hostile.Box<String>().get(), "Box.get"); }, "a generic non-null return is checked after substitution");
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(new Hostile.Names().get(), "Names.get"), "a covariant override returning null is checked");
+        Hostile.Source<String> viaInterface = new Hostile.Names();
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(viaInterface.get(), "Source.get"), "...and through the interface receiver");
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(Hostile.nullOptional(), "nullOptional"), "a null Optional is a violation, not an empty one");
+        Check.that(Hostile.varargsLength((String[]) null) == -1 && Hostile.varargsLength((String) null) == 1,
+                "Java distinguishes a null array from an array holding null: Uira passes the second only for ?String");
+        Integer[] boxed = Hostile.boxedWithNull();
+        Check.throwsA(BoundaryViolation.class, () -> { int x = Boundary.nonNull(boxed[1], "boxedWithNull[1]"); }, "a null boxed element is checked before unboxing");
+        Check.control(Hostile.loneSurrogate() == '\uD800', "a Java char can be a lone surrogate: Char keeps it, Rune must refuse it");
+        Check.that(!Character.isValidCodePoint(0x110000) && Character.isSurrogate('\uD800'), "what a Rune check must reject: past U+10FFFF and surrogates");
+        try {
+            Hostile.Persisted back = Hostile.roundTrip(new Hostile.Persisted());
+            Check.control(back.value == null, "deserialization skips the constructor: the field is null");
+        } catch (Exception e) {
+            Check.that(false, "round trip failed: " + e);
+        }
+        try {
+            var f = shop.Lookup.Found.class.getDeclaredField("order");
+            f.setAccessible(true);
+            shop.Lookup.Found found = new shop.Lookup.Found(new shop.Order(1, "Ana"));
+            f.set(found, null);
+            Check.control(true, "reflection can null a final field of an ordinary class");
+            Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(found.order(), "Found.order"), "...so a read through checked access still catches it");
+        } catch (Exception e) {
+            Check.control(false, "reflection test failed: " + e);
+        }
 
         Check.finish("Hazards");
     }

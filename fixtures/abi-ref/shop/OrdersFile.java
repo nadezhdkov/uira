@@ -3,6 +3,7 @@ package shop;
 import fx.Db;
 import java.sql.SQLException;
 import uira.rt.Boundary;
+import uira.rt.NonNull;
 import uira.rt.Result;
 
 /**
@@ -12,7 +13,7 @@ import uira.rt.Result;
 public final class OrdersFile {
     private OrdersFile() {}
 
-    public static Result<Lookup, Throwable> find(Db<Order> db, String raw) {
+    public static @NonNull Result<@NonNull Lookup, @NonNull Throwable> find(@NonNull Db<@NonNull Order> db, @NonNull String raw) {
         Boundary.nonNull(db, "OrdersFile.find.db");
         Boundary.nonNull(raw, "OrdersFile.find.raw");
         long id;
@@ -31,8 +32,12 @@ public final class OrdersFile {
     }
 
     /** `let l = find(db, raw)?` followed by a use: the `?` returns the same `Err` object, retyped. */
-    public static Result<String, Throwable> describe(Db<Order> db, String raw) {
-        Result<Lookup, Throwable> r = find(db, raw);
+    public static @NonNull Result<@NonNull String, @NonNull Throwable> describe(@NonNull Db<@NonNull Order> db, @NonNull String raw) {
+        return describeFrom(find(db, raw));
+    }
+
+    /** The part of `describe` after `find`: an `Err` comes back as the very same object. */
+    public static @NonNull Result<@NonNull String, @NonNull Throwable> describeFrom(@NonNull Result<@NonNull Lookup, @NonNull Throwable> r) {
         if (r instanceof Result.Err<Lookup, Throwable> err) return retype(err);
         Lookup l = ((Result.Ok<Lookup, Throwable>) r).value();
         return new Result.Ok<>(switch (l) {

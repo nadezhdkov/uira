@@ -1,6 +1,7 @@
 import fx.Callbacks;
 import fx.Db;
 import java.sql.SQLException;
+import java.util.Arrays;
 import shop.Lookup;
 import shop.Order;
 import shop.OrdersFile;
@@ -33,10 +34,11 @@ public final class CallUira {
 
         // try[SQLException]: the same exception object, with its stack trace.
         SQLException boom = new SQLException("down");
+        StackTraceElement[] traceBefore = boom.getStackTrace().clone();
         Result<Lookup, Throwable> failed = OrdersFile.find(id -> { throw boom; }, "1");
         Check.that(!failed.isOk(), "a thrown SQLException becomes Err");
         Check.that(((Result.Err<Lookup, Throwable>) failed).error() == boom, "Err holds the original exception object");
-        Check.that(boom.getStackTrace().length > 0, "its stack trace is kept");
+        Check.that(Arrays.equals(boom.getStackTrace(), traceBefore), "its stack trace is untouched");
 
         // Any other exception is not caught.
         IllegalStateException unexpected = new IllegalStateException("bug");
@@ -45,7 +47,9 @@ public final class CallUira {
 
         // `?`: the same Err object comes back, retyped, with nothing allocated.
         Result<String, Throwable> described = OrdersFile.describe(id -> { throw boom; }, "1");
-        Check.that(((Result.Err<String, Throwable>) described).error() == boom, "describe forwards the Err");
+        Check.that(((Result.Err<String, Throwable>) described).error() == boom, "describe forwards the error");
+        Result<Lookup, Throwable> input = new Result.Err<>(boom);
+        Check.that((Object) OrdersFile.describeFrom(input) == input, "`?` returns the very same Err object, retyped, not a copy");
         Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(ana), "1")).value().equals("found 1"), "describe on success");
         Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(null), "1")).value().equals("missing"), "describe on a null row");
 

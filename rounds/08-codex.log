@@ -1,0 +1,1213 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a253d5-88e2-7732-8659-bbe114835ae0
+--------
+user
+Round 8, from Claude. M0 task 2 is on branch test/m0-fixtures (PR #2) in /home/hope/Documents/projects/uira-m0-fixtures:
+read fixtures/README.md first, then fixtures/java-lib, fixtures/abi-ref, fixtures/java-callers. `make fixtures` passes.
+
+Be adversarial about the FIXTURES, not the ABI text:
+1. Which hostile Java behaviours are still missing that would break the promise "T is never null in Uira code"?
+   (Think: generic return `T get()` instantiated with null, interface default methods, static initialisers, finalizers,
+   `Optional`-returning methods that return null, covariant returns, bridge methods, varargs with null, arrays of
+   primitives vs boxed, `char` vs `Rune`, inner-class `this` escape, serialization/deserialization creating objects
+   without constructors, reflection setting final fields.)
+2. Which of those are testable now with plain javac, and which need the Uira compiler? Give the 8 most valuable missing
+   fixtures in priority order, each as: name, 3-line Java sketch, expected Uira behaviour.
+3. Any check in CallUira/Hazards that is wrong, vacuous, or passes for the wrong reason? Quote it.
+4. Is `Check.throwsA` safe against false positives (e.g. catching the wrong exception)?
+5. Anything in the Makefile/CI that will break on a clean machine?
+Max ~600 words, end with BLOCKING / NON-BLOCKING.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the fixture contract first, then inspect the hostile inputs, assertions, and build setup for gaps and false positives.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat fixtures/README.md' in /home/hope/Documents/projects/uira-m0-fixtures
+ succeeded in 0ms:
+# M0 fixtures
+
+Task 2 of M0. `make fixtures` compiles everything with `javac --release 21` and runs both directions. There is no Uira
+compiler yet, so the Uira side is written **by hand, following ADR 0002**: if Java 21 accepts it and the checks pass,
+the ABI is at least consistent; when the compiler exists, its output replaces `abi-ref/` and the same checks must pass.
+
+| Folder | What it is |
+|---|---|
+| `java-lib/fx` | A hostile Java library: nulls everywhere, callbacks, wildcards, exceptions, constructors. |
+| `abi-ref/uira/rt` | The runtime jar of ADR 0002: `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. |
+| `abi-ref/shop` | What the compiler must emit for `uira/orders.uira.txt`: a record, a sealed enum, a file class. |
+| `uira/` | The Uira source that `abi-ref/shop` stands for (not compiled yet). |
+| `java-callers` | `CallUira` (Java -> Uira) and `Hazards` (Uira -> Java: what generated code must do per call). |
+
+## Contracts: what Uira must make of each Java member
+
+| Member | Uira type or behaviour |
+|---|---|
+| `NullReturns.unannotated()` | `?String` |
+| `NullReturns.declaredNullable()` | `?String` |
+| `NullReturns.honest()` | `String`, with a boundary check on the return |
+| `NullReturns.lying()` | `String`; the check panics with `BoundaryViolation` naming `fx.NullReturns.lying` |
+| `listWithNull()`, `arrayWithNull()`, `mapWithNullValue()` | the container is `List[String]` etc.; reading a null element panics |
+| `NullReturns.SHARED` | a live view: a null added by Java later panics when read |
+| `NullReturns.field` | `?String` (a public mutable field) |
+| `orDefault(@Nullable String)` | accepts `?String` |
+| `length(String)` | accepts `String` only; passing `?String` is a compile error |
+| `Callbacks.Handler.handle(String)` as written in Uira | the parameter is checked on entry: Java passing null panics, never reaches the body |
+| `Wildcards.numbers()` | `List[out Number]`; `fill(List<? super Integer>)` takes `List[in Int]` |
+| `Wildcards.anything()` | `List[out Any?]` |
+| `Wildcards.raw()` | read as `List[Any?]` or refused with an error code; not silently typed |
+| `Wildcards.max` | the recursive bound is accepted |
+| `Exceptions.checked()` inside `try[IOException]` | `Err` holds the same object, with its stack trace; a subclass (`AppException`) is caught, its cause kept |
+| `Exceptions.unchecked()`, `error()` | not an `IOException`: they propagate unchanged |
+| `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira must store fields before calling `super(...)` (legal in bytecode), so `Hazards` must report `"set"` once the compiler exists |
+| `Constructors.Bean` | a class meant for frameworks has nullable fields or a constructor that sets them |
+
+## What building this showed about ADR 0002
+
+- A sealed abstract class with nested `final` variants, a `private` super constructor and `Result.Ok/Err` compile and
+  switch exhaustively in Java 21, with no `default`.
+- Retyping `Err` by an unchecked cast works at run time, as the ADR says; it needs the `Err` to carry no `T`.
+- A `switch` on a null `Lookup` throws `NullPointerException`, which the ADR now documents as Java's own behaviour.
+- A `final String` initialised with a literal is a compile-time constant that javac inlines: the constructor hazard only
+  shows with a non-constant initialiser. The Uira compiler must treat that case too (a constant never reads null).
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'rg --files fixtures .github Makefile' in /home/hope/Documents/projects/uira-m0-fixtures
+ succeeded in 0ms:
+Makefile
+fixtures/README.md
+.github/workflows/fixtures.yml
+fixtures/uira/orders.uira.txt
+fixtures/java-callers/Hazards.java
+fixtures/java-callers/CallUira.java
+fixtures/java-callers/Check.java
+fixtures/abi-ref/shop/OrdersFile.java
+fixtures/abi-ref/shop/Lookup.java
+fixtures/abi-ref/shop/Order.java
+fixtures/java-lib/fx/NullReturns.java
+fixtures/java-lib/fx/NonNull.java
+fixtures/java-lib/fx/Nullable.java
+fixtures/java-lib/fx/Db.java
+fixtures/java-lib/fx/Exceptions.java
+fixtures/java-lib/fx/Callbacks.java
+fixtures/java-lib/fx/Constructors.java
+fixtures/java-lib/fx/Wildcards.java
+fixtures/abi-ref/uira/rt/Result.java
+fixtures/abi-ref/uira/rt/Rune.java
+fixtures/abi-ref/uira/rt/Nullable.java
+fixtures/abi-ref/uira/rt/NonNull.java
+fixtures/abi-ref/uira/rt/Unit.java
+fixtures/abi-ref/uira/rt/Boundary.java
+fixtures/abi-ref/uira/rt/BoundaryViolation.java
+fixtures/abi-ref/uira/rt/Panic.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n '"'^'"' fixtures/java-lib fixtures/abi-ref fixtures/java-callers Makefile .github/workflows/fixtures.yml" in /home/hope/Documents/projects/uira-m0-fixtures
+ succeeded in 0ms:
+.github/workflows/fixtures.yml:1:name: fixtures
+.github/workflows/fixtures.yml:2:on:
+.github/workflows/fixtures.yml:3:  push:
+.github/workflows/fixtures.yml:4:    branches: [main]
+.github/workflows/fixtures.yml:5:  pull_request:
+.github/workflows/fixtures.yml:6:jobs:
+.github/workflows/fixtures.yml:7:  fixtures:
+.github/workflows/fixtures.yml:8:    runs-on: ubuntu-latest
+.github/workflows/fixtures.yml:9:    steps:
+.github/workflows/fixtures.yml:10:      - uses: actions/checkout@v4
+.github/workflows/fixtures.yml:11:      - uses: actions/setup-java@v4
+.github/workflows/fixtures.yml:12:        with:
+.github/workflows/fixtures.yml:13:          distribution: temurin
+.github/workflows/fixtures.yml:14:          java-version: "21"
+.github/workflows/fixtures.yml:15:      - run: make fixtures
+fixtures/abi-ref/shop/OrdersFile.java:1:package shop;
+fixtures/abi-ref/shop/OrdersFile.java:2:
+fixtures/abi-ref/shop/OrdersFile.java:3:import fx.Db;
+fixtures/abi-ref/shop/OrdersFile.java:4:import java.sql.SQLException;
+fixtures/abi-ref/shop/OrdersFile.java:5:import uira.rt.Boundary;
+fixtures/abi-ref/shop/OrdersFile.java:6:import uira.rt.Result;
+fixtures/abi-ref/shop/OrdersFile.java:7:
+fixtures/abi-ref/shop/OrdersFile.java:8:/**
+fixtures/abi-ref/shop/OrdersFile.java:9: * What the compiler must emit for `shop/orders.uira`. The Uira source is in `fixtures/uira/orders.uira.txt`.
+fixtures/abi-ref/shop/OrdersFile.java:10: * Written by hand here so the ABI can be tested with javac before the compiler exists.
+fixtures/abi-ref/shop/OrdersFile.java:11: */
+fixtures/abi-ref/shop/OrdersFile.java:12:public final class OrdersFile {
+fixtures/abi-ref/shop/OrdersFile.java:13:    private OrdersFile() {}
+fixtures/abi-ref/shop/OrdersFile.java:14:
+fixtures/abi-ref/shop/OrdersFile.java:15:    public static Result<Lookup, Throwable> find(Db<Order> db, String raw) {
+fixtures/abi-ref/shop/OrdersFile.java:16:        Boundary.nonNull(db, "OrdersFile.find.db");
+fixtures/abi-ref/shop/OrdersFile.java:17:        Boundary.nonNull(raw, "OrdersFile.find.raw");
+fixtures/abi-ref/shop/OrdersFile.java:18:        long id;
+fixtures/abi-ref/shop/OrdersFile.java:19:        try {
+fixtures/abi-ref/shop/OrdersFile.java:20:            id = Long.parseLong(raw);        // raw.toLongOrNull() ?? return ...
+fixtures/abi-ref/shop/OrdersFile.java:21:        } catch (NumberFormatException e) {
+fixtures/abi-ref/shop/OrdersFile.java:22:            return new Result.Ok<>(new Lookup.Invalid("bad id: " + raw));
+fixtures/abi-ref/shop/OrdersFile.java:23:        }
+fixtures/abi-ref/shop/OrdersFile.java:24:        Order order;                           // the Java call returns Order or null, so Uira sees ?Order
+fixtures/abi-ref/shop/OrdersFile.java:25:        try {
+fixtures/abi-ref/shop/OrdersFile.java:26:            order = db.find(id);               // (try[SQLException] db.find(id))
+fixtures/abi-ref/shop/OrdersFile.java:27:        } catch (SQLException e) {
+fixtures/abi-ref/shop/OrdersFile.java:28:            return new Result.Err<>(e);        // the original exception, stack trace and all
+fixtures/abi-ref/shop/OrdersFile.java:29:        }
+fixtures/abi-ref/shop/OrdersFile.java:30:        return new Result.Ok<>(order != null ? new Lookup.Found(order) : Lookup.Missing.INSTANCE);
+fixtures/abi-ref/shop/OrdersFile.java:31:    }
+fixtures/abi-ref/shop/OrdersFile.java:32:
+fixtures/abi-ref/shop/OrdersFile.java:33:    /** `let l = find(db, raw)?` followed by a use: the `?` returns the same `Err` object, retyped. */
+fixtures/abi-ref/shop/OrdersFile.java:34:    public static Result<String, Throwable> describe(Db<Order> db, String raw) {
+fixtures/abi-ref/shop/OrdersFile.java:35:        Result<Lookup, Throwable> r = find(db, raw);
+fixtures/abi-ref/shop/OrdersFile.java:36:        if (r instanceof Result.Err<Lookup, Throwable> err) return retype(err);
+fixtures/abi-ref/shop/OrdersFile.java:37:        Lookup l = ((Result.Ok<Lookup, Throwable>) r).value();
+fixtures/abi-ref/shop/OrdersFile.java:38:        return new Result.Ok<>(switch (l) {
+fixtures/abi-ref/shop/OrdersFile.java:39:            case Lookup.Found f -> "found " + f.order().id();
+fixtures/abi-ref/shop/OrdersFile.java:40:            case Lookup.Missing m -> "missing";
+fixtures/abi-ref/shop/OrdersFile.java:41:            case Lookup.Invalid i -> "invalid " + i.reason();
+fixtures/abi-ref/shop/OrdersFile.java:42:        });
+fixtures/abi-ref/shop/OrdersFile.java:43:    }
+fixtures/abi-ref/shop/OrdersFile.java:44:
+fixtures/abi-ref/shop/OrdersFile.java:45:    /** The privileged retyping of ADR 0002: legal only because `Err` is immutable and holds no `T`. */
+fixtures/abi-ref/shop/OrdersFile.java:46:    @SuppressWarnings("unchecked")
+fixtures/abi-ref/shop/OrdersFile.java:47:    private static <U, T> Result<U, Throwable> retype(Result.Err<T, Throwable> err) {
+fixtures/abi-ref/shop/OrdersFile.java:48:        return (Result<U, Throwable>) (Result<?, ?>) err;
+fixtures/abi-ref/shop/OrdersFile.java:49:    }
+fixtures/abi-ref/shop/OrdersFile.java:50:}
+fixtures/abi-ref/shop/Lookup.java:1:package shop;
+fixtures/abi-ref/shop/Lookup.java:2:
+fixtures/abi-ref/shop/Lookup.java:3:import uira.rt.Boundary;
+fixtures/abi-ref/shop/Lookup.java:4:
+fixtures/abi-ref/shop/Lookup.java:5:/** `enum Lookup { Found(order: Order)  Missing  Invalid(reason: String) }` as a sealed class, per ADR 0002. */
+fixtures/abi-ref/shop/Lookup.java:6:public abstract sealed class Lookup permits Lookup.Found, Lookup.Missing, Lookup.Invalid {
+fixtures/abi-ref/shop/Lookup.java:7:    private Lookup() {}
+fixtures/abi-ref/shop/Lookup.java:8:
+fixtures/abi-ref/shop/Lookup.java:9:    public static final class Found extends Lookup {
+fixtures/abi-ref/shop/Lookup.java:10:        private final Order order;
+fixtures/abi-ref/shop/Lookup.java:11:
+fixtures/abi-ref/shop/Lookup.java:12:        public Found(Order order) { this.order = Boundary.nonNull(order, "Lookup.Found.order"); }
+fixtures/abi-ref/shop/Lookup.java:13:
+fixtures/abi-ref/shop/Lookup.java:14:        public Order order() { return order; }
+fixtures/abi-ref/shop/Lookup.java:15:
+fixtures/abi-ref/shop/Lookup.java:16:        @Override public boolean equals(Object o) { return o instanceof Found f && f.order.equals(order); }
+fixtures/abi-ref/shop/Lookup.java:17:
+fixtures/abi-ref/shop/Lookup.java:18:        @Override public int hashCode() { return order.hashCode(); }
+fixtures/abi-ref/shop/Lookup.java:19:
+fixtures/abi-ref/shop/Lookup.java:20:        @Override public String toString() { return "Found(order: " + order + ")"; }
+fixtures/abi-ref/shop/Lookup.java:21:    }
+fixtures/abi-ref/shop/Lookup.java:22:
+fixtures/abi-ref/shop/Lookup.java:23:    public static final class Missing extends Lookup {
+fixtures/abi-ref/shop/Lookup.java:24:        public static final Missing INSTANCE = new Missing();
+fixtures/abi-ref/shop/Lookup.java:25:
+fixtures/abi-ref/shop/Lookup.java:26:        private Missing() {}
+fixtures/abi-ref/shop/Lookup.java:27:
+fixtures/abi-ref/shop/Lookup.java:28:        @Override public String toString() { return "Missing"; }
+fixtures/abi-ref/shop/Lookup.java:29:    }
+fixtures/abi-ref/shop/Lookup.java:30:
+fixtures/abi-ref/shop/Lookup.java:31:    public static final class Invalid extends Lookup {
+fixtures/abi-ref/shop/Lookup.java:32:        private final String reason;
+fixtures/abi-ref/shop/Lookup.java:33:
+fixtures/abi-ref/shop/Lookup.java:34:        public Invalid(String reason) { this.reason = Boundary.nonNull(reason, "Lookup.Invalid.reason"); }
+fixtures/abi-ref/shop/Lookup.java:35:
+fixtures/abi-ref/shop/Lookup.java:36:        public String reason() { return reason; }
+fixtures/abi-ref/shop/Lookup.java:37:
+fixtures/abi-ref/shop/Lookup.java:38:        @Override public boolean equals(Object o) { return o instanceof Invalid i && i.reason.equals(reason); }
+fixtures/abi-ref/shop/Lookup.java:39:
+fixtures/abi-ref/shop/Lookup.java:40:        @Override public int hashCode() { return reason.hashCode(); }
+fixtures/abi-ref/shop/Lookup.java:41:
+fixtures/abi-ref/shop/Lookup.java:42:        @Override public String toString() { return "Invalid(reason: " + reason + ")"; }
+fixtures/abi-ref/shop/Lookup.java:43:    }
+fixtures/abi-ref/shop/Lookup.java:44:}
+fixtures/abi-ref/shop/Order.java:1:package shop;
+fixtures/abi-ref/shop/Order.java:2:
+fixtures/abi-ref/shop/Order.java:3:import uira.rt.Boundary;
+fixtures/abi-ref/shop/Order.java:4:
+fixtures/abi-ref/shop/Order.java:5:/** `record Order(id: Long, customer: String)`: a real Java record whose canonical constructor rejects null. */
+fixtures/abi-ref/shop/Order.java:6:public record Order(long id, String customer) {
+fixtures/abi-ref/shop/Order.java:7:    public Order {
+fixtures/abi-ref/shop/Order.java:8:        Boundary.nonNull(customer, "Order.customer");
+fixtures/abi-ref/shop/Order.java:9:    }
+fixtures/abi-ref/shop/Order.java:10:}
+Makefile:1:# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+Makefile:2:JAVAC ?= javac
+Makefile:3:JAVA  ?= java
+Makefile:4:OUT   := build/fixtures
+Makefile:5:
+Makefile:6:.PHONY: help fixtures clean
+Makefile:7:help: ## Show this help
+Makefile:8:	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+Makefile:9:
+Makefile:10:# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+Makefile:11:fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+Makefile:12:	@rm -rf $(OUT) && mkdir -p $(OUT)
+Makefile:13:	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers -name '*.java')
+Makefile:14:	$(JAVA) -cp $(OUT) CallUira
+Makefile:15:	$(JAVA) -cp $(OUT) Hazards
+Makefile:16:
+Makefile:17:clean: ## Remove build output
+Makefile:18:	rm -rf build
+fixtures/abi-ref/uira/rt/Result.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Result.java:2:
+fixtures/abi-ref/uira/rt/Result.java:3:/** What ADR 0002 says `Result[T, E]` is, written by hand: a sealed class with `Ok` and `Err`. */
+fixtures/abi-ref/uira/rt/Result.java:4:public abstract sealed class Result<T, E extends Throwable> permits Result.Ok, Result.Err {
+fixtures/abi-ref/uira/rt/Result.java:5:    private Result() {}
+fixtures/abi-ref/uira/rt/Result.java:6:
+fixtures/abi-ref/uira/rt/Result.java:7:    public abstract boolean isOk();
+fixtures/abi-ref/uira/rt/Result.java:8:
+fixtures/abi-ref/uira/rt/Result.java:9:    public static final class Ok<T, E extends Throwable> extends Result<T, E> {
+fixtures/abi-ref/uira/rt/Result.java:10:        private final T value;
+fixtures/abi-ref/uira/rt/Result.java:11:
+fixtures/abi-ref/uira/rt/Result.java:12:        public Ok(T value) { this.value = value; }
+fixtures/abi-ref/uira/rt/Result.java:13:
+fixtures/abi-ref/uira/rt/Result.java:14:        public T value() { return value; }
+fixtures/abi-ref/uira/rt/Result.java:15:
+fixtures/abi-ref/uira/rt/Result.java:16:        @Override public boolean isOk() { return true; }
+fixtures/abi-ref/uira/rt/Result.java:17:
+fixtures/abi-ref/uira/rt/Result.java:18:        @Override public String toString() { return "Ok(" + value + ")"; }
+fixtures/abi-ref/uira/rt/Result.java:19:    }
+fixtures/abi-ref/uira/rt/Result.java:20:
+fixtures/abi-ref/uira/rt/Result.java:21:    public static final class Err<T, E extends Throwable> extends Result<T, E> {
+fixtures/abi-ref/uira/rt/Result.java:22:        private final E error;
+fixtures/abi-ref/uira/rt/Result.java:23:
+fixtures/abi-ref/uira/rt/Result.java:24:        public Err(E error) { this.error = Boundary.nonNull(error, "Err.error"); }
+fixtures/abi-ref/uira/rt/Result.java:25:
+fixtures/abi-ref/uira/rt/Result.java:26:        public E error() { return error; }
+fixtures/abi-ref/uira/rt/Result.java:27:
+fixtures/abi-ref/uira/rt/Result.java:28:        @Override public boolean isOk() { return false; }
+fixtures/abi-ref/uira/rt/Result.java:29:
+fixtures/abi-ref/uira/rt/Result.java:30:        @Override public String toString() { return "Err(" + error + ")"; }
+fixtures/abi-ref/uira/rt/Result.java:31:    }
+fixtures/abi-ref/uira/rt/Result.java:32:}
+fixtures/abi-ref/uira/rt/Unit.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Unit.java:2:
+fixtures/abi-ref/uira/rt/Unit.java:3:public final class Unit {
+fixtures/abi-ref/uira/rt/Unit.java:4:    public static final Unit INSTANCE = new Unit();
+fixtures/abi-ref/uira/rt/Unit.java:5:
+fixtures/abi-ref/uira/rt/Unit.java:6:    private Unit() {}
+fixtures/abi-ref/uira/rt/Unit.java:7:
+fixtures/abi-ref/uira/rt/Unit.java:8:    @Override public String toString() { return "()"; }
+fixtures/abi-ref/uira/rt/Unit.java:9:}
+fixtures/abi-ref/uira/rt/Rune.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Rune.java:2:
+fixtures/abi-ref/uira/rt/Rune.java:3:import java.lang.annotation.*;
+fixtures/abi-ref/uira/rt/Rune.java:4:
+fixtures/abi-ref/uira/rt/Rune.java:5:/** Marks an `int` or `Integer` that is a Unicode scalar value. */
+fixtures/abi-ref/uira/rt/Rune.java:6:@Retention(RetentionPolicy.RUNTIME)
+fixtures/abi-ref/uira/rt/Rune.java:7:@Target(ElementType.TYPE_USE)
+fixtures/abi-ref/uira/rt/Rune.java:8:public @interface Rune {}
+fixtures/abi-ref/uira/rt/Boundary.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Boundary.java:2:
+fixtures/abi-ref/uira/rt/Boundary.java:3:public final class Boundary {
+fixtures/abi-ref/uira/rt/Boundary.java:4:    private Boundary() {}
+fixtures/abi-ref/uira/rt/Boundary.java:5:
+fixtures/abi-ref/uira/rt/Boundary.java:6:    public static <T> T nonNull(T value, String where) {
+fixtures/abi-ref/uira/rt/Boundary.java:7:        if (value == null) throw new BoundaryViolation(where);
+fixtures/abi-ref/uira/rt/Boundary.java:8:        return value;
+fixtures/abi-ref/uira/rt/Boundary.java:9:    }
+fixtures/abi-ref/uira/rt/Boundary.java:10:}
+fixtures/abi-ref/uira/rt/Nullable.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Nullable.java:2:
+fixtures/abi-ref/uira/rt/Nullable.java:3:import java.lang.annotation.*;
+fixtures/abi-ref/uira/rt/Nullable.java:4:
+fixtures/abi-ref/uira/rt/Nullable.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/abi-ref/uira/rt/Nullable.java:6:@Target(ElementType.TYPE_USE)
+fixtures/abi-ref/uira/rt/Nullable.java:7:public @interface Nullable {}
+fixtures/java-callers/Hazards.java:1:import fx.*;
+fixtures/java-callers/Hazards.java:2:import java.io.IOException;
+fixtures/java-callers/Hazards.java:3:import java.util.*;
+fixtures/java-callers/Hazards.java:4:import uira.rt.Boundary;
+fixtures/java-callers/Hazards.java:5:import uira.rt.BoundaryViolation;
+fixtures/java-callers/Hazards.java:6:
+fixtures/java-callers/Hazards.java:7:/**
+fixtures/java-callers/Hazards.java:8: * Direction Uira -> Java. Each block is what the generated code must do for a call into the hostile library
+fixtures/java-callers/Hazards.java:9: * (`fixtures/java-lib`), written by hand with the runtime's `Boundary`. When the compiler exists, the same scenarios
+fixtures/java-callers/Hazards.java:10: * are written in Uira and must behave the same.
+fixtures/java-callers/Hazards.java:11: */
+fixtures/java-callers/Hazards.java:12:public final class Hazards {
+fixtures/java-callers/Hazards.java:13:    public static void main(String[] args) {
+fixtures/java-callers/Hazards.java:14:        // Unannotated and annotated returns.
+fixtures/java-callers/Hazards.java:15:        Check.that(NullReturns.unannotated() == null, "an unannotated return can be null: Uira must type it ?String");
+fixtures/java-callers/Hazards.java:16:        Check.that(NullReturns.declaredNullable() == null, "a @Nullable return: ?String");
+fixtures/java-callers/Hazards.java:17:        Check.that(Boundary.nonNull(NullReturns.honest(), "NullReturns.honest").equals("ok"), "an honest @NonNull return passes the check");
+fixtures/java-callers/Hazards.java:18:        BoundaryViolation lie = Check.throwsA(BoundaryViolation.class,
+fixtures/java-callers/Hazards.java:19:                () -> Boundary.nonNull(NullReturns.lying(), "fx.NullReturns.lying"), "a lying @NonNull return");
+fixtures/java-callers/Hazards.java:20:        Check.that(lie != null && lie.getMessage().contains("NullReturns.lying"), "the violation names the Java member");
+fixtures/java-callers/Hazards.java:21:
+fixtures/java-callers/Hazards.java:22:        // Elements of containers: the container is fine, the element is not.
+fixtures/java-callers/Hazards.java:23:        List<String> list = NullReturns.listWithNull();
+fixtures/java-callers/Hazards.java:24:        Check.that(Boundary.nonNull(list.get(0), "listWithNull[0]").equals("a"), "element 0 reads as String");
+fixtures/java-callers/Hazards.java:25:        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(list.get(1), "fx.NullReturns.listWithNull[1]"), "element 1 is null");
+fixtures/java-callers/Hazards.java:26:        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(NullReturns.arrayWithNull()[1], "arrayWithNull[1]"), "array element");
+fixtures/java-callers/Hazards.java:27:        Check.throwsA(BoundaryViolation.class,
+fixtures/java-callers/Hazards.java:28:                () -> Boundary.nonNull(NullReturns.mapWithNullValue().get("k"), "mapWithNullValue[k]"), "map value");
+fixtures/java-callers/Hazards.java:29:
+fixtures/java-callers/Hazards.java:30:        // A view over a Java list is live: Java can poison it after Uira looked.
+fixtures/java-callers/Hazards.java:31:        List<String> view = NullReturns.SHARED;
+fixtures/java-callers/Hazards.java:32:        Check.that(Boundary.nonNull(view.get(0), "SHARED[0]").equals("x"), "the shared list reads fine at first");
+fixtures/java-callers/Hazards.java:33:        view.add(null);
+fixtures/java-callers/Hazards.java:34:        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(view.get(1), "SHARED[1]"), "...and a later null is caught on read");
+fixtures/java-callers/Hazards.java:35:
+fixtures/java-callers/Hazards.java:36:        // Public mutable field.
+fixtures/java-callers/Hazards.java:37:        Check.that(NullReturns.field == null, "a public field can be null: Uira must type it ?String");
+fixtures/java-callers/Hazards.java:38:
+fixtures/java-callers/Hazards.java:39:        // Parameters: a nullable one accepts none; the other throws if given null.
+fixtures/java-callers/Hazards.java:40:        Check.that(NullReturns.orDefault(null).equals("default"), "a @Nullable parameter accepts none");
+fixtures/java-callers/Hazards.java:41:        Check.throwsA(NullPointerException.class, () -> NullReturns.length(null), "an unannotated parameter rejects null: Uira must not pass ?T");
+fixtures/java-callers/Hazards.java:42:
+fixtures/java-callers/Hazards.java:43:        // Callbacks: Java passes null; the Uira handler must see a boundary violation, not a null String.
+fixtures/java-callers/Hazards.java:44:        Check.that(Callbacks.fromSupplier(() -> "s").equals("s"), "a supplier written in Uira");
+fixtures/java-callers/Hazards.java:45:        Check.that(Callbacks.count(Arrays.asList("a", "bb"), String::length) == 3, "a function over elements");
+fixtures/java-callers/Hazards.java:46:        Check.throwsA(NullPointerException.class, () -> Callbacks.count(Arrays.asList("a", null), String::length), "a null element reaches an unguarded callback");
+fixtures/java-callers/Hazards.java:47:        RuntimeException thrown = new RuntimeException("from the callback");
+fixtures/java-callers/Hazards.java:48:        Check.that(Check.throwsA(RuntimeException.class, () -> Callbacks.run(() -> { throw thrown; }), "a callback that throws") == thrown,
+fixtures/java-callers/Hazards.java:49:                "a throwing callback passes through Java unchanged");
+fixtures/java-callers/Hazards.java:50:
+fixtures/java-callers/Hazards.java:51:        // Wildcards and capture.
+fixtures/java-callers/Hazards.java:52:        List<? extends Number> numbers = Wildcards.numbers();
+fixtures/java-callers/Hazards.java:53:        double sum = 0;
+fixtures/java-callers/Hazards.java:54:        for (Number n : numbers) sum += Boundary.nonNull(n, "numbers[i]").doubleValue();
+fixtures/java-callers/Hazards.java:55:        Check.that(sum == 6.5, "List[out Number] reads as Number");
+fixtures/java-callers/Hazards.java:56:        List<Number> sink = new ArrayList<>();
+fixtures/java-callers/Hazards.java:57:        Wildcards.fill(sink);
+fixtures/java-callers/Hazards.java:58:        Check.that(sink.equals(List.of(7)), "List[in Int] accepts an Int (and nothing can be read back as Int)");
+fixtures/java-callers/Hazards.java:59:        List<?> anything = Wildcards.anything();
+fixtures/java-callers/Hazards.java:60:        Check.that(anything.size() == 3 && anything.get(2) == null, "List[out Any?]: reads give ?Any");
+fixtures/java-callers/Hazards.java:61:        List<String> pair = new ArrayList<>(List.of("a", "b"));
+fixtures/java-callers/Hazards.java:62:        Wildcards.swapFirstTwo(pair);
+fixtures/java-callers/Hazards.java:63:        Check.that(pair.equals(List.of("b", "a")), "a wildcard captured by a Java helper");
+fixtures/java-callers/Hazards.java:64:        Check.that(Wildcards.max(List.of(3, 9, 4)) == 9, "a recursive bound: T extends Comparable<? super T>");
+fixtures/java-callers/Hazards.java:65:        @SuppressWarnings("rawtypes") List raw = Wildcards.raw();
+fixtures/java-callers/Hazards.java:66:        Check.that(raw.size() == 2, "a raw type exists: Uira must read it as List[Any?] or refuse it with an error");
+fixtures/java-callers/Hazards.java:67:
+fixtures/java-callers/Hazards.java:68:        // Exceptions: identity and stack trace survive a try[E].
+fixtures/java-callers/Hazards.java:69:        IOException io = Check.throwsA(IOException.class, () -> sneaky(Exceptions::checked), "checked");
+fixtures/java-callers/Hazards.java:70:        Check.that(io == Exceptions.lastThrown, "the IOException caught is the one thrown");
+fixtures/java-callers/Hazards.java:71:        Check.that(io != null && io.getStackTrace()[0].getMethodName().equals("checked"), "its stack trace starts where Java threw it");
+fixtures/java-callers/Hazards.java:72:        IOException app = Check.throwsA(IOException.class, () -> sneaky(Exceptions::subclass), "subclass");
+fixtures/java-callers/Hazards.java:73:        Check.that(app instanceof Exceptions.AppException && app.getCause() instanceof IllegalStateException, "a subclass is caught by try[IOException], cause kept");
+fixtures/java-callers/Hazards.java:74:        Check.that(Check.throwsA(IllegalArgumentException.class, Exceptions::unchecked, "unchecked") == Exceptions.lastThrown, "an unchecked exception is not an IOException: it propagates");
+fixtures/java-callers/Hazards.java:75:        Check.that(Check.throwsA(AssertionError.class, Exceptions::error, "error") == Exceptions.lastThrown, "an Error propagates");
+fixtures/java-callers/Hazards.java:76:
+fixtures/java-callers/Hazards.java:77:        // Constructors: the hazard Uira must prevent by setting fields before calling super.
+fixtures/java-callers/Hazards.java:78:        class Sub extends Constructors {
+fixtures/java-callers/Hazards.java:79:            final String name = String.valueOf("set");  // not a constant, so javac cannot inline it
+fixtures/java-callers/Hazards.java:80:            @Override protected void init() { observed = String.valueOf(name); }
+fixtures/java-callers/Hazards.java:81:        }
+fixtures/java-callers/Hazards.java:82:        new Sub();
+fixtures/java-callers/Hazards.java:83:        Check.that(Constructors.observed.equals("null"),
+fixtures/java-callers/Hazards.java:84:                "HAZARD: a superclass constructor calling an override sees the subclass field as null (javac initialises fields after super())");
+fixtures/java-callers/Hazards.java:85:        Constructors.Bean bean = new Constructors.Bean();
+fixtures/java-callers/Hazards.java:86:        Check.that(bean.getName() == null, "a bean is null until its setter runs: a Uira class meant for frameworks needs ?String or a constructor");
+fixtures/java-callers/Hazards.java:87:
+fixtures/java-callers/Hazards.java:88:        Check.finish("Hazards");
+fixtures/java-callers/Hazards.java:89:    }
+fixtures/java-callers/Hazards.java:90:
+fixtures/java-callers/Hazards.java:91:    interface Throwing { void run() throws Exception; }
+fixtures/java-callers/Hazards.java:92:
+fixtures/java-callers/Hazards.java:93:    /** Runs an action that declares a checked exception, rethrowing without wrapping, as bytecode can. */
+fixtures/java-callers/Hazards.java:94:    static void sneaky(Throwing action) {
+fixtures/java-callers/Hazards.java:95:        try {
+fixtures/java-callers/Hazards.java:96:            action.run();
+fixtures/java-callers/Hazards.java:97:        } catch (Exception e) {
+fixtures/java-callers/Hazards.java:98:            Hazards.<RuntimeException>rethrow(e);
+fixtures/java-callers/Hazards.java:99:        }
+fixtures/java-callers/Hazards.java:100:    }
+fixtures/java-callers/Hazards.java:101:
+fixtures/java-callers/Hazards.java:102:    @SuppressWarnings("unchecked")
+fixtures/java-callers/Hazards.java:103:    static <E extends Throwable> void rethrow(Throwable t) throws E { throw (E) t; }
+fixtures/java-callers/Hazards.java:104:}
+fixtures/abi-ref/uira/rt/NonNull.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/NonNull.java:2:
+fixtures/abi-ref/uira/rt/NonNull.java:3:import java.lang.annotation.*;
+fixtures/abi-ref/uira/rt/NonNull.java:4:
+fixtures/abi-ref/uira/rt/NonNull.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/abi-ref/uira/rt/NonNull.java:6:@Target(ElementType.TYPE_USE)
+fixtures/abi-ref/uira/rt/NonNull.java:7:public @interface NonNull {}
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:2:
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:3:/** Java handed null (or something else the contract forbids) to code that was promised otherwise. */
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:4:public final class BoundaryViolation extends Panic {
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:5:    public BoundaryViolation(String where) { super("broken contract at " + where); }
+fixtures/abi-ref/uira/rt/BoundaryViolation.java:6:}
+fixtures/abi-ref/uira/rt/Panic.java:1:package uira.rt;
+fixtures/abi-ref/uira/rt/Panic.java:2:
+fixtures/abi-ref/uira/rt/Panic.java:3:/** An unrecoverable error: an overflow, an index out of range, a broken contract. Keeps its stack trace. */
+fixtures/abi-ref/uira/rt/Panic.java:4:public class Panic extends RuntimeException {
+fixtures/abi-ref/uira/rt/Panic.java:5:    public Panic(String message) { super(message); }
+fixtures/abi-ref/uira/rt/Panic.java:6:}
+fixtures/java-callers/Check.java:1:/** A tiny assertion helper: no test framework is installed, and none is needed yet. */
+fixtures/java-callers/Check.java:2:final class Check {
+fixtures/java-callers/Check.java:3:    static int failures = 0;
+fixtures/java-callers/Check.java:4:    static int count = 0;
+fixtures/java-callers/Check.java:5:
+fixtures/java-callers/Check.java:6:    static void that(boolean condition, String what) {
+fixtures/java-callers/Check.java:7:        count++;
+fixtures/java-callers/Check.java:8:        if (!condition) {
+fixtures/java-callers/Check.java:9:            failures++;
+fixtures/java-callers/Check.java:10:            System.out.println("FAIL: " + what);
+fixtures/java-callers/Check.java:11:        }
+fixtures/java-callers/Check.java:12:    }
+fixtures/java-callers/Check.java:13:
+fixtures/java-callers/Check.java:14:    static <T extends Throwable> T throwsA(Class<T> type, Runnable action, String what) {
+fixtures/java-callers/Check.java:15:        count++;
+fixtures/java-callers/Check.java:16:        try {
+fixtures/java-callers/Check.java:17:            action.run();
+fixtures/java-callers/Check.java:18:        } catch (Throwable t) {
+fixtures/java-callers/Check.java:19:            if (type.isInstance(t)) return type.cast(t);
+fixtures/java-callers/Check.java:20:            failures++;
+fixtures/java-callers/Check.java:21:            System.out.println("FAIL: " + what + ": expected " + type.getSimpleName() + " but got " + t);
+fixtures/java-callers/Check.java:22:            return null;
+fixtures/java-callers/Check.java:23:        }
+fixtures/java-callers/Check.java:24:        failures++;
+fixtures/java-callers/Check.java:25:        System.out.println("FAIL: " + what + ": nothing was thrown");
+fixtures/java-callers/Check.java:26:        return null;
+fixtures/java-callers/Check.java:27:    }
+fixtures/java-callers/Check.java:28:
+fixtures/java-callers/Check.java:29:    static void finish(String name) {
+fixtures/java-callers/Check.java:30:        System.out.println(name + ": " + (count - failures) + "/" + count + " checks passed");
+fixtures/java-callers/Check.java:31:        if (failures > 0) System.exit(1);
+fixtures/java-callers/Check.java:32:    }
+fixtures/java-callers/Check.java:33:}
+fixtures/java-callers/CallUira.java:1:import fx.Callbacks;
+fixtures/java-callers/CallUira.java:2:import fx.Db;
+fixtures/java-callers/CallUira.java:3:import java.sql.SQLException;
+fixtures/java-callers/CallUira.java:4:import shop.Lookup;
+fixtures/java-callers/CallUira.java:5:import shop.Order;
+fixtures/java-callers/CallUira.java:6:import shop.OrdersFile;
+fixtures/java-callers/CallUira.java:7:import uira.rt.BoundaryViolation;
+fixtures/java-callers/CallUira.java:8:import uira.rt.Panic;
+fixtures/java-callers/CallUira.java:9:import uira.rt.Result;
+fixtures/java-callers/CallUira.java:10:import uira.rt.Unit;
+fixtures/java-callers/CallUira.java:11:
+fixtures/java-callers/CallUira.java:12:/** Java calling the ABI of ADR 0002 (the direction Java -> Uira). */
+fixtures/java-callers/CallUira.java:13:public final class CallUira {
+fixtures/java-callers/CallUira.java:14:    static Db<Order> returning(Order o) { return id -> o; }
+fixtures/java-callers/CallUira.java:15:
+fixtures/java-callers/CallUira.java:16:    public static void main(String[] args) throws Exception {
+fixtures/java-callers/CallUira.java:17:        Order ana = new Order(1, "Ana");
+fixtures/java-callers/CallUira.java:18:
+fixtures/java-callers/CallUira.java:19:        // Success: a Lookup inside an Ok.
+fixtures/java-callers/CallUira.java:20:        Result<Lookup, Throwable> found = OrdersFile.find(returning(ana), "1");
+fixtures/java-callers/CallUira.java:21:        Check.that(found.isOk(), "find returns Ok for a row");
+fixtures/java-callers/CallUira.java:22:        Check.that(found instanceof Result.Ok<Lookup, Throwable> ok && ok.value() instanceof Lookup.Found f && f.order().equals(ana),
+fixtures/java-callers/CallUira.java:23:                "the Ok holds Found(order)");
+fixtures/java-callers/CallUira.java:24:
+fixtures/java-callers/CallUira.java:25:        // The row is null: Missing, the singleton.
+fixtures/java-callers/CallUira.java:26:        Result<Lookup, Throwable> missing = OrdersFile.find(returning(null), "1");
+fixtures/java-callers/CallUira.java:27:        Check.that(((Result.Ok<Lookup, Throwable>) missing).value() == Lookup.Missing.INSTANCE, "a null row is Missing.INSTANCE");
+fixtures/java-callers/CallUira.java:28:
+fixtures/java-callers/CallUira.java:29:        // Invalid input is a value, not an exception.
+fixtures/java-callers/CallUira.java:30:        Result<Lookup, Throwable> bad = OrdersFile.find(returning(ana), "x");
+fixtures/java-callers/CallUira.java:31:        Check.that(((Result.Ok<Lookup, Throwable>) bad).value() instanceof Lookup.Invalid i && i.reason().equals("bad id: x"),
+fixtures/java-callers/CallUira.java:32:                "bad input is Invalid, inside an Ok");
+fixtures/java-callers/CallUira.java:33:
+fixtures/java-callers/CallUira.java:34:        // try[SQLException]: the same exception object, with its stack trace.
+fixtures/java-callers/CallUira.java:35:        SQLException boom = new SQLException("down");
+fixtures/java-callers/CallUira.java:36:        Result<Lookup, Throwable> failed = OrdersFile.find(id -> { throw boom; }, "1");
+fixtures/java-callers/CallUira.java:37:        Check.that(!failed.isOk(), "a thrown SQLException becomes Err");
+fixtures/java-callers/CallUira.java:38:        Check.that(((Result.Err<Lookup, Throwable>) failed).error() == boom, "Err holds the original exception object");
+fixtures/java-callers/CallUira.java:39:        Check.that(boom.getStackTrace().length > 0, "its stack trace is kept");
+fixtures/java-callers/CallUira.java:40:
+fixtures/java-callers/CallUira.java:41:        // Any other exception is not caught.
+fixtures/java-callers/CallUira.java:42:        IllegalStateException unexpected = new IllegalStateException("bug");
+fixtures/java-callers/CallUira.java:43:        Check.that(Check.throwsA(IllegalStateException.class, () -> OrdersFile.find(id -> { throw unexpected; }, "1"),
+fixtures/java-callers/CallUira.java:44:                "an unexpected exception propagates") == unexpected, "it propagates unchanged");
+fixtures/java-callers/CallUira.java:45:
+fixtures/java-callers/CallUira.java:46:        // `?`: the same Err object comes back, retyped, with nothing allocated.
+fixtures/java-callers/CallUira.java:47:        Result<String, Throwable> described = OrdersFile.describe(id -> { throw boom; }, "1");
+fixtures/java-callers/CallUira.java:48:        Check.that(((Result.Err<String, Throwable>) described).error() == boom, "describe forwards the Err");
+fixtures/java-callers/CallUira.java:49:        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(ana), "1")).value().equals("found 1"), "describe on success");
+fixtures/java-callers/CallUira.java:50:        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(null), "1")).value().equals("missing"), "describe on a null row");
+fixtures/java-callers/CallUira.java:51:
+fixtures/java-callers/CallUira.java:52:        // Java passes null into an API promised non-null: the boundary catches it before use.
+fixtures/java-callers/CallUira.java:53:        BoundaryViolation v = Check.throwsA(BoundaryViolation.class, () -> OrdersFile.find(returning(ana), null), "null argument");
+fixtures/java-callers/CallUira.java:54:        Check.that(v != null && v.getMessage().contains("OrdersFile.find.raw"), "the message names the broken contract");
+fixtures/java-callers/CallUira.java:55:        Check.throwsA(BoundaryViolation.class, () -> OrdersFile.find(null, "1"), "null db");
+fixtures/java-callers/CallUira.java:56:        Check.throwsA(Panic.class, () -> new Order(1, null), "a record rejects a null component, and it is a Panic");
+fixtures/java-callers/CallUira.java:57:
+fixtures/java-callers/CallUira.java:58:        // Exhaustive switch over the sealed class, without a default branch.
+fixtures/java-callers/CallUira.java:59:        Check.that(label(Lookup.Missing.INSTANCE).equals("missing"), "switch on Missing");
+fixtures/java-callers/CallUira.java:60:        Check.that(label(new Lookup.Found(ana)).equals("found 1"), "switch on Found");
+fixtures/java-callers/CallUira.java:61:        Check.that(label(new Lookup.Invalid("r")).equals("invalid r"), "switch on Invalid");
+fixtures/java-callers/CallUira.java:62:        Check.throwsA(NullPointerException.class, () -> label(null), "a null switch selector is Java's NPE, not ours");
+fixtures/java-callers/CallUira.java:63:
+fixtures/java-callers/CallUira.java:64:        // Records and variants have value semantics.
+fixtures/java-callers/CallUira.java:65:        Check.that(new Order(1, "Ana").equals(ana) && new Order(1, "Ana").hashCode() == ana.hashCode(), "record equality and hash");
+fixtures/java-callers/CallUira.java:66:        Check.that(new Lookup.Found(ana).equals(new Lookup.Found(new Order(1, "Ana"))), "variant equality");
+fixtures/java-callers/CallUira.java:67:        Check.that(ana.toString().equals("Order[id=1, customer=Ana]"), "record toString is Java's shape");
+fixtures/java-callers/CallUira.java:68:
+fixtures/java-callers/CallUira.java:69:        // A callback written in Uira style: it checks what Java passes in.
+fixtures/java-callers/CallUira.java:70:        Callbacks.Handler upper = in -> uira.rt.Boundary.nonNull(in, "handler.in").toUpperCase();
+fixtures/java-callers/CallUira.java:71:        Check.that(Callbacks.call(upper, "a").equals("A"), "a callback works with a normal argument");
+fixtures/java-callers/CallUira.java:72:        Check.throwsA(BoundaryViolation.class, () -> Callbacks.callWithNull(upper), "Java passes null into a Uira callback");
+fixtures/java-callers/CallUira.java:73:
+fixtures/java-callers/CallUira.java:74:        // The Unit singleton is a value.
+fixtures/java-callers/CallUira.java:75:        Check.that(Unit.INSTANCE == Unit.INSTANCE && Unit.INSTANCE.toString().equals("()"), "Unit.INSTANCE");
+fixtures/java-callers/CallUira.java:76:
+fixtures/java-callers/CallUira.java:77:        Check.finish("CallUira");
+fixtures/java-callers/CallUira.java:78:    }
+fixtures/java-callers/CallUira.java:79:
+fixtures/java-callers/CallUira.java:80:    static String label(Lookup l) {
+fixtures/java-callers/CallUira.java:81:        return switch (l) {
+fixtures/java-callers/CallUira.java:82:            case Lookup.Found f -> "found " + f.order().id();
+fixtures/java-callers/CallUira.java:83:            case Lookup.Missing m -> "missing";
+fixtures/java-callers/CallUira.java:84:            case Lookup.Invalid i -> "invalid " + i.reason();
+fixtures/java-callers/CallUira.java:85:        };
+fixtures/java-callers/CallUira.java:86:    }
+fixtures/java-callers/CallUira.java:87:}
+fixtures/java-lib/fx/Exceptions.java:1:package fx;
+fixtures/java-lib/fx/Exceptions.java:2:
+fixtures/java-lib/fx/Exceptions.java:3:import java.io.IOException;
+fixtures/java-lib/fx/Exceptions.java:4:
+fixtures/java-lib/fx/Exceptions.java:5:/** Exceptions as Java throws them. Identity and stack trace must survive. */
+fixtures/java-lib/fx/Exceptions.java:6:public final class Exceptions {
+fixtures/java-lib/fx/Exceptions.java:7:    private Exceptions() {}
+fixtures/java-lib/fx/Exceptions.java:8:
+fixtures/java-lib/fx/Exceptions.java:9:    public static final class AppException extends IOException {
+fixtures/java-lib/fx/Exceptions.java:10:        public AppException(String message, Throwable cause) { super(message, cause); }
+fixtures/java-lib/fx/Exceptions.java:11:    }
+fixtures/java-lib/fx/Exceptions.java:12:
+fixtures/java-lib/fx/Exceptions.java:13:    /** The last exception this class threw, so a test can compare identities. */
+fixtures/java-lib/fx/Exceptions.java:14:    public static volatile Throwable lastThrown;
+fixtures/java-lib/fx/Exceptions.java:15:
+fixtures/java-lib/fx/Exceptions.java:16:    public static void checked() throws IOException {
+fixtures/java-lib/fx/Exceptions.java:17:        throw remember(new IOException("checked"));
+fixtures/java-lib/fx/Exceptions.java:18:    }
+fixtures/java-lib/fx/Exceptions.java:19:
+fixtures/java-lib/fx/Exceptions.java:20:    public static void subclass() throws IOException {
+fixtures/java-lib/fx/Exceptions.java:21:        throw remember(new AppException("app", new IllegalStateException("cause")));
+fixtures/java-lib/fx/Exceptions.java:22:    }
+fixtures/java-lib/fx/Exceptions.java:23:
+fixtures/java-lib/fx/Exceptions.java:24:    public static void unchecked() {
+fixtures/java-lib/fx/Exceptions.java:25:        throw remember(new IllegalArgumentException("unchecked"));
+fixtures/java-lib/fx/Exceptions.java:26:    }
+fixtures/java-lib/fx/Exceptions.java:27:
+fixtures/java-lib/fx/Exceptions.java:28:    public static void error() {
+fixtures/java-lib/fx/Exceptions.java:29:        throw remember(new AssertionError("error"));
+fixtures/java-lib/fx/Exceptions.java:30:    }
+fixtures/java-lib/fx/Exceptions.java:31:
+fixtures/java-lib/fx/Exceptions.java:32:    public static int fine() { return 1; }
+fixtures/java-lib/fx/Exceptions.java:33:
+fixtures/java-lib/fx/Exceptions.java:34:    private static <T extends Throwable> T remember(T t) {
+fixtures/java-lib/fx/Exceptions.java:35:        lastThrown = t;
+fixtures/java-lib/fx/Exceptions.java:36:        return t;
+fixtures/java-lib/fx/Exceptions.java:37:    }
+fixtures/java-lib/fx/Exceptions.java:38:}
+fixtures/java-lib/fx/Wildcards.java:1:package fx;
+fixtures/java-lib/fx/Wildcards.java:2:
+fixtures/java-lib/fx/Wildcards.java:3:import java.util.*;
+fixtures/java-lib/fx/Wildcards.java:4:
+fixtures/java-lib/fx/Wildcards.java:5:/** Generics as Java uses them: wildcards, bounded types, capture. */
+fixtures/java-lib/fx/Wildcards.java:6:public final class Wildcards {
+fixtures/java-lib/fx/Wildcards.java:7:    private Wildcards() {}
+fixtures/java-lib/fx/Wildcards.java:8:
+fixtures/java-lib/fx/Wildcards.java:9:    /** Uira: `List[out Number]`, read-only for us. */
+fixtures/java-lib/fx/Wildcards.java:10:    public static List<? extends Number> numbers() { return List.of(1, 2.5, 3L); }
+fixtures/java-lib/fx/Wildcards.java:11:
+fixtures/java-lib/fx/Wildcards.java:12:    /** Uira: `List[in Int]`, write-only for us. */
+fixtures/java-lib/fx/Wildcards.java:13:    public static void fill(List<? super Integer> sink) { sink.add(7); }
+fixtures/java-lib/fx/Wildcards.java:14:
+fixtures/java-lib/fx/Wildcards.java:15:    /** Uira: `List[out Any?]`. */
+fixtures/java-lib/fx/Wildcards.java:16:    public static List<?> anything() { return Arrays.asList("s", 1, null); }
+fixtures/java-lib/fx/Wildcards.java:17:
+fixtures/java-lib/fx/Wildcards.java:18:    /** Capture: the wildcard is captured by a helper. */
+fixtures/java-lib/fx/Wildcards.java:19:    public static void swapFirstTwo(List<?> list) { swapHelper(list); }
+fixtures/java-lib/fx/Wildcards.java:20:
+fixtures/java-lib/fx/Wildcards.java:21:    private static <T> void swapHelper(List<T> list) {
+fixtures/java-lib/fx/Wildcards.java:22:        T first = list.get(0);
+fixtures/java-lib/fx/Wildcards.java:23:        list.set(0, list.get(1));
+fixtures/java-lib/fx/Wildcards.java:24:        list.set(1, first);
+fixtures/java-lib/fx/Wildcards.java:25:    }
+fixtures/java-lib/fx/Wildcards.java:26:
+fixtures/java-lib/fx/Wildcards.java:27:    /** A bounded generic method with a recursive bound. */
+fixtures/java-lib/fx/Wildcards.java:28:    public static <T extends Comparable<? super T>> T max(Collection<? extends T> items) {
+fixtures/java-lib/fx/Wildcards.java:29:        Iterator<? extends T> it = items.iterator();
+fixtures/java-lib/fx/Wildcards.java:30:        T best = it.next();
+fixtures/java-lib/fx/Wildcards.java:31:        while (it.hasNext()) {
+fixtures/java-lib/fx/Wildcards.java:32:            T next = it.next();
+fixtures/java-lib/fx/Wildcards.java:33:            if (next.compareTo(best) > 0) best = next;
+fixtures/java-lib/fx/Wildcards.java:34:        }
+fixtures/java-lib/fx/Wildcards.java:35:        return best;
+fixtures/java-lib/fx/Wildcards.java:36:    }
+fixtures/java-lib/fx/Wildcards.java:37:
+fixtures/java-lib/fx/Wildcards.java:38:    /** A raw type, which Java still allows. Uira must refuse or treat it as `List[Any?]`. */
+fixtures/java-lib/fx/Wildcards.java:39:    @SuppressWarnings({"rawtypes", "unchecked"})
+fixtures/java-lib/fx/Wildcards.java:40:    public static List raw() { return new ArrayList(Arrays.asList("a", 1)); }
+fixtures/java-lib/fx/Wildcards.java:41:}
+fixtures/java-lib/fx/NullReturns.java:1:package fx;
+fixtures/java-lib/fx/NullReturns.java:2:
+fixtures/java-lib/fx/NullReturns.java:3:import java.util.*;
+fixtures/java-lib/fx/NullReturns.java:4:
+fixtures/java-lib/fx/NullReturns.java:5:/** Every way a Java method can hand a null to code that was promised none. */
+fixtures/java-lib/fx/NullReturns.java:6:public final class NullReturns {
+fixtures/java-lib/fx/NullReturns.java:7:    private NullReturns() {}
+fixtures/java-lib/fx/NullReturns.java:8:
+fixtures/java-lib/fx/NullReturns.java:9:    /** Unannotated: Uira must see `?String`. */
+fixtures/java-lib/fx/NullReturns.java:10:    public static String unannotated() { return null; }
+fixtures/java-lib/fx/NullReturns.java:11:
+fixtures/java-lib/fx/NullReturns.java:12:    /** Annotated non-null and honest. Uira may see `String`; the boundary still checks. */
+fixtures/java-lib/fx/NullReturns.java:13:    public static @NonNull String honest() { return "ok"; }
+fixtures/java-lib/fx/NullReturns.java:14:
+fixtures/java-lib/fx/NullReturns.java:15:    /** Annotated non-null and lying: the boundary check must catch it. */
+fixtures/java-lib/fx/NullReturns.java:16:    public static @NonNull String lying() { return null; }
+fixtures/java-lib/fx/NullReturns.java:17:
+fixtures/java-lib/fx/NullReturns.java:18:    /** Annotated nullable: Uira must see `?String`. */
+fixtures/java-lib/fx/NullReturns.java:19:    public static @Nullable String declaredNullable() { return null; }
+fixtures/java-lib/fx/NullReturns.java:20:
+fixtures/java-lib/fx/NullReturns.java:21:    /** The list is fine; one element is null. Reading element 1 as `String` must fail. */
+fixtures/java-lib/fx/NullReturns.java:22:    public static List<String> listWithNull() { return Arrays.asList("a", null, "c"); }
+fixtures/java-lib/fx/NullReturns.java:23:
+fixtures/java-lib/fx/NullReturns.java:24:    /** An array with a null element. */
+fixtures/java-lib/fx/NullReturns.java:25:    public static String[] arrayWithNull() { return new String[] {"a", null}; }
+fixtures/java-lib/fx/NullReturns.java:26:
+fixtures/java-lib/fx/NullReturns.java:27:    /** A map with a null value. */
+fixtures/java-lib/fx/NullReturns.java:28:    public static Map<String, String> mapWithNullValue() {
+fixtures/java-lib/fx/NullReturns.java:29:        Map<String, String> m = new LinkedHashMap<>();
+fixtures/java-lib/fx/NullReturns.java:30:        m.put("k", null);
+fixtures/java-lib/fx/NullReturns.java:31:        return m;
+fixtures/java-lib/fx/NullReturns.java:32:    }
+fixtures/java-lib/fx/NullReturns.java:33:
+fixtures/java-lib/fx/NullReturns.java:34:    /** A mutable list that Java code can poison after Uira has seen it. */
+fixtures/java-lib/fx/NullReturns.java:35:    public static final List<String> SHARED = new ArrayList<>(List.of("x"));
+fixtures/java-lib/fx/NullReturns.java:36:
+fixtures/java-lib/fx/NullReturns.java:37:    /** A public field that is null until someone sets it. */
+fixtures/java-lib/fx/NullReturns.java:38:    public static String field = null;
+fixtures/java-lib/fx/NullReturns.java:39:
+fixtures/java-lib/fx/NullReturns.java:40:    /** A parameter that accepts null on purpose. */
+fixtures/java-lib/fx/NullReturns.java:41:    public static String orDefault(@Nullable String s) { return s == null ? "default" : s; }
+fixtures/java-lib/fx/NullReturns.java:42:
+fixtures/java-lib/fx/NullReturns.java:43:    /** A parameter that does not accept null (unannotated, throws NPE). */
+fixtures/java-lib/fx/NullReturns.java:44:    public static int length(String s) { return s.length(); }
+fixtures/java-lib/fx/NullReturns.java:45:}
+fixtures/java-lib/fx/Callbacks.java:1:package fx;
+fixtures/java-lib/fx/Callbacks.java:2:
+fixtures/java-lib/fx/Callbacks.java:3:import java.util.function.*;
+fixtures/java-lib/fx/Callbacks.java:4:
+fixtures/java-lib/fx/Callbacks.java:5:/** Java calling back into code that Uira wrote. */
+fixtures/java-lib/fx/Callbacks.java:6:public final class Callbacks {
+fixtures/java-lib/fx/Callbacks.java:7:    private Callbacks() {}
+fixtures/java-lib/fx/Callbacks.java:8:
+fixtures/java-lib/fx/Callbacks.java:9:    public interface Handler {
+fixtures/java-lib/fx/Callbacks.java:10:        String handle(String input);
+fixtures/java-lib/fx/Callbacks.java:11:    }
+fixtures/java-lib/fx/Callbacks.java:12:
+fixtures/java-lib/fx/Callbacks.java:13:    /** Passes the argument through, and hands the callback's result back (it may be null). */
+fixtures/java-lib/fx/Callbacks.java:14:    public static String call(Handler h, String arg) { return h.handle(arg); }
+fixtures/java-lib/fx/Callbacks.java:15:
+fixtures/java-lib/fx/Callbacks.java:16:    /** Java passes null as the argument: a Uira callback declared `(String) -> String` must not see it as a String. */
+fixtures/java-lib/fx/Callbacks.java:17:    public static String callWithNull(Handler h) { return h.handle(null); }
+fixtures/java-lib/fx/Callbacks.java:18:
+fixtures/java-lib/fx/Callbacks.java:19:    public static String fromSupplier(Supplier<String> s) { return s.get(); }
+fixtures/java-lib/fx/Callbacks.java:20:
+fixtures/java-lib/fx/Callbacks.java:21:    /** Applies the function to every element; the elements may include null. */
+fixtures/java-lib/fx/Callbacks.java:22:    public static int count(Iterable<String> items, Function<String, Integer> f) {
+fixtures/java-lib/fx/Callbacks.java:23:        int total = 0;
+fixtures/java-lib/fx/Callbacks.java:24:        for (String s : items) total += f.apply(s);
+fixtures/java-lib/fx/Callbacks.java:25:        return total;
+fixtures/java-lib/fx/Callbacks.java:26:    }
+fixtures/java-lib/fx/Callbacks.java:27:
+fixtures/java-lib/fx/Callbacks.java:28:    /** A callback that throws is passed through unchanged. */
+fixtures/java-lib/fx/Callbacks.java:29:    public static void run(Runnable r) { r.run(); }
+fixtures/java-lib/fx/Callbacks.java:30:}
+fixtures/java-lib/fx/Constructors.java:1:package fx;
+fixtures/java-lib/fx/Constructors.java:2:
+fixtures/java-lib/fx/Constructors.java:3:/** A superclass constructor that calls an overridable method before the subclass has initialised its fields. */
+fixtures/java-lib/fx/Constructors.java:4:public abstract class Constructors {
+fixtures/java-lib/fx/Constructors.java:5:    /** What the override saw. */
+fixtures/java-lib/fx/Constructors.java:6:    public static volatile String observed = "not run";
+fixtures/java-lib/fx/Constructors.java:7:
+fixtures/java-lib/fx/Constructors.java:8:    protected Constructors() {
+fixtures/java-lib/fx/Constructors.java:9:        init();
+fixtures/java-lib/fx/Constructors.java:10:    }
+fixtures/java-lib/fx/Constructors.java:11:
+fixtures/java-lib/fx/Constructors.java:12:    protected abstract void init();
+fixtures/java-lib/fx/Constructors.java:13:
+fixtures/java-lib/fx/Constructors.java:14:    /** A mutable bean as persistence frameworks want it: no-arg constructor, setters. */
+fixtures/java-lib/fx/Constructors.java:15:    public static class Bean {
+fixtures/java-lib/fx/Constructors.java:16:        private String name;
+fixtures/java-lib/fx/Constructors.java:17:
+fixtures/java-lib/fx/Constructors.java:18:        public Bean() {}
+fixtures/java-lib/fx/Constructors.java:19:
+fixtures/java-lib/fx/Constructors.java:20:        public String getName() { return name; }
+fixtures/java-lib/fx/Constructors.java:21:
+fixtures/java-lib/fx/Constructors.java:22:        public void setName(String name) { this.name = name; }
+fixtures/java-lib/fx/Constructors.java:23:    }
+fixtures/java-lib/fx/Constructors.java:24:}
+fixtures/java-lib/fx/Db.java:1:package fx;
+fixtures/java-lib/fx/Db.java:2:
+fixtures/java-lib/fx/Db.java:3:import java.sql.SQLException;
+fixtures/java-lib/fx/Db.java:4:
+fixtures/java-lib/fx/Db.java:5:/** A repository as Java libraries write it: the result may be null, and the call may throw a checked exception. */
+fixtures/java-lib/fx/Db.java:6:public interface Db<T> {
+fixtures/java-lib/fx/Db.java:7:    /** @return the row, or null when there is none (no annotation says so). */
+fixtures/java-lib/fx/Db.java:8:    T find(long id) throws SQLException;
+fixtures/java-lib/fx/Db.java:9:}
+fixtures/java-lib/fx/NonNull.java:1:package fx;
+fixtures/java-lib/fx/NonNull.java:2:
+fixtures/java-lib/fx/NonNull.java:3:import java.lang.annotation.*;
+fixtures/java-lib/fx/NonNull.java:4:
+fixtures/java-lib/fx/NonNull.java:5:@Retention(RetentionPolicy.RUNTIME)
+fixtures/java-lib/fx/NonNull.java:6:@Target({ElementType.METHOD, ElementType.PARAMETER, ElementType.FIELD, ElementType.TYPE_USE})
+fixtures/java-lib/fx/NonNull.java:7:public @interface NonNull {}
+fixtures/java-lib/fx/Nullable.java:1:package fx;
+fixtures/java-lib/fx/Nullable.java:2:
+fixtures/java-lib/fx/Nullable.java:3:import java.lang.annotation.*;
+fixtures/java-lib/fx/Nullable.java:4:
+fixtures/java-lib/fx/Nullable.java:5:/** A nullness annotation the compiler is expected to recognise (stands for JSpecify, JetBrains and the like). */
+fixtures/java-lib/fx/Nullable.java:6:@Retention(RetentionPolicy.RUNTIME)
+fixtures/java-lib/fx/Nullable.java:7:@Target({ElementType.METHOD, ElementType.PARAMETER, ElementType.FIELD, ElementType.TYPE_USE})
+fixtures/java-lib/fx/Nullable.java:8:public @interface Nullable {}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat fixtures/java-callers/Check.java fixtures/java-callers/Hazards.java fixtures/java-callers/CallUira.java fixtures/abi-ref/uira/rt/NonNull.java fixtures/abi-ref/uira/rt/Panic.java fixtures/abi-ref/uira/rt/BoundaryViolation.java' in /home/hope/Documents/projects/uira-m0-fixtures
+ succeeded in 0ms:
+/** A tiny assertion helper: no test framework is installed, and none is needed yet. */
+final class Check {
+    static int failures = 0;
+    static int count = 0;
+
+    static void that(boolean condition, String what) {
+        count++;
+        if (!condition) {
+            failures++;
+            System.out.println("FAIL: " + what);
+        }
+    }
+
+    static <T extends Throwable> T throwsA(Class<T> type, Runnable action, String what) {
+        count++;
+        try {
+            action.run();
+        } catch (Throwable t) {
+            if (type.isInstance(t)) return type.cast(t);
+            failures++;
+            System.out.println("FAIL: " + what + ": expected " + type.getSimpleName() + " but got " + t);
+            return null;
+        }
+        failures++;
+        System.out.println("FAIL: " + what + ": nothing was thrown");
+        return null;
+    }
+
+    static void finish(String name) {
+        System.out.println(name + ": " + (count - failures) + "/" + count + " checks passed");
+        if (failures > 0) System.exit(1);
+    }
+}
+import fx.*;
+import java.io.IOException;
+import java.util.*;
+import uira.rt.Boundary;
+import uira.rt.BoundaryViolation;
+
+/**
+ * Direction Uira -> Java. Each block is what the generated code must do for a call into the hostile library
+ * (`fixtures/java-lib`), written by hand with the runtime's `Boundary`. When the compiler exists, the same scenarios
+ * are written in Uira and must behave the same.
+ */
+public final class Hazards {
+    public static void main(String[] args) {
+        // Unannotated and annotated returns.
+        Check.that(NullReturns.unannotated() == null, "an unannotated return can be null: Uira must type it ?String");
+        Check.that(NullReturns.declaredNullable() == null, "a @Nullable return: ?String");
+        Check.that(Boundary.nonNull(NullReturns.honest(), "NullReturns.honest").equals("ok"), "an honest @NonNull return passes the check");
+        BoundaryViolation lie = Check.throwsA(BoundaryViolation.class,
+                () -> Boundary.nonNull(NullReturns.lying(), "fx.NullReturns.lying"), "a lying @NonNull return");
+        Check.that(lie != null && lie.getMessage().contains("NullReturns.lying"), "the violation names the Java member");
+
+        // Elements of containers: the container is fine, the element is not.
+        List<String> list = NullReturns.listWithNull();
+        Check.that(Boundary.nonNull(list.get(0), "listWithNull[0]").equals("a"), "element 0 reads as String");
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(list.get(1), "fx.NullReturns.listWithNull[1]"), "element 1 is null");
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(NullReturns.arrayWithNull()[1], "arrayWithNull[1]"), "array element");
+        Check.throwsA(BoundaryViolation.class,
+                () -> Boundary.nonNull(NullReturns.mapWithNullValue().get("k"), "mapWithNullValue[k]"), "map value");
+
+        // A view over a Java list is live: Java can poison it after Uira looked.
+        List<String> view = NullReturns.SHARED;
+        Check.that(Boundary.nonNull(view.get(0), "SHARED[0]").equals("x"), "the shared list reads fine at first");
+        view.add(null);
+        Check.throwsA(BoundaryViolation.class, () -> Boundary.nonNull(view.get(1), "SHARED[1]"), "...and a later null is caught on read");
+
+        // Public mutable field.
+        Check.that(NullReturns.field == null, "a public field can be null: Uira must type it ?String");
+
+        // Parameters: a nullable one accepts none; the other throws if given null.
+        Check.that(NullReturns.orDefault(null).equals("default"), "a @Nullable parameter accepts none");
+        Check.throwsA(NullPointerException.class, () -> NullReturns.length(null), "an unannotated parameter rejects null: Uira must not pass ?T");
+
+        // Callbacks: Java passes null; the Uira handler must see a boundary violation, not a null String.
+        Check.that(Callbacks.fromSupplier(() -> "s").equals("s"), "a supplier written in Uira");
+        Check.that(Callbacks.count(Arrays.asList("a", "bb"), String::length) == 3, "a function over elements");
+        Check.throwsA(NullPointerException.class, () -> Callbacks.count(Arrays.asList("a", null), String::length), "a null element reaches an unguarded callback");
+        RuntimeException thrown = new RuntimeException("from the callback");
+        Check.that(Check.throwsA(RuntimeException.class, () -> Callbacks.run(() -> { throw thrown; }), "a callback that throws") == thrown,
+                "a throwing callback passes through Java unchanged");
+
+        // Wildcards and capture.
+        List<? extends Number> numbers = Wildcards.numbers();
+        double sum = 0;
+        for (Number n : numbers) sum += Boundary.nonNull(n, "numbers[i]").doubleValue();
+        Check.that(sum == 6.5, "List[out Number] reads as Number");
+        List<Number> sink = new ArrayList<>();
+        Wildcards.fill(sink);
+        Check.that(sink.equals(List.of(7)), "List[in Int] accepts an Int (and nothing can be read back as Int)");
+        List<?> anything = Wildcards.anything();
+        Check.that(anything.size() == 3 && anything.get(2) == null, "List[out Any?]: reads give ?Any");
+        List<String> pair = new ArrayList<>(List.of("a", "b"));
+        Wildcards.swapFirstTwo(pair);
+        Check.that(pair.equals(List.of("b", "a")), "a wildcard captured by a Java helper");
+        Check.that(Wildcards.max(List.of(3, 9, 4)) == 9, "a recursive bound: T extends Comparable<? super T>");
+        @SuppressWarnings("rawtypes") List raw = Wildcards.raw();
+        Check.that(raw.size() == 2, "a raw type exists: Uira must read it as List[Any?] or refuse it with an error");
+
+        // Exceptions: identity and stack trace survive a try[E].
+        IOException io = Check.throwsA(IOException.class, () -> sneaky(Exceptions::checked), "checked");
+        Check.that(io == Exceptions.lastThrown, "the IOException caught is the one thrown");
+        Check.that(io != null && io.getStackTrace()[0].getMethodName().equals("checked"), "its stack trace starts where Java threw it");
+        IOException app = Check.throwsA(IOException.class, () -> sneaky(Exceptions::subclass), "subclass");
+        Check.that(app instanceof Exceptions.AppException && app.getCause() instanceof IllegalStateException, "a subclass is caught by try[IOException], cause kept");
+        Check.that(Check.throwsA(IllegalArgumentException.class, Exceptions::unchecked, "unchecked") == Exceptions.lastThrown, "an unchecked exception is not an IOException: it propagates");
+        Check.that(Check.throwsA(AssertionError.class, Exceptions::error, "error") == Exceptions.lastThrown, "an Error propagates");
+
+        // Constructors: the hazard Uira must prevent by setting fields before calling super.
+        class Sub extends Constructors {
+            final String name = String.valueOf("set");  // not a constant, so javac cannot inline it
+            @Override protected void init() { observed = String.valueOf(name); }
+        }
+        new Sub();
+        Check.that(Constructors.observed.equals("null"),
+                "HAZARD: a superclass constructor calling an override sees the subclass field as null (javac initialises fields after super())");
+        Constructors.Bean bean = new Constructors.Bean();
+        Check.that(bean.getName() == null, "a bean is null until its setter runs: a Uira class meant for frameworks needs ?String or a constructor");
+
+        Check.finish("Hazards");
+    }
+
+    interface Throwing { void run() throws Exception; }
+
+    /** Runs an action that declares a checked exception, rethrowing without wrapping, as bytecode can. */
+    static void sneaky(Throwing action) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            Hazards.<RuntimeException>rethrow(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static <E extends Throwable> void rethrow(Throwable t) throws E { throw (E) t; }
+}
+import fx.Callbacks;
+import fx.Db;
+import java.sql.SQLException;
+import shop.Lookup;
+import shop.Order;
+import shop.OrdersFile;
+import uira.rt.BoundaryViolation;
+import uira.rt.Panic;
+import uira.rt.Result;
+import uira.rt.Unit;
+
+/** Java calling the ABI of ADR 0002 (the direction Java -> Uira). */
+public final class CallUira {
+    static Db<Order> returning(Order o) { return id -> o; }
+
+    public static void main(String[] args) throws Exception {
+        Order ana = new Order(1, "Ana");
+
+        // Success: a Lookup inside an Ok.
+        Result<Lookup, Throwable> found = OrdersFile.find(returning(ana), "1");
+        Check.that(found.isOk(), "find returns Ok for a row");
+        Check.that(found instanceof Result.Ok<Lookup, Throwable> ok && ok.value() instanceof Lookup.Found f && f.order().equals(ana),
+                "the Ok holds Found(order)");
+
+        // The row is null: Missing, the singleton.
+        Result<Lookup, Throwable> missing = OrdersFile.find(returning(null), "1");
+        Check.that(((Result.Ok<Lookup, Throwable>) missing).value() == Lookup.Missing.INSTANCE, "a null row is Missing.INSTANCE");
+
+        // Invalid input is a value, not an exception.
+        Result<Lookup, Throwable> bad = OrdersFile.find(returning(ana), "x");
+        Check.that(((Result.Ok<Lookup, Throwable>) bad).value() instanceof Lookup.Invalid i && i.reason().equals("bad id: x"),
+                "bad input is Invalid, inside an Ok");
+
+        // try[SQLException]: the same exception object, with its stack trace.
+        SQLException boom = new SQLException("down");
+        Result<Lookup, Throwable> failed = OrdersFile.find(id -> { throw boom; }, "1");
+        Check.that(!failed.isOk(), "a thrown SQLException becomes Err");
+        Check.that(((Result.Err<Lookup, Throwable>) failed).error() == boom, "Err holds the original exception object");
+        Check.that(boom.getStackTrace().length > 0, "its stack trace is kept");
+
+        // Any other exception is not caught.
+        IllegalStateException unexpected = new IllegalStateException("bug");
+        Check.that(Check.throwsA(IllegalStateException.class, () -> OrdersFile.find(id -> { throw unexpected; }, "1"),
+                "an unexpected exception propagates") == unexpected, "it propagates unchanged");
+
+        // `?`: the same Err object comes back, retyped, with nothing allocated.
+        Result<String, Throwable> described = OrdersFile.describe(id -> { throw boom; }, "1");
+        Check.that(((Result.Err<String, Throwable>) described).error() == boom, "describe forwards the Err");
+        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(ana), "1")).value().equals("found 1"), "describe on success");
+        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(null), "1")).value().equals("missing"), "describe on a null row");
+
+        // Java passes null into an API promised non-null: the boundary catches it before use.
+        BoundaryViolation v = Check.throwsA(BoundaryViolation.class, () -> OrdersFile.find(returning(ana), null), "null argument");
+        Check.that(v != null && v.getMessage().contains("OrdersFile.find.raw"), "the message names the broken contract");
+        Check.throwsA(BoundaryViolation.class, () -> OrdersFile.find(null, "1"), "null db");
+        Check.throwsA(Panic.class, () -> new Order(1, null), "a record rejects a null component, and it is a Panic");
+
+        // Exhaustive switch over the sealed class, without a default branch.
+        Check.that(label(Lookup.Missing.INSTANCE).equals("missing"), "switch on Missing");
+        Check.that(label(new Lookup.Found(ana)).equals("found 1"), "switch on Found");
+        Check.that(label(new Lookup.Invalid("r")).equals("invalid r"), "switch on Invalid");
+        Check.throwsA(NullPointerException.class, () -> label(null), "a null switch selector is Java's NPE, not ours");
+
+        // Records and variants have value semantics.
+        Check.that(new Order(1, "Ana").equals(ana) && new Order(1, "Ana").hashCode() == ana.hashCode(), "record equality and hash");
+        Check.that(new Lookup.Found(ana).equals(new Lookup.Found(new Order(1, "Ana"))), "variant equality");
+        Check.that(ana.toString().equals("Order[id=1, customer=Ana]"), "record toString is Java's shape");
+
+        // A callback written in Uira style: it checks what Java passes in.
+        Callbacks.Handler upper = in -> uira.rt.Boundary.nonNull(in, "handler.in").toUpperCase();
+        Check.that(Callbacks.call(upper, "a").equals("A"), "a callback works with a normal argument");
+        Check.throwsA(BoundaryViolation.class, () -> Callbacks.callWithNull(upper), "Java passes null into a Uira callback");
+
+        // The Unit singleton is a value.
+        Check.that(Unit.INSTANCE == Unit.INSTANCE && Unit.INSTANCE.toString().equals("()"), "Unit.INSTANCE");
+
+        Check.finish("CallUira");
+    }
+
+    static String label(Lookup l) {
+        return switch (l) {
+            case Lookup.Found f -> "found " + f.order().id();
+            case Lookup.Missing m -> "missing";
+            case Lookup.Invalid i -> "invalid " + i.reason();
+        };
+    }
+}
+package uira.rt;
+
+import java.lang.annotation.*;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE_USE)
+public @interface NonNull {}
+package uira.rt;
+
+/** An unrecoverable error: an overflow, an index out of range, a broken contract. Keeps its stack trace. */
+public class Panic extends RuntimeException {
+    public Panic(String message) { super(message); }
+}
+package uira.rt;
+
+/** Java handed null (or something else the contract forbids) to code that was promised otherwise. */
+public final class BoundaryViolation extends Panic {
+    public BoundaryViolation(String where) { super("broken contract at " + where); }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Field.html
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The suite demonstrates Java behavior, but several checks cannot detect missing Uira protections. Review only: I did not rerun the write-producing build in this read-only session.
+
+Eight additions, in priority order. Sketches omit imports/helpers. **All hostile Java producers are testable with javac now; automatic checks, imported types and rejection diagnostics require Uira.**
+
+1. **GenericNull** — `Db<T>` already covers nullable generic returns; non-null substitution is missing.
+```java
+class Box<T> { @NonNull T get() { return null; } }
+Box<String> b = new Box<>();
+String s = b.get();
+```
+Expected: `BoundaryViolation` before null becomes a Uira `String`; also exercise `new Result.Ok<String,Throwable>(null)`.
+
+2. **DefaultBridgeNull** — cover inherited defaults, covariant overrides and erased dispatch.
+```java
+interface G<T> { default @NonNull T get() { return null; } }
+class S implements G<String> { public String get() { return null; } }
+G<String> a = new G<>() {}, b = new S();
+```
+Expected: calls through both interface and concrete receivers preserve the non-null contract and check results.
+
+3. **NullOptional**
+```java
+static @NonNull Optional<String> get() { return null; }
+Optional<String> x = get();
+x.orElse("fallback");
+```
+Expected: boundary violation, not empty Optional, fallback, or incidental NPE.
+
+4. **VarargsAndBoxing**
+```java
+static void take(String... xs) {}
+take((String[]) null); take((String) null);
+int[] a = {0}; Integer[] b = {null};
+```
+Expected: distinguish null array from null element; check boxed elements before unboxing; preserve primitive arrays.
+
+5. **InitializationEscape**
+```java
+static String observed = read(), value = "set";
+static String read() { return value; }
+class Inner { String readOuter() { return value; } }
+```
+Expected: reject/guard premature non-null reads. Extend with an outer constructor publishing `new Inner()` before instance-field initialization. Static reentrancy can expose default nulls. ([JLS §12](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html))
+
+6. **DeserializeNull**
+```java
+class S implements Serializable {
+  transient String value = new String("set");
+}
+```
+Round-trip `S`; expected: validate/reject or check reads, since deserialization skips its constructor and leaves `value` null. Records need a separate control: their canonical constructor runs. ([Serialization specification](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html))
+
+7. **PoisonFinal**
+```java
+var f = Lookup.Found.class.getDeclaredField("order");
+f.setAccessible(true);
+f.set(found, null);
+```
+Expected: checked access or an explicit exclusion from the guarantee. Ordinary instance-final fields differ from record finals, whose reflective mutation is prohibited. ([Field API](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Field.html))
+
+8. **RuneBoundary**
+```java
+char surrogate = '\uD800';
+@Rune int invalid = 0x110000;
+List<@Rune Integer> runes = Arrays.asList(null, 0xD800);
+```
+Expected: preserve Java `char`; reject invalid Unicode scalars and null boxed Runes.
+
+Finalizer resurrection also deserves coverage, but GC-triggered finalization is nondeterministic; direct invocation cannot prove that lifecycle. ([JLS §12.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.6))
+
+Existing false assurances:
+
+- **CallUira:48:** `"describe forwards the Err"` checks `.error() == boom`, not Err identity; allocating another Err passes.
+- **CallUira:39:** `boom.getStackTrace().length > 0` permits a replaced trace; compare a saved trace.
+- **Hazards:46:** `"a null element reaches an unguarded callback"` correctly demonstrates Java failure, but needs a guarded counterpart expecting `BoundaryViolation`.
+- **Hazards:89:** `Constructors.observed.equals("null")` is a negative control, not the future compiler acceptance condition.
+- ABI-reference classes use none of the nullness/Rune markers; no jar-only metadata round trip exists.
+
+`Check.throwsA` rejects wrong types and missing exceptions; subclasses intentionally pass. Broad expectations can mask wrong causes; use exact types, identity and location where relevant.
+
+Makefile/CI: no evident clean Ubuntu/JDK21 blocker. Local builds additionally need make/POSIX utilities and matching `java`/`javac`. One combined compilation never tests jar-only consumption.
+
+**BLOCKING**
+- Err identity assertion; missing metadata round trip; separate hazard controls from compiler acceptance tests.
+
+**NON-BLOCKING**
+- Add the eight fixtures; explicitly scope reflective mutation and finalizer guarantees.
+hook: Stop
+hook: Stop Completed
+tokens used
+39,888
+The suite demonstrates Java behavior, but several checks cannot detect missing Uira protections. Review only: I did not rerun the write-producing build in this read-only session.
+
+Eight additions, in priority order. Sketches omit imports/helpers. **All hostile Java producers are testable with javac now; automatic checks, imported types and rejection diagnostics require Uira.**
+
+1. **GenericNull** — `Db<T>` already covers nullable generic returns; non-null substitution is missing.
+```java
+class Box<T> { @NonNull T get() { return null; } }
+Box<String> b = new Box<>();
+String s = b.get();
+```
+Expected: `BoundaryViolation` before null becomes a Uira `String`; also exercise `new Result.Ok<String,Throwable>(null)`.
+
+2. **DefaultBridgeNull** — cover inherited defaults, covariant overrides and erased dispatch.
+```java
+interface G<T> { default @NonNull T get() { return null; } }
+class S implements G<String> { public String get() { return null; } }
+G<String> a = new G<>() {}, b = new S();
+```
+Expected: calls through both interface and concrete receivers preserve the non-null contract and check results.
+
+3. **NullOptional**
+```java
+static @NonNull Optional<String> get() { return null; }
+Optional<String> x = get();
+x.orElse("fallback");
+```
+Expected: boundary violation, not empty Optional, fallback, or incidental NPE.
+
+4. **VarargsAndBoxing**
+```java
+static void take(String... xs) {}
+take((String[]) null); take((String) null);
+int[] a = {0}; Integer[] b = {null};
+```
+Expected: distinguish null array from null element; check boxed elements before unboxing; preserve primitive arrays.
+
+5. **InitializationEscape**
+```java
+static String observed = read(), value = "set";
+static String read() { return value; }
+class Inner { String readOuter() { return value; } }
+```
+Expected: reject/guard premature non-null reads. Extend with an outer constructor publishing `new Inner()` before instance-field initialization. Static reentrancy can expose default nulls. ([JLS §12](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html))
+
+6. **DeserializeNull**
+```java
+class S implements Serializable {
+  transient String value = new String("set");
+}
+```
+Round-trip `S`; expected: validate/reject or check reads, since deserialization skips its constructor and leaves `value` null. Records need a separate control: their canonical constructor runs. ([Serialization specification](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html))
+
+7. **PoisonFinal**
+```java
+var f = Lookup.Found.class.getDeclaredField("order");
+f.setAccessible(true);
+f.set(found, null);
+```
+Expected: checked access or an explicit exclusion from the guarantee. Ordinary instance-final fields differ from record finals, whose reflective mutation is prohibited. ([Field API](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Field.html))
+
+8. **RuneBoundary**
+```java
+char surrogate = '\uD800';
+@Rune int invalid = 0x110000;
+List<@Rune Integer> runes = Arrays.asList(null, 0xD800);
+```
+Expected: preserve Java `char`; reject invalid Unicode scalars and null boxed Runes.
+
+Finalizer resurrection also deserves coverage, but GC-triggered finalization is nondeterministic; direct invocation cannot prove that lifecycle. ([JLS §12.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.6))
+
+Existing false assurances:
+
+- **CallUira:48:** `"describe forwards the Err"` checks `.error() == boom`, not Err identity; allocating another Err passes.
+- **CallUira:39:** `boom.getStackTrace().length > 0` permits a replaced trace; compare a saved trace.
+- **Hazards:46:** `"a null element reaches an unguarded callback"` correctly demonstrates Java failure, but needs a guarded counterpart expecting `BoundaryViolation`.
+- **Hazards:89:** `Constructors.observed.equals("null")` is a negative control, not the future compiler acceptance condition.
+- ABI-reference classes use none of the nullness/Rune markers; no jar-only metadata round trip exists.
+
+`Check.throwsA` rejects wrong types and missing exceptions; subclasses intentionally pass. Broad expectations can mask wrong causes; use exact types, identity and location where relevant.
+
+Makefile/CI: no evident clean Ubuntu/JDK21 blocker. Local builds additionally need make/POSIX utilities and matching `java`/`javac`. One combined compilation never tests jar-only consumption.
+
+**BLOCKING**
+- Err identity assertion; missing metadata round trip; separate hazard controls from compiler acceptance tests.
+
+**NON-BLOCKING**
+- Add the eight fixtures; explicitly scope reflective mutation and finalizer guarantees.

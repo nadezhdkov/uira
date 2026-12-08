@@ -2,12 +2,25 @@
 final class Check {
     static int failures = 0;
     static int count = 0;
+    static int controls = 0;
 
     static void that(boolean condition, String what) {
         count++;
         if (!condition) {
             failures++;
             System.out.println("FAIL: " + what);
+        }
+    }
+
+    /**
+     * A control: it shows that Java really does the hostile thing, so the acceptance checks next to it are not vacuous.
+     * It says nothing about Uira. A failed control means the fixture is broken, not the compiler.
+     */
+    static void control(boolean condition, String what) {
+        controls++;
+        if (!condition) {
+            failures++;
+            System.out.println("FAIL (control): " + what);
         }
     }
 
@@ -27,7 +40,8 @@ final class Check {
     }
 
     static void finish(String name) {
-        System.out.println(name + ": " + (count - failures) + "/" + count + " checks passed");
+        System.out.println(name + ": " + (count - failures) + "/" + count + " acceptance checks passed, "
+                + controls + " controls");
         if (failures > 0) System.exit(1);
     }
 }
