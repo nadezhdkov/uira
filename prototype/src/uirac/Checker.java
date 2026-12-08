@@ -203,6 +203,7 @@ public final class Checker {
         List<Ir.Param> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (Param p : ps) {
+            if (p.name().equals("this")) report(Diag.at("U0206", p.pos(), "`this` is reserved for the receiver and cannot be a parameter name"));
             if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a parameter"));
             Ty t = type(p.type());
             if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a parameter cannot be `Unit`")); t = Ty.Prim.ERROR; }
@@ -394,7 +395,10 @@ public final class Checker {
         Set<String> maybeThen = maybeSet;
         maybeSet = new HashSet<>(maybeBefore);
         boolean elseEnds = block(i.otherwise(), elseEnv, ret, elseOut);
-        maybeSet.addAll(maybeThen);
+        Set<String> maybeElse = maybeSet;
+        maybeSet = new HashSet<>();                                     // only the branches that reach what follows count
+        if (!thenEnds || thenEnds && elseEnds) maybeSet.addAll(maybeThen);
+        if (!elseEnds || thenEnds && elseEnds) maybeSet.addAll(maybeElse);
         out.add(new Ir.If(cond, thenOut, elseOut));
         // A `var x: T` is assigned after the `if` only if every branch that continues assigned it.
         if (!(thenEnds && elseEnds)) {
@@ -531,8 +535,9 @@ public final class Checker {
     private Ir.Expr readField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Env env, boolean viaThis) {
         if (f.ty == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         boolean own = curClass == f.owner;
+        if (viaThis && inInit && beforeSuper) { report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`", "declare it `pub " + (f.mutable ? "var" : "let") + " " + f.name + "` to expose it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-        if (own && viaThis && inInit && beforeSuper) {
+        if (viaThis && inInit && beforeSuper) {
             report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
@@ -592,6 +597,7 @@ public final class Checker {
         Set<String> own = new HashSet<>();
         for (Module.FieldSym f : cs.fields) {
             if (!f.pub) continue;
+            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
             for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
                 if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
                 own.add(a);
@@ -606,7 +612,8 @@ public final class Checker {
             if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
         }
         for (Module.MethodSym m : cs.methods) {
-            Module.MethodSym over = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
             if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
             else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
             else if (over != null && (!over.params.equals(m.params.stream().map(p -> new Ir.Param(over.params.get(m.params.indexOf(p)).name(), p.ty())).toList()) || !over.ret.equals(m.ret)))

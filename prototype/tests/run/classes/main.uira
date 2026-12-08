@@ -92,4 +92,32 @@ fn main() {
     println(n2.next == null)
     println(make(true).describe())
     println(make(false).describe())
+    println(UsesHelper().f())
+    println(PrivSub().g())
+    println(PrivSub().f())
+    println(TwoPaths(true).get())
+    println(TwoPaths(false).get())
+}
+
+private fn helper() -> Int { return 7 }
+
+class UsesHelper {
+    fn f() -> Int { return helper() }
+}
+
+open class PrivBase {
+    private fn f() -> Int { return 1 }
+    fn g() -> Int { return f() }
+}
+
+class PrivSub : PrivBase {
+    fn f() -> Int { return 2 }
+}
+
+class TwoPaths {
+    let x: Int
+    init(b: Bool) {
+        if b { x = 1 } else { x = 2 }
+    }
+    fn get() -> Int { return x }
 }

@@ -167,6 +167,10 @@ public final class CompilerTest {
         rejects("class_let_maybe", "U0214", 6);
         rejects("class_private_override", "U0229", 6);
         rejects("class_unit_param", "U0202", 3);
+        rejects("class_super_inherited_field", "U0223", 7);
+        rejects("class_accessor_object_method", "U0207", 4);
+        rejects("class_this_param", "U0206", 3);
+        rejects("class_override_private_super", "U0226", 6);
         rejects("class_extend_final", "U0218", 3);
         rejects("class_extend_unknown", "U0201", 2);
         rejects("class_extend_record", "U0218", 3);
