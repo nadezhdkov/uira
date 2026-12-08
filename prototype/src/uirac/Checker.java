@@ -1218,19 +1218,28 @@ public final class Checker {
                 if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
                 else if (!sameSignature(im, impl)) report(Diag.at("U0229", impl.owner == cs ? impl.ast.pos() : cs.ast.pos(), "`" + im.name + "` has another signature than `" + i.ast.name() + "." + im.name + "`", "an override keeps the parameter and return types"));
             }
-        for (Module.MethodSym m : cs.methods) {                                // an own method that implements or overrides a Java one must fit every declaration of it
-            if (cs.superSym != null && cs.superSym.method(m.name, m.params.size()) != null) continue;
-            List<JavaIndex.IfaceMethod> rel = javaRelated(cs, m);
-            if (rel.isEmpty()) continue;
-            String why = javaMismatch(rel, m);
-            if (why != null) report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` does not fit the Java interface: " + why));
-        }
-        for (var g : javaGroups(cs, true).values()) {                          // what a class must write, and what an inherited method must still fit
+        // Every group of Java declarations in the chain (this class's interfaces and its superclasses'): is there a body, and does it fit the contract?
+        for (var g : javaGroups(cs, false).values()) {
             JavaIndex.IfaceMethod first = g.get(0);
-            if (!mustImplement(g)) continue;
-            Module.MethodSym impl = cs.method(first.name(), arity(first.desc()));
-            if (impl == null) { report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`")); continue; }
-            if (impl.owner != cs) { String why = javaMismatch(g, impl); if (why != null) report(Diag.at("U0229", cs.ast.pos(), "inherited `" + first.name() + "` does not fit the Java interface: " + why)); }
+            boolean mine = g.stream().anyMatch(d -> cs.javaSupers.contains(d.declaring()));       // this class names an interface of the group (a superclass's alone was checked there)
+            int n = arity(first.desc());
+            List<Module.MethodSym> named = new ArrayList<>();
+            Module.MethodSym impl = null;
+            for (Module.ClassSym c = cs; c != null; c = c.superSym)
+                for (Module.MethodSym m : c.methods) {
+                    if (!m.name.equals(first.name()) || m.params.size() != n || (c != cs && m.isPrivate())) continue;
+                    if (impl == null && methodDesc(m).equals(first.desc())) impl = m;
+                    named.add(m);
+                }
+            Module.MethodSym subject = impl != null ? impl : named.isEmpty() ? null : named.get(0);
+            if (subject == null) {
+                if (mine && mustImplement(g)) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`"));
+                continue;
+            }
+            if (impl == null && !mustImplement(g)) continue;         // an unrelated overload next to a default: the JVM keeps both
+            if (!mine && subject.owner != cs) continue;
+            String why = javaMismatch(g, subject);
+            if (why != null) report(Diag.at("U0229", subject.owner == cs ? subject.ast.pos() : cs.ast.pos(), (subject.owner == cs ? "`" : "inherited `") + first.name() + "` does not fit the Java interface: " + why));
         }
         List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
         List<Ir.Fn> ctors = new ArrayList<>();
@@ -1709,13 +1718,13 @@ public final class Checker {
         }).toList();
         boolean packed = false;
         if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
-            for (boolean widening : new boolean[] {false, true}) {
+            for (boolean[] mode : new boolean[][] {{false, false}, {true, false}, {true, true}}) {       // exact, then `Int` to `Long`, then a program class for its interface
                 if (!fit.isEmpty()) break;
                 fit = varargs.stream().filter(m -> {
                     int n = m.params().size();
-                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), widening)) return false;
+                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), mode[0], mode[1])) return false;
                     Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
-                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), widening)) return false;
+                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), mode[0], mode[1])) return false;
                     return true;
                 }).toList();
             }

@@ -54,6 +54,9 @@ public final class Handlers {
     /** `List<String>` in and out. */
     public interface Names { List<String> names(List<String> in); }
 
+    /** Two abstract overloads with the same number of parameters. */
+    public interface Over { String f(String s); String f(int a); }
+
     public abstract static class Base {}
 
     public static String call(Handler h, String s) { return h.handle(s); }
@@ -67,7 +70,7 @@ public final class Handlers {
     public static String get(Sure s) { return s.get(); }
     public static String part(Child c) { return c.part(); }
     public static String who(DefA a) { return a.who(); }
-    public static void run(Object o) {}
+    public static String hand(Handler... hs) { return "n=" + hs.length; }
     public static String which(Object o) { return "object"; }
     public static String which(Handler h) { return "handler"; }
 }

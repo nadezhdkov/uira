@@ -10,6 +10,10 @@ Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Sho
    declared more than once is one group. A group must be implemented (U0232) when a most specific declaration (one no other declaring interface
    extends) is abstract, or when two unrelated defaults compete (the JVM would fail at run time). A default that a child interface supplies for its
    parent's abstract method is therefore not an obligation. `equals`, `hashCode` and `toString` an interface redeclares are ignored.
+   The check covers the whole chain: the interfaces of a superclass count, an inherited method must fit the contract of an interface a subclass adds,
+   an own override must still fit the contract of an interface its superclass names, and two defaults that meet across a superclass boundary compete
+   too. A method is matched to a declaration by name and descriptor; one with the name and arity but another descriptor is U0229 (Uira has no overloads
+   of equal arity, so such an interface cannot be implemented while an overload is left abstract).
 3. **`override` is required** on a method that implements or overrides any declaration, defaults included (U0225); an `override` with nothing to
    override is U0226.
 4. **The signature must fit every declaration of the group** (U0229), so the result does not depend on the order of the supertypes: the same

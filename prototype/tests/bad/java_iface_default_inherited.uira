@@ -1,0 +1,8 @@
+package bad
+import demo.gen.Handlers
+open class Base : Handlers.DefA {
+    init() { }
+}
+class Child : Base, Handlers.DefB {
+    init() { }
+}

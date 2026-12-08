@@ -1,0 +1,610 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-lambdas
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25735-4841-7eb1-9c58-e688196e8980
+--------
+user
+Follow-up on M2 PR 20 (worktree /home/hope/Documents/projects/uira-lambdas, two commits on main). Your round 41 findings were addressed: JavaIndex.interfaceMethods returns every declaration (abstract/default, method-generic flag); Checker groups them by name+descriptor (javaGroups), mustImplement uses the most specific declarations, javaMismatch checks every declaration of a group (descriptor, sameStructure of type arguments, nullable param from any declaration, non-null result from any, defaults included), method-generic/varargs/inexpressible interfaces are U0901, overload matching adds a program-class-for-interface pass LAST. New tests: 6 bad programs (default nullable, merged nullness both orders, conflicting defaults, method generic, type args) plus run cases (child default, Promising override, Vague+Sure, which(Object) vs which(Handler)). ADR 0016 and changelog updated. Check each item is really resolved and look for anything BLOCKING that remains (a Uira superclass method inherited that satisfies an obligation but conflicts with a NEW Java interface's contract; a Uira interface that a program class implements together with a Java one; `javaRelated` choosing the wrong group for same-arity overloads; the verifier). Short BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check the fixes against the earlier findings, then trace inherited implementations, mixed Uira/Java interfaces, overload groups, and verifier handling. I’ll keep the review read-only.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "git diff main...HEAD --stat; git log -3 --oneline; rg -n 'javaGroups|mustImplement|javaMismatch|javaRelated|interfaceMethods|sameShape|sameStructure' prototype/src/uirac/{Checker,JavaIndex}.java" in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+ changelog/0.0.26.md                                |   25 +
+ .../decisions/0016-implementing-java-interfaces.md |   36 +
+ docs/language/error-codes.md                       |    4 +-
+ docs/language/m1-matrix.md                         |    2 +-
+ docs/language/reference.md                         |    3 +-
+ docs/roadmap.md                                    |    3 +-
+ prototype/README.md                                |    2 +-
+ prototype/src/uirac/Checker.java                   |  160 ++-
+ prototype/src/uirac/JavaIndex.java                 |   41 +
+ prototype/src/uirac/Module.java                    |   12 +-
+ prototype/src/uirac/Parser.java                    |   14 +-
+ prototype/tests/bad/java_class_super.uira          |    5 +
+ .../tests/bad/java_iface_conflicting_defaults.uira |    5 +
+ .../tests/bad/java_iface_default_nullable.uira     |    6 +
+ prototype/tests/bad/java_iface_generic.uira        |    5 +
+ .../tests/bad/java_iface_merged_nullness.uira      |    6 +
+ .../tests/bad/java_iface_merged_nullness_rev.uira  |    6 +
+ prototype/tests/bad/java_iface_method_generic.uira |    5 +
+ prototype/tests/bad/java_iface_missing.uira        |    6 +
+ prototype/tests/bad/java_iface_no_override.uira    |    6 +
+ .../tests/bad/java_iface_not_implemented.uira      |    8 +
+ prototype/tests/bad/java_iface_nullable_param.uira |    7 +
+ prototype/tests/bad/java_iface_type_args.uira      |    6 +
+ prototype/tests/bad/java_iface_wrong_sig.uira      |    6 +
+ prototype/tests/java/CompilerTest.java             |   13 +
+ prototype/tests/lib/demo/gen/Handlers.java         |   73 ++
+ prototype/tests/lib/demo/gen/NonNull.java          |    8 +
+ prototype/tests/run/java_interfaces/expected.out   |   14 +
+ prototype/tests/run/java_interfaces/main.uira      |  108 ++
+ .../tests/run/panic_callback_null/expected.exit    |    1 +
+ .../tests/run/panic_callback_null/expected.out     |    2 +
+ .../tests/run/panic_callback_null/expected.stderr  |    1 +
+ prototype/tests/run/panic_callback_null/main.uira  |   18 +
+ rounds/41-codex.log                                | 1192 ++++++++++++++++++++
+ rounds/41-codex.md                                 |   19 +
+ rounds/41-prompt.md                                |    2 +
+ tests/m2/passing.txt                               |    1 +
+ 37 files changed, 1809 insertions(+), 22 deletions(-)
+360b1b7 fix: Java interface implementation covers defaults, merged contracts, method generics and type arguments (review round 41)
+9beb922 feat: a Uira class implements a Java interface (M2 PR 20, ADR 0016)
+e36809a Merge pull request #34 from nadezhdkov/docs/charter-independent
+prototype/src/uirac/JavaIndex.java:166:    public List<IfaceMethod> interfaceMethods(String iface) {
+prototype/src/uirac/Checker.java:382:    private List<JavaIndex.IfaceMethod> javaDecls(String ic) { return declsCache.computeIfAbsent(ic, java::interfaceMethods); }
+prototype/src/uirac/Checker.java:385:    private Map<String, List<JavaIndex.IfaceMethod>> javaGroups(Module.ClassSym cs, boolean ownOnly) {
+prototype/src/uirac/Checker.java:397:    private boolean mustImplement(List<JavaIndex.IfaceMethod> group) {
+prototype/src/uirac/Checker.java:405:    private List<JavaIndex.IfaceMethod> javaRelated(Module.ClassSym cs, Module.MethodSym m) {
+prototype/src/uirac/Checker.java:408:        for (var g : javaGroups(cs, false).values()) {
+prototype/src/uirac/Checker.java:425:    private static boolean sameStructure(Ty a, Ty b) {
+prototype/src/uirac/Checker.java:428:        for (int k = 0; k < x.args().size(); k++) if (!sameStructure(x.args().get(k), y.args().get(k))) return false;
+prototype/src/uirac/Checker.java:437:    private String javaMismatch(List<JavaIndex.IfaceMethod> decls, Module.MethodSym m) {
+prototype/src/uirac/Checker.java:446:                if (!sameStructure(jp, up)) return "parameter `" + m.params.get(k).name() + "` is `" + up.show() + "` but Java's `" + d.declaring().replace('/', '.') + "." + d.name() + "` has `" + jp.show() + "`";
+prototype/src/uirac/Checker.java:450:            if (jm.ret() != null && !sameStructure(jm.ret(), m.ret)) return "the result is `" + m.ret.show() + "` but Java's `" + d.declaring().replace('/', '.') + "." + d.name() + "` has `" + jm.ret().show() + "`";
+prototype/src/uirac/Checker.java:1208:            List<JavaIndex.IfaceMethod> jm = over == null ? javaRelated(cs, m) : List.of();
+prototype/src/uirac/Checker.java:1223:            List<JavaIndex.IfaceMethod> rel = javaRelated(cs, m);
+prototype/src/uirac/Checker.java:1225:            String why = javaMismatch(rel, m);
+prototype/src/uirac/Checker.java:1228:        for (var g : javaGroups(cs, true).values()) {                          // what a class must write, and what an inherited method must still fit
+prototype/src/uirac/Checker.java:1230:            if (!mustImplement(g)) continue;
+prototype/src/uirac/Checker.java:1233:            if (impl.owner != cs) { String why = javaMismatch(g, impl); if (why != null) report(Diag.at("U0229", cs.ast.pos(), "inherited `" + first.name() + "` does not fit the Java interface: " + why)); }
+prototype/src/uirac/Checker.java:1699:            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), false)) return false;
+prototype/src/uirac/Checker.java:1703:            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true)) return false;
+prototype/src/uirac/Checker.java:1707:            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true, true)) return false;
+prototype/src/uirac/Checker.java:1716:                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), widening)) return false;
+prototype/src/uirac/Checker.java:1718:                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), widening)) return false;
+prototype/src/uirac/Checker.java:1802:    private boolean sameShape(Ty param, Ty arg, boolean widening) { return sameShape(param, arg, widening, false); }
+prototype/src/uirac/Checker.java:1804:    private boolean sameShape(Ty param, Ty arg, boolean widening, boolean subtypes) {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '360,458p' prototype/src/uirac/Checker.java; sed -n '1190,1245p' prototype/src/uirac/Checker.java; sed -n '150,194p' prototype/src/uirac/JavaIndex.java; sed -n '1800,1820p' prototype/src/uirac/Checker.java; cat prototype/tests/lib/demo/gen/Handlers.java" in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+        }
+        return new Ir.File(pkg, fileClass, out, records, enums, classDefs, notes);
+    }
+
+    /**
+     * A class names a Java interface after `:`. An interface whose methods the prototype cannot express, that has a generic or varargs method
+     * (its own type parameters, or its class's), is U0901: lambdas and generic callbacks come with the next step of M2.
+     */
+    private void addJavaIface(Module.ClassSym cs, String ic, Syntax.Pos pos, String name) {
+        if (cs.javaIfaces.contains(ic)) return;
+        if (!java.isPublic(ic)) { report(Diag.at("U0203", pos, "`" + name + "` is not public")); return; }
+        for (JavaIndex.IfaceMethod im : javaDecls(ic))
+            if (im.methodGeneric() || im.method() != null && (im.method().generic() || im.method().varargs()) || im.method() == null && im.isAbstract()) {
+                report(Diag.at("U0901", pos, "implementing `" + name + "` is not supported yet: `" + im.name() + "` is generic, has varargs or uses a type the compiler cannot express", "generic Java callbacks come with lambdas, later in M2"));
+                return;
+            }
+        cs.javaIfaces.add(ic);
+        cs.javaSupers.add(ic);
+        cs.javaSupers.addAll(java.superInterfaces(ic));
+    }
+
+    private final Map<String, List<JavaIndex.IfaceMethod>> declsCache = new HashMap<>();
+    private List<JavaIndex.IfaceMethod> javaDecls(String ic) { return declsCache.computeIfAbsent(ic, java::interfaceMethods); }
+
+    /** Every declaration of the Java interfaces `cs` and its superclasses name, grouped by name and descriptor (the same method seen through several interfaces). */
+    private Map<String, List<JavaIndex.IfaceMethod>> javaGroups(Module.ClassSym cs, boolean ownOnly) {
+        Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();
+        for (Module.ClassSym c = cs; c != null; c = ownOnly ? null : c.superSym)
+            for (String ic : c.javaIfaces)
+                for (JavaIndex.IfaceMethod im : javaDecls(ic)) {
+                    List<JavaIndex.IfaceMethod> g = groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>());
+                    if (!g.contains(im)) g.add(im);
+                }
+        return groups;
+    }
+
+    /** A class must write the method of a group when a most specific declaration is abstract, or two unrelated defaults compete (the JVM would fail at run time). */
+    private boolean mustImplement(List<JavaIndex.IfaceMethod> group) {
+        List<JavaIndex.IfaceMethod> maximal = new ArrayList<>();
+        for (JavaIndex.IfaceMethod d : group)
+            if (group.stream().noneMatch(o -> !o.declaring().equals(d.declaring()) && java.superInterfaces(o.declaring()).contains(d.declaring()))) maximal.add(d);
+        return maximal.stream().anyMatch(JavaIndex.IfaceMethod::isAbstract) || maximal.stream().filter(d -> !d.isAbstract()).count() >= 2;
+    }
+
+    /** The groups of Java declarations that a method `name/arity` of `cs` relates to (it overrides or implements them), those with its descriptor first. */
+    private List<JavaIndex.IfaceMethod> javaRelated(Module.ClassSym cs, Module.MethodSym m) {
+        String want = methodDesc(m);
+        List<JavaIndex.IfaceMethod> same = new ArrayList<>(), other = new ArrayList<>();
+        for (var g : javaGroups(cs, false).values()) {
+            JavaIndex.IfaceMethod first = g.get(0);
+            if (!first.name().equals(m.name) || arity(first.desc()) != m.params.size()) continue;
+            (first.desc().equals(want) ? same : other).addAll(g);
+        }
+        return same.isEmpty() ? other : same;
+    }
+
+    private static int arity(String desc) { return MethodTypeDesc.ofDescriptor(desc).parameterCount(); }
+
+    private String methodDesc(Module.MethodSym m) {
+        StringBuilder d = new StringBuilder("(");
+        for (Ir.Param p : m.params) d.append(descriptor(p.ty()));
+        return d + ")" + descriptor(m.ret);
+    }
+
+    /** Do two types have the same classes and type arguments, ignoring nullness (reads and entries check non-null elements anyway)? */
+    private static boolean sameStructure(Ty a, Ty b) {
+        if (!(a instanceof Ty.Ref x) || !(b instanceof Ty.Ref y)) return a == b;
+        if (!x.cls().equals(y.cls()) || x.readOnly() != y.readOnly() || x.args().size() != y.args().size()) return false;
+        for (int k = 0; k < x.args().size(); k++) if (!sameStructure(x.args().get(k), y.args().get(k))) return false;
+        return true;
+    }
+
+    /**
+     * Why `m` cannot implement or override the Java declarations `decls` (all with one name and descriptor, or the nearest ones), or null:
+     * another descriptor, other type arguments (a `MutList[Int]` for Java's `List<String>`), non-null where any declaration lets Java pass null,
+     * a nullable result where any declaration promises non-null.
+     */
+    private String javaMismatch(List<JavaIndex.IfaceMethod> decls, Module.MethodSym m) {
+        String want = methodDesc(m);
+        JavaIndex.IfaceMethod first = decls.get(0);
+        if (!want.equals(first.desc())) return "Java declares `" + first.name() + first.desc() + "`, this one is `" + m.name + want + "`";
+        for (JavaIndex.IfaceMethod d : decls) {
+            JavaIndex.Method jm = d.method();
+            if (jm == null) continue;
+            for (int k = 0; k < m.params.size(); k++) {
+                Ty jp = jm.params().get(k), up = m.params.get(k).ty();
+                if (!sameStructure(jp, up)) return "parameter `" + m.params.get(k).name() + "` is `" + up.show() + "` but Java's `" + d.declaring().replace('/', '.') + "." + d.name() + "` has `" + jp.show() + "`";
+                if (jp instanceof Ty.Ref jr && jr.nullable() && up instanceof Ty.Ref ur && !ur.nullable())
+                    return "Java may pass null for `" + m.params.get(k).name() + "` (declared nullable): write `?" + ur.show() + "`";
+            }
+            if (jm.ret() != null && !sameStructure(jm.ret(), m.ret)) return "the result is `" + m.ret.show() + "` but Java's `" + d.declaring().replace('/', '.') + "." + d.name() + "` has `" + jm.ret().show() + "`";
+            if (jm.retChecked() && m.ret instanceof Ty.Ref rr && rr.nullable()) return "Java promises a non-null result: return `" + rr.withNullable(false).show() + "`, not `" + rr.show() + "`";
+        }
+        return null;
+    }
+
+    /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
+    private void prepareClass(Syntax.ClassDecl cd) {
+        Module.ClassSym cs = module.classSymOf(cd);
+            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+                own.add(a);
+            }
+        }
+        for (Module.MethodSym m : cs.methods) {
+            String key = m.name + "/" + m.params.size();
+            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+        }
+        for (Module.MethodSym m : cs.methods) {
+            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+            List<JavaIndex.IfaceMethod> jm = over == null ? javaRelated(cs, m) : List.of();
+            if (!jm.isEmpty() && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` implements the Java method `" + jm.get(0).declaring().replace('/', '.') + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over == null && jm.isEmpty() && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+            else if (over != null && !sameSignature(over, m))
+                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+        }
+        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+            for (Module.MethodSym im : i.methods) {
+                Module.MethodSym impl = cs.method(im.name, im.params.size());
+                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+                else if (!sameSignature(im, impl)) report(Diag.at("U0229", impl.owner == cs ? impl.ast.pos() : cs.ast.pos(), "`" + im.name + "` has another signature than `" + i.ast.name() + "." + im.name + "`", "an override keeps the parameter and return types"));
+            }
+        for (Module.MethodSym m : cs.methods) {                                // an own method that implements or overrides a Java one must fit every declaration of it
+            if (cs.superSym != null && cs.superSym.method(m.name, m.params.size()) != null) continue;
+            List<JavaIndex.IfaceMethod> rel = javaRelated(cs, m);
+            if (rel.isEmpty()) continue;
+            String why = javaMismatch(rel, m);
+            if (why != null) report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` does not fit the Java interface: " + why));
+        }
+        for (var g : javaGroups(cs, true).values()) {                          // what a class must write, and what an inherited method must still fit
+            JavaIndex.IfaceMethod first = g.get(0);
+            if (!mustImplement(g)) continue;
+            Module.MethodSym impl = cs.method(first.name(), arity(first.desc()));
+            if (impl == null) { report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + first.declaring().replace('/', '.') + "." + first.name() + "`", "add `override fn " + first.name() + "(...)`")); continue; }
+            if (impl.owner != cs) { String why = javaMismatch(g, impl); if (why != null) report(Diag.at("U0229", cs.ast.pos(), "inherited `" + first.name() + "` does not fit the Java interface: " + why)); }
+        }
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.Fn> ctors = new ArrayList<>();
+        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+        List<Ir.Fn> methods = new ArrayList<>();
+        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+        curClass = null;
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, allIfaces(cs), false);
+    }
+
+    /** The interfaces a class names, its own (program) ones first, then the Java ones. */
+            if (m.isEmpty()) continue;
+            for (var s : m.get().interfaces()) if (out.add(s.asInternalName())) todo.add(s.asInternalName());
+        }
+        return out;
+    }
+
+    /**
+     * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
+     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`).
+     */
+    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc) {}
+
+    /**
+     * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
+     * declared twice appears twice), without the `Object` methods an interface may redeclare (`equals`, `hashCode`, `toString`).
+     */
+    public List<IfaceMethod> interfaceMethods(String iface) {
+        List<IfaceMethod> out = new ArrayList<>();
+        Set<String> all = new LinkedHashSet<>(List.of(iface));
+        all.addAll(superInterfaces(iface));
+        for (String c : all) {
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            for (MethodModel mm : m.get().methods()) {
+                if (mm.flags().has(AccessFlag.STATIC) || !mm.flags().has(AccessFlag.PUBLIC) || mm.methodName().stringValue().startsWith("<")) continue;
+                String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
+                String key = name + desc;
+                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
+                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> !MethodSignature.parseFrom(a.signature().stringValue()).typeParameters().isEmpty()).orElse(false);
+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
+            }
+        }
+        return out;
+    }
+
+    /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
+    public List<Method> methods(String owner, String name) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+    /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+
+    private boolean sameShape(Ty param, Ty arg, boolean widening) { return sameShape(param, arg, widening, false); }
+
+    private boolean sameShape(Ty param, Ty arg, boolean widening, boolean subtypes) {
+        if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+        if (param instanceof Ty.Ref po && po.cls().equals("java/lang/Object") && (arg == Ty.Prim.INT || arg == Ty.Prim.BOOL || arg == Ty.Prim.LONG)) return true;      // boxed: `list.contains(5)`
+        // A read-only `[T]` goes to `Object` or `Iterable` (raw or typed: `assign` compares the type arguments); a typed `List<T>` is
+        // matched too, so `assign` can say why a view is not a `MutList[T]`.
+        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList()) return listMayFlowTo(p.cls()) || !p.args().isEmpty() && p.cls().equals(Ty.LIST);
+        if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object") || subtypes && module.isSubclass(a.cls(), p.cls()));     // a class of the program may be passed as the Java interface it implements, once nothing else fits
+        return param == arg;
+    }
+
+    static String descriptor(Ty t) {
+        return switch (t) {
+            case Ty.Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
+            case Ty.Ref r -> r.isArray() ? r.cls() : "L" + r.cls() + ";";
+        };
+    }
+}
+package demo.gen;
+
+import java.util.List;
+
+/** Java interfaces that Uira classes implement (M2 PR 20): callbacks Java calls, with null, into code Uira wrote. */
+public final class Handlers {
+    private Handlers() {}
+
+    public interface Handler {
+        String handle(String input);
+        default String twice(String s) { return handle(s) + handle(s); }
+    }
+
+    public interface Counter {
+        int add(int a, int b);
+        void reset();
+    }
+
+    /** A superinterface: whoever implements `Named` implements `handle` too. */
+    public interface Named extends Handler {
+        String name();
+    }
+
+    /** The parameter is declared nullable: Uira must say `?String`. */
+    public interface Maybe extends Handler {
+        String describe(@Nullable String s);
+    }
+
+    /** A generic interface: not supported yet (U0901). */
+    public interface Gen<T> {
+        T get();
+    }
+
+    /** A default method that promises a non-null result: a Uira override cannot return `?String`. */
+    public interface Promising {
+        default @NonNull String label() { return "promise"; }
+    }
+
+    /** Two unrelated interfaces declare `get` with the same descriptor; only `Sure` promises non-null. The order of the supertypes must not matter. */
+    public interface Vague { String get(); }
+    public interface Sure { @NonNull String get(); }
+
+    /** A child supplies a default for the abstract method of its parent: the class need not write it. */
+    public interface Parent { String part(); }
+    public interface Child extends Parent { default String part() { return "default part"; } }
+
+    /** Two unrelated defaults with one descriptor: the class must choose. */
+    public interface DefA { default String who() { return "a"; } }
+    public interface DefB { default String who() { return "b"; } }
+
+    /** A method with type parameters of its own. */
+    public interface Poly { <T> T pick(T a); }
+
+    /** `List<String>` in and out. */
+    public interface Names { List<String> names(List<String> in); }
+
+    public abstract static class Base {}
+
+    public static String call(Handler h, String s) { return h.handle(s); }
+    public static String callNull(Handler h) { return h.handle(null); }
+    public static String twice(Handler h, String s) { return h.twice(s); }
+    public static int addVia(Counter c) { return c.add(2, 3); }
+    public static String describe(Maybe m, @Nullable String s) { return m.describe(s); }
+    public static String nameOf(Named n) { return n.name() + ":" + n.handle("x"); }
+    public static void resetVia(Counter c) { c.reset(); }
+    public static String label(Promising p) { return p.label(); }
+    public static String get(Sure s) { return s.get(); }
+    public static String part(Child c) { return c.part(); }
+    public static String who(DefA a) { return a.who(); }
+    public static void run(Object o) {}
+    public static String which(Object o) { return "object"; }
+    public static String which(Handler h) { return "handler"; }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '55,65p' prototype/src/uirac/IrVerifier.java; sed -n '80,140p' prototype/src/uirac/Module.java; sed -n '1688,1735p' prototype/src/uirac/Checker.java; cat prototype/tests/bad/java_iface_type_args.uira; cat docs/decisions/0016-implementing-java-interfaces.md; git status --short; rg -n 'interfacesOf|interfaceNames' prototype/src/uirac/Compiler.java" in /home/hope/Documents/projects/uira-lambdas
+ succeeded in 0ms:
+    private static final Map<String, Set<String>> JDK_SUPERS = Map.of("java/util/List", Set.of("java/util/Collection", "java/lang/Iterable"), "java/util/Collection", Set.of("java/lang/Iterable"));
+
+    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    private boolean sub(String a, String b) {
+        if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
+        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
+
+            for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
+            for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
+            for (Syntax.MethodDecl m : ast.methods()) methods.add(new MethodSym(m, this));
+        }
+        String superCls() { return superSym == null ? "java/lang/Object" : superSym.cls; }
+        FieldSym ownField(String name) { for (FieldSym f : fields) if (f.name.equals(name)) return f; return null; }
+        /** The field `name` of this class or of the nearest superclass declaring it. */
+        FieldSym field(String name) { for (ClassSym c = this; c != null; c = c.superSym) { FieldSym f = c.ownField(name); if (f != null) return f; } return null; }
+        MethodSym ownMethod(String name, int arity) { for (MethodSym m : methods) if (m.name.equals(name) && m.params.size() == arity) return m; return null; }
+        /** The method `name/arity` of this class or of the nearest superclass declaring it (private ones of a superclass are not inherited). */
+        MethodSym method(String name, int arity) {
+            for (ClassSym c = this; c != null; c = c.superSym) { MethodSym m = c.ownMethod(name, arity); if (m != null && (c == this || !m.isPrivate())) return m; }
+            return null;
+        }
+        CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
+        boolean hasJavaSuper(String cls) { for (ClassSym c = this; c != null; c = c.superSym) if (c.javaSupers.contains(cls)) return true; return false; }
+        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
+        /** Every interface this class implements, its superclasses' included. */
+        List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
+    }
+
+    private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
+    private final Map<String, ClassSym> classesByClass = new HashMap<>();
+    private final Map<Syntax.ClassDecl, ClassSym> classSymOf = new IdentityHashMap<>();
+    ClassSym classOf(String pkg, String name) { var m = classesByPackage.get(pkg); return m == null ? null : m.get(name); }
+    ClassSym classByClass(String cls) { return classesByClass.get(cls); }
+    ClassSym classSymOf(Syntax.ClassDecl c) { return classSymOf.get(c); }
+    Collection<ClassSym> classesOf(String pkg) { var m = classesByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
+    /** Is class `a` the same as `b`, a subclass of it, or is `b` `Object`? Only the classes of the program are known; others are only equal to themselves. */
+    boolean isSubclass(String a, String b) {
+        if (a.equals(b) || b.equals("java/lang/Object")) return true;
+        ClassSym c = classesByClass.get(a);
+        if (c != null && c.hasJavaSuper(b)) return true;
+        return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
+    }
+
+    /** The direct superclass of every class the program declares: what the verifier and the frame computation need. */
+    Map<String, String> superOf() {
+        Map<String, String> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) m.put(c.cls, c.superCls());
+        for (EnumSym e : enumsByClass.values()) { m.put(e.cls, "java/lang/Object"); for (VariantSym v : e.variants) m.put(v.cls, e.cls); }
+        for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
+        return m;
+    }
+
+    /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
+    Map<String, List<String>> interfacesOf() {
+        Map<String, List<String>> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty() || !c.javaSupers.isEmpty()) {
+            List<String> l = new ArrayList<>(c.ifaces.stream().map(i -> i.cls).toList());
+            l.addAll(c.javaSupers);
+            m.put(c.cls, l);
+        }
+        return m;
+    }
+    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) { if (c.iface) s.add(c.cls); s.addAll(c.javaSupers); } return s; }
+
+    private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
+    private final Map<String, EnumSym> enumsByClass = new HashMap<>();
+    private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
+        List<JavaIndex.Method> varargs = new ArrayList<>();                 // `String...`: the arguments from the last parameter on are packed into an array
+        for (JavaIndex.Method m : java.methods(owner, c.name()))
+            if (m.isStatic() == wantStatic && m.varargs() && args.size() >= m.params().size() - 1 && m.params().get(m.params().size() - 1) instanceof Ty.Ref lp && lp.isArray()) varargs.add(m);
+        if (candidates.isEmpty() && varargs.isEmpty()) {
+            report(Diag.at("U0203", c.pos(), "`" + owner.substring(owner.lastIndexOf('/') + 1) + "` has no " + (wantStatic ? "static " : "") + "method `" + c.name() + "` with " + args.size() + " parameters the prototype can call"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
+        // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
+        Ty.Ref recvTy = recv != null && recv.ty() instanceof Ty.Ref rr && !rr.args().isEmpty() ? rr : null;      // `MutMap[K, V]`: a type parameter parameter is the argument
+        List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
+            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), false)) return false;
+            return true;
+        }).toList();
+        if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // only then the implicit widening `Int` to `Long`: `Math.abs(1)` is the `int` overload, `Math.abs(1L)` the `long` one
+            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true)) return false;
+            return true;
+        }).toList();
+        if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // last, a class of the program for the interface it implements (`Runtime` before `Object` is not a guess)
+            for (int k = 0; k < args.size(); k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), true, true)) return false;
+            return true;
+        }).toList();
+        boolean packed = false;
+        if (fit.isEmpty() && !varargs.isEmpty()) {                       // only when no overload takes the arguments as they are: the tail becomes the array
+            for (boolean widening : new boolean[] {false, true}) {
+                if (!fit.isEmpty()) break;
+                fit = varargs.stream().filter(m -> {
+                    int n = m.params().size();
+                    for (int k = 0; k < n - 1; k++) if (!sameShape(paramType(m, k, recvTy, owner), args.get(k).ty(), widening)) return false;
+                    Ty elem = ((Ty.Ref) m.params().get(n - 1)).args().get(0);
+                    for (int k = n - 1; k < args.size(); k++) if (!sameShape(elem, args.get(k).ty(), widening)) return false;
+                    return true;
+                }).toList();
+            }
+            packed = !fit.isEmpty();
+        }
+        if (fit.size() != 1) {
+            report(Diag.at(fit.isEmpty() ? "U0203" : "U0204", c.pos(), (fit.isEmpty() ? "no overload of `" + c.name() + "` takes (" : "`" + c.name() + "` is ambiguous for (")
+                    + String.join(", ", args.stream().map(a -> a.ty().show()).toList()) + ")"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        JavaIndex.Method m = fit.get(0);
+        if (packed) {                                                    // `f(a, b, c)` for `f(A, B...)`: the last arguments become one array, never null
+            int n = m.params().size();
+            Ty.Ref arrTy = (Ty.Ref) m.params().get(n - 1).withNullable(false);
+            Ty elem = arrTy.args().get(0);
+            List<Ir.Expr> items = new ArrayList<>();
+            for (int k = n - 1; k < args.size(); k++) {
+package bad
+import demo.gen.Handlers
+class A : Handlers.Names {
+    init() { }
+    override fn names(input MutList[String]) -> MutList[Int] { return MutList[Int]() }
+}
+# 0016: A Uira class implements a Java interface
+
+Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Shout : Callbacks.Handler`, no `implements`.
+
+## Decision
+
+1. **A Java interface is a supertype like a Uira one.** `class Shout : Callbacks.Handler { ... }` and `class C : Base, Handlers.Counter`. A
+   nested Java class is written `Outer.Inner` (`Callbacks.Handler`) in a type position, as the supertype list and any `let` or parameter type.
+2. **What the class must write.** Every method of the interfaces and their superinterfaces is a *declaration*; the same name and descriptor
+   declared more than once is one group. A group must be implemented (U0232) when a most specific declaration (one no other declaring interface
+   extends) is abstract, or when two unrelated defaults compete (the JVM would fail at run time). A default that a child interface supplies for its
+   parent's abstract method is therefore not an obligation. `equals`, `hashCode` and `toString` an interface redeclares are ignored.
+3. **`override` is required** on a method that implements or overrides any declaration, defaults included (U0225); an `override` with nothing to
+   override is U0226.
+4. **The signature must fit every declaration of the group** (U0229), so the result does not depend on the order of the supertypes: the same
+   descriptor (`Int` is `int`, `Integer` is not `Int`), the same classes and type arguments (a `MutList[Int]` for Java's `List<String>` is rejected,
+   as is a read-only `[String]` for a `List<String>` Java may mutate), and the nullness rules of 5.
+5. **Nullness at the boundary** (ADR 0001):
+   - if any declaration lets Java pass null (`@Nullable`, or a stub) the parameter must be written `?T`;
+   - an unannotated or non-null Java parameter may be written `T` or `?T`; as `T`, Java can still pass null, so **every Java-callable entry checks
+     its non-null reference parameters before the body** (`broken contract at pkg.Class.method(param)`; the check the emitter already does for every
+     function, method and constructor Java can call);
+   - the result may be `?T` unless any declaration promises non-null (U0229), default methods included; an unannotated Java result accepts either.
+6. **A class of the program may be passed where its Java interface is expected**, and held in a variable of that interface type
+   (`let h Handlers.Handler = Shout()`). Java overloads are tried exact first, then with `Int` to `Long` widening, and only last with a program class
+   for the interface it implements: an overload taking `Object` therefore still wins over one taking the interface, as for any other class.
+7. **Not yet** (U0901): an interface (or a superinterface) with a generic method (`<T> T get()`), a method of its class's type parameters
+   (`Supplier<String>`, `Function`, `Hostile.Source<T>`), varargs, or a type the compiler cannot express, because the erased method would need bridge
+   methods and Java could receive a value of another type; extending a Java class; an interface extending interfaces. Lambdas arrive with the
+   generic functional interfaces (the next step of M2).
+
+## Consequences
+
+- The corpus case `callback_null_argument` passes: Java calling `handle(null)` is stopped on entry and the body never runs.
+- `JavaIndex.interfaceMethods` lists every declaration (abstract or default) of an interface hierarchy; `Module.ClassSym.javaSupers` records the Java interfaces a class implements,
+  so the verifier and the emitter know the class is a subtype of them.
+?? rounds/42-codex.log
+?? rounds/42-codex.md
+?? rounds/42-prompt.md
+59:                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+64:        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+
+- **An own override can escape the new Java contract.** [Checker.java:1222](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1222) skips Java validation whenever a superclass has that name/arity; the obligation loop checks signatures only for inherited implementations. Thus Base’s nullable `get()`, overridden with the same nullable signature in Child implementing `Handlers.Sure`, is accepted. **Missing test:** subclass override returning null while adding a non-null Java obligation.
+
+- **Inherited methods overriding defaults remain unchecked.** [Checker.java:1230](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1230) skips groups without an implementation obligation. Base’s `label() -> ?String` therefore satisfies JVM dispatch in Child implementing `Promising`, bypassing its non-null contract. **Missing test:** inherit a nullable Uira method while adding the matching non-null Java default.
+
+- **Same-arity overloads can leave abstract methods unimplemented.** `javaRelated` selects the matching descriptor, but [Checker.java:1231](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1231) considers name/arity sufficient for every remaining obligation when the implementation belongs to this class. An interface declaring `f(String)` and `f(Int)` accepts a class implementing only `f(String)`; calling `f(Int)` produces `AbstractMethodError`. **Missing test:** two abstract overloads with equal arity, only one implemented.
+
+- **Default conflicts across Uira inheritance are missed.** [Checker.java:1228](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1228) uses `javaGroups(cs, true)`, excluding superclass interfaces. Base implementing `DefA` and Child extending Base while implementing `DefB` passes without `who()`, allowing `IncompatibleClassChangeError`. **Missing test:** conflicting defaults introduced across a superclass/subclass boundary.
+
+**NON-BLOCKING**
+
+- Varargs matching never enables the new subtype pass. Java `call(Handler...)` rejects a Uira Handler argument. **Missing test:** pass a program implementation to an interface-typed varargs parameter.
+
+The six earlier findings are addressed for the direct-class cases, but inheritance and overload completeness remain incomplete as above. Mixed Uira/Java interfaces with an own implementation receive both signature checks; I found no additional bypass there. The verifier’s `sub` handles the recorded interface closure and Uira superclass traversal, but does not catch these missing method-contract checks.
+
+Static review only; no files changed or tests executed.
+hook: Stop
+hook: Stop Completed
+tokens used
+66,540
+**BLOCKING**
+
+- **An own override can escape the new Java contract.** [Checker.java:1222](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1222) skips Java validation whenever a superclass has that name/arity; the obligation loop checks signatures only for inherited implementations. Thus Base’s nullable `get()`, overridden with the same nullable signature in Child implementing `Handlers.Sure`, is accepted. **Missing test:** subclass override returning null while adding a non-null Java obligation.
+
+- **Inherited methods overriding defaults remain unchecked.** [Checker.java:1230](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1230) skips groups without an implementation obligation. Base’s `label() -> ?String` therefore satisfies JVM dispatch in Child implementing `Promising`, bypassing its non-null contract. **Missing test:** inherit a nullable Uira method while adding the matching non-null Java default.
+
+- **Same-arity overloads can leave abstract methods unimplemented.** `javaRelated` selects the matching descriptor, but [Checker.java:1231](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1231) considers name/arity sufficient for every remaining obligation when the implementation belongs to this class. An interface declaring `f(String)` and `f(Int)` accepts a class implementing only `f(String)`; calling `f(Int)` produces `AbstractMethodError`. **Missing test:** two abstract overloads with equal arity, only one implemented.
+
+- **Default conflicts across Uira inheritance are missed.** [Checker.java:1228](/home/hope/Documents/projects/uira-lambdas/prototype/src/uirac/Checker.java:1228) uses `javaGroups(cs, true)`, excluding superclass interfaces. Base implementing `DefA` and Child extending Base while implementing `DefB` passes without `who()`, allowing `IncompatibleClassChangeError`. **Missing test:** conflicting defaults introduced across a superclass/subclass boundary.
+
+**NON-BLOCKING**
+
+- Varargs matching never enables the new subtype pass. Java `call(Handler...)` rejects a Uira Handler argument. **Missing test:** pass a program implementation to an interface-typed varargs parameter.
+
+The six earlier findings are addressed for the direct-class cases, but inheritance and overload completeness remain incomplete as above. Mixed Uira/Java interfaces with an own implementation receive both signature checks; I found no additional bypass there. The verifier’s `sub` handles the recorded interface closure and Uira superclass traversal, but does not catch these missing method-contract checks.
+
+Static review only; no files changed or tests executed.

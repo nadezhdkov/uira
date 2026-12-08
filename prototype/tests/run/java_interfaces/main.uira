@@ -105,4 +105,5 @@ fn main() {
     let h Handlers.Handler = Shout()
     println(h.handle("up") ?? "")
     more()
+    println(Handlers.hand(Both(), Both()) ?? "")
 }

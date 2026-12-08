@@ -377,6 +377,10 @@ public final class CompilerTest {
         rejects("java_iface_conflicting_defaults", "U0232", 3);    // two unrelated defaults: the class must choose
         rejects("java_iface_method_generic", "U0901", 3);          // `<T> T pick(T)`
         rejects("java_iface_type_args", "U0229", 5);               // `MutList[Int]` for Java's `List<String>`
+        rejects("java_iface_sub_override", "U0229", 9);            // a subclass adds a non-null Java contract and overrides with `?String`
+        rejects("java_iface_inherited_nullable", "U0229", 7);      // an inherited `?String` method meets a non-null Java default
+        rejects("java_iface_overloads", "U0229", 5);               // `f(int)` is left abstract: `f(String)` has the same arity
+        rejects("java_iface_default_inherited", "U0232", 6);       // `DefA` in the superclass and `DefB` here compete
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
