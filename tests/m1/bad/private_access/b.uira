@@ -1,0 +1,5 @@
+package two
+import one.secret
+fn main() {
+    println("{secret()}")
+}

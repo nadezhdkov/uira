@@ -1,0 +1,15 @@
+// case: strings. Interpolation, escapes, raw and multi-line strings (CHARTER section 3).
+package strings
+
+fn main() {
+    let name = "Ana"
+    let n = 3
+    println("hello {name}, {n + 1} times")
+    println("brace \{ kept")
+    println(r"raw {name}\n stays")
+    println("""
+        first {name}
+        second
+        """)
+    println("{name.length()} {name.toUpperCase()}")
+}

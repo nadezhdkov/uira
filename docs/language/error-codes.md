@@ -30,10 +30,19 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0204 | Wrong number of arguments, or an ambiguous overload |
 | U0205 | Function defined twice |
 | U0206 | Name already defined in this scope |
+| U0207 | Two declarations of the same name in one package (reserved for M1, corpus `duplicate_declaration`) |
+| U0208 | An import names a package or declaration that does not exist (reserved for M1) |
 | U0210 | A function can end without returning its value |
 | U0211 | Unreachable code |
+| U0212 | A `match` does not cover every variant (reserved for M1) |
+| U0214 | Assignment to a `let` binding (reserved for M1) |
+| U0215 | A variable can be read before it is assigned on some path (reserved for M1) |
+| U0216 | A record construction gives the wrong components (reserved for M1) |
+| U0217 | `break` or `continue` outside a loop (reserved for M1) |
+| U0218 | A class extends a class that is not `open` (reserved for M1) |
 | U0304 | A member is read from a `?T` (it can be null) |
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0901 | Not supported yet (the message names the milestone) |
+| U0502 | A `private` declaration is used from another file (reserved for M1) |
 | U0501 | Two files map to the same file class, or a declared type uses a reserved name |

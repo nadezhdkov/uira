@@ -1,0 +1,3 @@
+package bad
+record P(x: Int, y: Int)
+fn f() -> P { return P(1) }

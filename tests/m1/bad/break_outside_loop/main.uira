@@ -1,0 +1,4 @@
+package bad
+fn f() {
+    break
+}

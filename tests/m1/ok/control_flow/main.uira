@@ -1,0 +1,29 @@
+// case: control_flow. if/else, while, for over a range, break, continue, early return.
+// syntax: `for i in a..b` (b exclusive) is proposed; PR 6 freezes it.
+package control_flow
+
+fn sign(n: Int) -> Int {
+    if n < 0 { return -1 }
+    if n > 0 { return 1 }
+    return 0
+}
+
+fn firstOver(limit: Int) -> Int {
+    var i = 0
+    while true {
+        if i * i > limit { return i }
+        i = i + 1
+    }
+}
+
+fn main() {
+    println("{sign(-5)} {sign(0)} {sign(9)}")
+    var total = 0
+    for i in 0..10 {
+        if i % 2 == 0 { continue }
+        if i > 7 { break }
+        total = total + i
+    }
+    println("{total}")
+    println("{firstOver(50)}")
+}

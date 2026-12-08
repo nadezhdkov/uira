@@ -1,0 +1,3 @@
+package bad
+class A { init() {} }
+class B : A { init() { super() } }

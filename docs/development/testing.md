@@ -11,6 +11,7 @@ reflection from jars only:
 - `CallUira`: Java calling the emitted ABI (records, sealed enums, `Result`, boundary checks, identity of exceptions).
 - `Hazards`: what generated code must do for each call into the hostile library.
 - `JarConsumer`: nullness and `Rune` markers, generic signatures and records read from the jars, with no sources.
+- `make corpus` checks the shape of the M1 acceptance corpus in `tests/m1` (programs that must run, and programs that must be rejected with exact codes and lines); the compiler runs it from PR 11 of the M1 plan.
 - `StubTest`: the stub format of [ADR 0008](../decisions/0008-stubs.md): every nullness contract of the fixtures is written
   as a stub and checked against the real classes; conflicts and mismatches must produce U0401, U0402 and U0403.
 

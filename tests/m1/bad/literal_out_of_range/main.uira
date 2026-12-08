@@ -1,0 +1,4 @@
+package bad
+fn f() -> Int {
+    return 3000000000
+}
