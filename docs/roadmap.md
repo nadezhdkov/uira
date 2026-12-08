@@ -6,7 +6,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | --- | ------- | ------ |
 | M0 | The first milestone: an interop experiment, then the compiler's language | done (Java 25, [ADR 0010](decisions/0010-compiler-language.md)) |
 | M1 | Executable core | gate passes (item 15); several syntax choices still wait for the owner, see the changelogs |
-| M2 | Boundary guarantees | not started |
+| M2 | Boundary guarantees | in progress: plan and gate (`make m2`) in [the M2 plan](#m2-plan) |
 | M3 | Backend integration | not started |
 | M4 | v1 readiness | not started |
 
@@ -33,7 +33,27 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 12 | `Long` | done: `Long` and `5L` literals, implicit widening `Int` to `Long` (let, assignment, return, arguments, operands), checked and wrapping operators, comparisons, `uira.rt.Longs`; the corpus case `arithmetic` passes. `Long` fields and record or enum components, `?Long`, and conversions are U0901 |
 | 13 | Lists `[T]` | done: the type `[T]` (a read-only `java.util.List`, ADR 0006), literals `[a, b]`, `for x in xs`, `get`, `size`, `isEmpty`; `Int`, `Bool` and `Long` elements are boxed; the corpus cases `panic_index` and `multifile` pass. Empty literals, `[?T]`, `==` on lists, other methods and `xs[i]` are U0202 or U0901 |
 | 14 | Optionals and `if` as a value | done: `if c { a } else { b }` as an expression (`else if` chains), `a ?? b`, `x.expect("message")`, `match` on a `?T` with `some(x)` / `none` / `_`; the corpus cases `optionals`, `panic_expect` and `enums_match` pass. Nested patterns and `?Int` stay out |
-| 15 | Generic Java collections | in review: `MutList[T]`, `MutMap[K, V]`, `MutSet[T]` (types and constructors `MutList[String]()`), the type arguments substitute the Java class's type parameters in parameters and results (`put(K, V)`, `get` gives `?V`), `for x in` over a `MutList`, the stubs that ship with the compiler (`java.base.stub`); the corpus cases `records` and `interop_java` pass. **With it the M1 gate passes** (14 of 14 positive, 18 of 18 negative cases); that the milestone is done is for the owner to say |
+| 15 | Generic Java collections | done: `MutList[T]`, `MutMap[K, V]`, `MutSet[T]` (types and constructors `MutList[String]()`), the type arguments substitute the Java class's type parameters in parameters and results (`put(K, V)`, `get` gives `?V`), `for x in` over a `MutList`, the stubs that ship with the compiler (`java.base.stub`); the corpus cases `records` and `interop_java` pass. **With it the M1 gate passes** (14 of 14 positive, 18 of 18 negative cases); that the milestone is done is for the owner to say |
+
+## M2 plan
+
+M2 acceptance (CHARTER 5): adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads.
+The gate is `make m2`: the programs in [`tests/m2`](../tests/m2/README.md) call the hostile library `fixtures/java-lib/fx` (with its stub `fixtures/stubs/fx.stub`) and must
+behave as [the fixtures README](../fixtures/README.md) says. It fails while any case is pending. M1 syntax stays as it is (the owner kept it on 2026-12-08).
+
+| # | Content | Status |
+| - | ------- | ------ |
+| 16 | M2 plan, the corpus and the gate | in review |
+| 17 | Nullness from the class files: `@NonNull` / `@Nullable` (the fixtures', JSpecify, JetBrains, `javax.annotation`) on returns, parameters and fields; conflicting contracts are U0401; a `@NonNull` return is checked | not started |
+| 18 | Stub type paths (`return<0>`, `return[]`, `param 1<0>`), Java generic signatures for returns and parameters (`List<String>` is a typed collection), public fields (`?T`), static fields | not started |
+| 19 | Java arrays `T[]`: element reads checked, boxed elements, varargs | not started |
+| 20 | Implementing Java interfaces and lambdas: parameters checked on entry, exceptions through callbacks | not started |
+| 21 | Generic reads: Java generic classes (`Hostile.Box[String]()`), type-variable returns checked, bridges and default methods, `Optional` | not started |
+| 22 | `Result`, `!T`, `?`, `try[E]` and `fail` (ADR 0003) | not started |
+| 23 | Construction safety: a Java superclass constructor that calls an override, deserialization, `this` escape | not started |
+| 24 | The gate passes; the review of the whole guarantee against ADR 0001 | not started |
+
+The order follows the dependencies (the stub format and Java signatures first, arrays and callbacks on top). A PR may be split, as 9 was.
 
 ## M0 tasks
 

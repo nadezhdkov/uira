@@ -1,0 +1,10 @@
+// case: lying_return. A Java member annotated @NonNull that returns null: the value is checked where it enters, and the program panics there.
+package lying_return
+
+import fx.NullReturns
+
+fn main() {
+    println("before")
+    let s = NullReturns.lying()
+    println("never {s}")
+}

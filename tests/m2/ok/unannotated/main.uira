@@ -1,0 +1,12 @@
+// case: unannotated. An unannotated Java return is ?T; @Nullable says so too; a @Nullable parameter accepts null; ?? and narrowing work on them.
+package unannotated
+
+import fx.NullReturns
+
+fn main() {
+    println(NullReturns.unannotated() ?? "default")
+    println(NullReturns.declaredNullable() ?? "declared")
+    println(NullReturns.orDefault(null))
+    println(NullReturns.orDefault("given"))
+    println(NullReturns.honest())
+}

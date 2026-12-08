@@ -1,0 +1,7 @@
+package nullable_to_java_param
+
+import fx.NullReturns
+
+fn main() {
+    println(NullReturns.length(NullReturns.unannotated()))
+}
