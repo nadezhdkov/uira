@@ -1,0 +1,10 @@
+package bad
+enum E { A  B }
+fn f(e: E) -> Int {
+    let xs = match e {
+        E.A => [1]
+        E.B => ["oops"]
+    }
+    return xs.get(0)
+}
+fn main() {}

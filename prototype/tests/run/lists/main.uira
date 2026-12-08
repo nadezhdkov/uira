@@ -1,0 +1,70 @@
+package lists
+
+record Item(name: String, price: Int)
+enum Mood { Happy  Sad }
+
+fn total(items: [Item]) -> Int {
+    var sum = 0
+    for it in items { sum = sum + it.price }
+    return sum
+}
+
+fn firstBig(xs: [Long]) -> Long {
+    for x in xs {
+        if x > 5000000000L { return x }
+    }
+    return 0
+}
+
+fn names(items: [Item]) -> [String] {
+    return [items.get(0).name, "and", items.get(1).name]
+}
+
+fn main() {
+    let ints = [10, 20, 30]
+    println("{ints.size()} {ints.get(0)} {ints.get(2)} {ints.isEmpty()}")
+    println(ints)
+    var acc = 0
+    for n in ints { acc = acc + n }
+    println(acc)
+
+    let items = [Item("pen", 3), Item("book", 12)]
+    println(total(items))
+    println(names(items))
+
+    let flags = [true, false, true]
+    var yes = 0
+    for f in flags { if f { yes = yes + 1 } }
+    println(yes)
+
+    println(firstBig([1L, 6000000000L, 7000000000L]))
+    println(firstBig([1L, 2]))                        // an `Int` element is widened to the `Long` of the first
+
+    let nested = [[1, 2], [3]]
+    for row in nested {
+        for v in row { print("{v} ") }
+        println("|")
+    }
+
+    let moods = [Mood.Happy, Mood.Sad]
+    for m in moods {
+        match m {
+            Mood.Happy => println("happy")
+            Mood.Sad => println("sad")
+        }
+    }
+
+    var seen = 0
+    for n in [1, 2, 3, 4, 5, 6] {
+        if n % 2 == 0 { continue }
+        if n > 4 { break }
+        seen = seen + n
+    }
+    println(seen)
+
+    let words: [String] = ["a", "b"]
+    for w in words { print(w) }
+    println("")
+    for i in 0..words.size() { print("{i}:{words.get(i)} ") }
+    println("")
+}

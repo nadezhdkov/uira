@@ -415,6 +415,11 @@ public final class Parser {
         Pos p = peek().pos;
         if (is("!")) throw new ParseError(Diag.at("U0901", p, "a `!T` result type is not supported yet", "`Result` and `!T` come with M2"));
         boolean nullable = accept("?");
+        if (accept("[")) {
+            TypeRef elem = type();
+            expect("]");
+            return new TypeRef(p, "[]", nullable, List.of(elem));
+        }
         return new TypeRef(p, ident().text, nullable);
     }
 
@@ -595,6 +600,12 @@ public final class Parser {
             }
             default -> {
                 if (accept("(")) { Expr e = expr(); expect(")"); return e; }
+                if (accept("[")) {                                   // `[a, b, c]`
+                    List<Expr> items = new ArrayList<>();
+                    if (!is("]")) do { items.add(expr()); } while (accept(",") && !is("]"));
+                    expect("]");
+                    return new ListLit(t.pos, items);
+                }
                 throw new ParseError(Diag.at("U0101", t.pos, "expected an expression, found `" + t.text + "`"));
             }
         }

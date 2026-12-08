@@ -59,7 +59,7 @@ They are what the corpus assumes. Each is confirmed or changed by the pull reque
 3. **A panic prints `panic: <message>` to standard error and exits with code 1.** *Implemented in PR 4 (`uira.rt.Panic.exit`); an escaping Java exception is a panic named by its class.* Overflow says `integer overflow`, division `division by zero`,
    `.expect(m)` says `m`.
 4. **A record's `toString` follows Java's: `Point[x=1, y=2]`.** Java tools and logs then read it the usual way.
-5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). *Implemented in PR 6; `for x in xs` waits for arrays and generics (U0901).*
+5. **Loops: `while cond { }`, `for x in xs { }`, `for i in a..b { }`** (`b` exclusive). *Implemented in PR 6; `for x in xs` over a list `[T]` in PR 13.*
 6. **A class constructor is *declared* with `init(params) { ... }` and an instance is created with no keyword: `Dog()`**, as for records
    (`Point(1, 2)`); there is no `new`. `super(...)` calls the parent's constructor; fields are `var`/`let` in the class body.
    Frozen by PR 9; the `classes` case is marked as pending that decision.

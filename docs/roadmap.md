@@ -30,7 +30,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 9b | Interfaces | done: `interface` with abstract methods, `class C : Base, I1, I2`, Java interop both ways; the corpus case `classes` passes. Default methods, interface inheritance and Java interfaces come later |
 | 10 | Annotation foundation | done: Java annotations on classes, interfaces, records, fields, methods, `init`, parameters and record components: resolution, `@Target`, `@Retention`, values (Int, Bool, String, enum constants, arrays), record propagation. Class literals, nested and repeated annotations, type-use annotations, `@field:` selectors and compiler attributes are U0901 |
 | 11 | CLI and the M1 gate | done: `uirac build / check / run`, the corpus runner for `ok` and `bad` cases, `make m1`. **The gate is not passed**: positive corpus cases still need features outside plan items 1 to 11 (see [the M1 gate](../../tests/m1/README.md#status-of-the-gate)); all 18 negative cases pass |
-| 12 | `Long` | in review: `Long` and `5L` literals, implicit widening `Int` to `Long` (let, assignment, return, arguments, operands), checked and wrapping operators, comparisons, `uira.rt.Longs`; the corpus case `arithmetic` passes. `Long` fields and record or enum components, `?Long`, and conversions are U0901 |
+| 12 | `Long` | done: `Long` and `5L` literals, implicit widening `Int` to `Long` (let, assignment, return, arguments, operands), checked and wrapping operators, comparisons, `uira.rt.Longs`; the corpus case `arithmetic` passes. `Long` fields and record or enum components, `?Long`, and conversions are U0901 |
+| 13 | Lists `[T]` | in review: the type `[T]` (a read-only `java.util.List`, ADR 0006), literals `[a, b]`, `for x in xs`, `get`, `size`, `isEmpty`; `Int`, `Bool` and `Long` elements are boxed; the corpus cases `panic_index` and `multifile` pass. Empty literals, `[?T]`, `==` on lists, other methods and `xs[i]` are U0202 or U0901 |
 
 ## M0 tasks
 

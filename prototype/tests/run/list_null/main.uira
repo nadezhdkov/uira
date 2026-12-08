@@ -1,0 +1,22 @@
+package list_null
+
+fn first(xs: ?[Int]) -> Int {
+    if xs == null { return -1 }
+    return xs.get(0)                       // narrowed to `[Int]`
+}
+
+fn count(xs: ?[String]) -> Int {
+    if xs != null {
+        var n = 0
+        for x in xs { n = n + 1 }
+        return n
+    }
+    return 0
+}
+
+fn main() {
+    println(first(null))
+    println(first([7, 8]))
+    println(count(null))
+    println(count(["a", "b", "c"]))
+}

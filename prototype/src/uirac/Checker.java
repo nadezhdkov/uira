@@ -437,6 +437,13 @@ public final class Checker {
             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
             case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
             case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
+            case "[]" -> {
+                Ty elem = type(t.args().get(0));
+                if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
+                if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", t.pos(), "a list of `Unit` has no use")); yield Ty.Prim.ERROR; }
+                if (elem.isNullableRef()) yield unsupported(t.pos(), "a list of nullable elements (`[?T]`)");
+                yield Ty.list(elem).withNullable(t.nullable());
+            }
             case "Unit" -> Ty.Prim.UNIT;
             default -> {
                 String c = classes.get(t.name());
@@ -541,8 +548,31 @@ public final class Checker {
                     env.next = Math.max(env.next, bodyEnv.next);
                 }
                 case ForIn f -> {
-                    report(Diag.at("U0901", f.pos(), "`for x in collection` is not supported yet (it needs arrays and generics)", "a range works: `for i in 0..n { ... }`"));
-                    expr(f.collection(), env);
+                    Ir.Expr coll = expr(f.collection(), env);
+                    if (coll.ty() == Ty.Prim.ERROR) break;
+                    if (!(coll.ty() instanceof Ty.Ref cr && cr.isList() && !cr.nullable())) {
+                        report(Diag.at("U0202", f.collection().pos(), "`for x in ...` goes over a list `[T]`, found `" + coll.ty().show() + "`", "a range works too: `for i in 0..n { ... }`"));
+                        break;
+                    }
+                    Ty elem = ((Ty.Ref) coll.ty()).args().get(0);
+                    forgetNarrowing(env, assignedNames(f.body()));
+                    String itName = "$it" + hidden++;
+                    Ty iterTy = new Ty.Ref("java/util/Iterator", false);
+                    int itSlot = env.next++;
+                    out.add(new Ir.Let(itName, itSlot, iterTy, new Ir.Call("interface", "java/util/List", "iterator", "()Ljava/util/Iterator;", coll, List.of(), iterTy, false)));
+                    Env bodyEnv = env.copy();
+                    if (bodyEnv.types.containsKey(f.var())) report(Diag.at("U0206", f.pos(), "`" + f.var() + "` is already defined here"));
+                    int vSlot = bodyEnv.next; bodyEnv.next += elem.width();
+                    bodyEnv.types.put(f.var(), elem); bodyEnv.declared.put(f.var(), elem); bodyEnv.slots.put(f.var(), vSlot);
+                    Ir.Expr it = new Ir.Local(itName, itSlot, iterTy);
+                    Ir.Expr next = new Ir.Call("interface", "java/util/Iterator", "next", "()Ljava/lang/Object;", it, List.of(), OBJECT_NONNULL, true);
+                    List<Ir.Stmt> bodyOut = new ArrayList<>();
+                    bodyOut.add(new Ir.Let(f.var(), vSlot, elem, fromList(next, elem)));
+                    loops.push(new boolean[1]);
+                    block(f.body(), bodyEnv, ret, bodyOut);
+                    loops.pop();
+                    out.add(new Ir.While(new Ir.Call("interface", "java/util/Iterator", "hasNext", "()Z", it, List.of(), Ty.Prim.BOOL, false), bodyOut, List.of()));
+                    env.next = Math.max(env.next, bodyEnv.next);
                 }
                 case Break b -> {
                     if (loops.isEmpty()) report(Diag.at("U0217", b.pos(), "`break` outside a loop"));
@@ -632,7 +662,11 @@ public final class Checker {
             return;
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
-            if (!module.isSubclass(f.cls(), t.cls())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (f.isList() && t.args().isEmpty() && !listMayFlowTo(t.cls())) {       // a read-only list must not reach Java code that can modify it (ADR 0006)
+                report(Diag.at("U0202", at, "a list `" + from.show() + "` cannot be passed as `" + to.show() + "`: Java code could modify it", "M1 has no mutable copy yet"));
+                return;
+            }
             if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
                     "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
             return;
@@ -644,8 +678,80 @@ public final class Checker {
     /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
     private static Ir.Expr widen(Ty to, Ir.Expr v) { return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v; }
 
+    // ---- lists: `[T]` is a read-only `java.util.List<T>`; `Int`, `Bool` and `Long` elements are boxed ----
+
+    private static String boxOf(Ty t) { return t == Ty.Prim.INT ? "java/lang/Integer" : t == Ty.Prim.BOOL ? "java/lang/Boolean" : "java/lang/Long"; }
+
+    /** The value stored in the list: an `Int`, `Bool` or `Long` is boxed. */
+    private static Ir.Expr boxed(Ir.Expr v) {
+        if (!(v.ty() == Ty.Prim.INT || v.ty() == Ty.Prim.BOOL || v.ty() == Ty.Prim.LONG)) return v;
+        String box = boxOf(v.ty());
+        return new Ir.Call("static", box, "valueOf", "(" + descriptor(v.ty()) + ")L" + box + ";", null, List.of(v), new Ty.Ref(box, false), false);
+    }
+
+    /** A value read out of the list as `Object` (non-null, checked at the boundary), turned into `elem`. */
+    private static Ir.Expr fromList(Ir.Expr obj, Ty elem) {
+        if (!(elem == Ty.Prim.INT || elem == Ty.Prim.BOOL || elem == Ty.Prim.LONG)) return new Ir.Cast(obj, elem);
+        String box = boxOf(elem), prim = elem == Ty.Prim.INT ? "int" : elem == Ty.Prim.BOOL ? "boolean" : "long";
+        return new Ir.Call("virtual", box, prim + "Value", "()" + descriptor(elem), new Ir.Cast(obj, new Ty.Ref(box, false)), List.of(), elem, false);
+    }
+
+    private static final Ty OBJECT_NONNULL = new Ty.Ref("java/lang/Object", false);
+
+    private Ir.Expr listLit(ListLit l, Env env) {
+        List<Ir.Expr> items = new ArrayList<>();
+        for (Expr x : l.items()) items.add(expr(x, env));
+        if (items.stream().anyMatch(x -> x.ty() == Ty.Prim.ERROR)) return new Ir.Lit(0, Ty.Prim.ERROR);
+        if (items.isEmpty()) {
+            report(Diag.at("U0202", l.pos(), "the element type of `[]` is unknown", "M1 infers it from the elements: write at least one"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        Ty elem = items.get(0).ty();
+        if (elem == Ty.Prim.NULL || elem == Ty.Prim.UNIT || elem.isNullableRef()) {
+            report(Diag.at("U0202", l.items().get(0).pos(), "a list element cannot be `" + elem.show() + "`"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        for (int k = 1; k < items.size(); k++) {
+            Ty t = items.get(k).ty();
+            if (t == Ty.Prim.NULL || t.isNullableRef()) { report(Diag.at("U0301", l.items().get(k).pos(), "a list of `" + elem.show() + "` cannot hold `" + t.show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            int before = diags.size();
+            assign(elem, t, l.items().get(k).pos());
+            if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
+            items.set(k, widen(elem, items.get(k)));
+        }
+        String builder = "uira/rt/ListBuilder";
+        Ir.Expr chain = new Ir.New(builder, "()V", List.of(), new Ty.Ref(builder, false));
+        for (Ir.Expr item : items)
+            chain = new Ir.Call("virtual", builder, "add", "(Ljava/lang/Object;)L" + builder + ";", chain, List.of(boxed(item)), new Ty.Ref(builder, false), false);
+        return new Ir.Call("virtual", builder, "build", "()Ljava/util/List;", chain, List.of(), Ty.list(elem), false);
+    }
+
+    /** `get`, `size` and `isEmpty` on a `[T]`. */
+    private Ir.Expr listMethod(Call c, Ty.Ref list, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs) {
+        Ty elem = list.args().get(0);
+        if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
+        switch (c.name()) {
+            case "get" -> {
+                if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`get` takes 1 argument, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                if (args.get(0).ty() != Ty.Prim.INT) { report(Diag.at("U0202", c.args().get(0).pos(), "the index is an `Int`, found `" + args.get(0).ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                Ir.Expr raw = new Ir.Call("interface", "java/util/List", "get", "(I)Ljava/lang/Object;", recv, args, OBJECT_NONNULL, true);   // an index out of range panics
+                return fromList(raw, elem);
+            }
+            case "size", "isEmpty" -> {
+                if (!args.isEmpty()) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes no arguments")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                boolean size = c.name().equals("size");
+                return new Ir.Call("interface", "java/util/List", c.name(), size ? "()I" : "()Z", recv, List.of(), size ? Ty.Prim.INT : Ty.Prim.BOOL, false);
+            }
+            default -> {
+                report(Diag.at("U0901", c.pos(), "`[T]` has `get`, `size` and `isEmpty` in M1, not `" + c.name() + "`"));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+        }
+    }
+
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
+            case ListLit l -> { return listLit(l, env); }
             case LongLit l -> {
                 if (l.value().bitLength() > 63) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "L` does not fit in `Long` (64 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 return new Ir.Lit(l.value().longValue(), Ty.Prim.LONG);
@@ -1019,7 +1125,7 @@ public final class Checker {
             if (t == Ty.Prim.ERROR) { error = true; continue; }
             if (t == Ty.Prim.NULL) { sawNull = true; continue; }
             if (join == null) join = t;
-            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls())) join = a.withNullable(a.nullable() || b.nullable());
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args())) join = a.withNullable(a.nullable() || b.nullable());
             else if (!join.equals(t)) { report(Diag.at("U0202", bodyPos.get(k), "the arms of a `match` must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
         }
         if (sawNull) {
@@ -1057,6 +1163,10 @@ public final class Checker {
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
                         || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
+                if ((lt instanceof Ty.Ref la && la.isList() || rt instanceof Ty.Ref ra && ra.isList()) && lt != Ty.Prim.NULL && rt != Ty.Prim.NULL) {
+                    report(Diag.at("U0901", b.pos(), "`==` on a list is not supported yet", "compare the elements in a loop (ADR 0006 leaves list equality open)"));
+                    return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
+                }
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
@@ -1160,6 +1270,7 @@ public final class Checker {
             report(Diag.at("U0203", c.pos(), "`" + r.cls().substring(r.cls().lastIndexOf('/') + 1) + "` is a record: read a component as `x." + c.name() + "`, not `x." + c.name() + "()`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
+        if (r.isList()) return listMethod(c, r, recv, args, bad);
         return member(c, r.cls(), recv, args, bad, false);
     }
 
@@ -1224,8 +1335,12 @@ public final class Checker {
     }
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+    /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */
+    private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
+
     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList() && p.args().isEmpty()) return listMayFlowTo(p.cls());
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
     }

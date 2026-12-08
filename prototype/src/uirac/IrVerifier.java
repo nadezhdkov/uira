@@ -237,7 +237,7 @@ public final class IrVerifier {
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
     boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable());
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()));
         return to == from && to != Ty.Prim.ERROR;
     }
 
@@ -327,6 +327,12 @@ public final class IrVerifier {
                     if (!(t.isInteger() || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("a `{...}` part of type " + t.show());
                 }
                 return Ty.STRING;
+            }
+            case Ir.Cast k -> {
+                Ty from = expr(k.operand(), slots);
+                if (!(from instanceof Ty.Ref) || !(k.to() instanceof Ty.Ref)) bad("a cast between " + from.show() + " and " + k.to().show());
+                else if (!((Ty.Ref) k.to()).nullable() && ((Ty.Ref) from).nullable()) bad("a cast of " + from.show() + " to the non-null " + k.to().show());
+                return k.to();
             }
             case Ir.Widen w -> {
                 if (expr(w.operand(), slots) != Ty.Prim.INT) bad("a widening of something that is not an Int");

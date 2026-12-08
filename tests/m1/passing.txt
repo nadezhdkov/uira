@@ -5,3 +5,5 @@ panic_overflow
 control_flow
 classes
 arithmetic
+panic_index
+multifile

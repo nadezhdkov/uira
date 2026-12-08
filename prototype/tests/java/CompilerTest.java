@@ -74,6 +74,18 @@ public final class CompilerTest {
         rejects("long_bool", "U0202", 4);
         rejects("long_suffix", "U0901", 3);
         rejects("long_match_arms", "U0202", 6);
+        rejects("list_empty", "U0202", 3);
+        rejects("list_mixed", "U0202", 3);
+        rejects("list_null_elem", "U0301", 3);
+        rejects("list_nullable_type", "U0901", 2);
+        rejects("list_eq", "U0901", 4);
+        rejects("list_for_nonlist", "U0202", 3);
+        rejects("list_get_type", "U0202", 4);
+        rejects("list_method", "U0901", 4);
+        rejects("list_wrong_elem", "U0202", 4);
+        rejects("list_for_shadow", "U0206", 4);
+        rejects("list_join_mismatch", "U0202", 6);
+        rejects("list_to_java", "U0203", 5);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);
@@ -276,7 +288,6 @@ public final class CompilerTest {
         rejects("after_infinite_loop", "U0211", 4);
         rejects("while_not_bool", "U0202", 3);
         rejects("range_not_int", "U0202", 3);
-        rejects("for_in_collection", "U0901", 3);
         rejects("for_var_shadow", "U0206", 4);
         rejects("missing_return_while", "U0210", 2);
         rejects("missing_return_break", "U0210", 2);
