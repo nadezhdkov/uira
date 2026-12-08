@@ -84,6 +84,8 @@ public final class CompilerTest {
         rejects("list_method", "U0901", 4);
         rejects("list_wrong_elem", "U0202", 4);
         rejects("list_for_shadow", "U0206", 4);
+        rejects("list_join_mismatch", "U0202", 6);
+        rejects("list_to_java", "U0203", 5);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);

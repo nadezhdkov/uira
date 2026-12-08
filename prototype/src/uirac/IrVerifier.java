@@ -237,7 +237,7 @@ public final class IrVerifier {
     /** `to` accepts a value of type `from`: same shape, and a `?T` never flows into a `T`. */
     boolean accepts(Ty to, Ty from) {
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) return t.nullable();
-        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable());
+        if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) return sub(f.cls(), t.cls()) && (t.nullable() || !f.nullable()) && (t.args().isEmpty() || t.args().equals(f.args()));
         return to == from && to != Ty.Prim.ERROR;
     }
 

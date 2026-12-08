@@ -663,6 +663,10 @@ public final class Checker {
         }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
             if (!module.isSubclass(f.cls(), t.cls()) || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+            if (f.isList() && t.args().isEmpty() && !listMayFlowTo(t.cls())) {       // a read-only list must not reach Java code that can modify it (ADR 0006)
+                report(Diag.at("U0202", at, "a list `" + from.show() + "` cannot be passed as `" + to.show() + "`: Java code could modify it", "M1 has no mutable copy yet"));
+                return;
+            }
             if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
                     "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
             return;
@@ -1121,7 +1125,7 @@ public final class Checker {
             if (t == Ty.Prim.ERROR) { error = true; continue; }
             if (t == Ty.Prim.NULL) { sawNull = true; continue; }
             if (join == null) join = t;
-            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls())) join = a.withNullable(a.nullable() || b.nullable());
+            else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args())) join = a.withNullable(a.nullable() || b.nullable());
             else if (!join.equals(t)) { report(Diag.at("U0202", bodyPos.get(k), "the arms of a `match` must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
         }
         if (sawNull) {
@@ -1159,7 +1163,7 @@ public final class Checker {
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
                         || lt instanceof Ty.Ref && rt == Ty.Prim.NULL || lt == Ty.Prim.NULL && rt instanceof Ty.Ref
                         || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
-                if (lt instanceof Ty.Ref la && la.isList() || rt instanceof Ty.Ref ra && ra.isList()) {
+                if ((lt instanceof Ty.Ref la && la.isList() || rt instanceof Ty.Ref ra && ra.isList()) && lt != Ty.Prim.NULL && rt != Ty.Prim.NULL) {
                     report(Diag.at("U0901", b.pos(), "`==` on a list is not supported yet", "compare the elements in a loop (ADR 0006 leaves list equality open)"));
                     return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
                 }
@@ -1331,8 +1335,12 @@ public final class Checker {
     }
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
+    /** The supertypes a read-only `[T]` may be passed as: nothing in them can modify it. */
+    private static boolean listMayFlowTo(String cls) { return cls.equals("java/lang/Object") || cls.equals("java/lang/Iterable"); }
+
     private static boolean sameShape(Ty param, Ty arg, boolean widening) {
         if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+        if (param instanceof Ty.Ref p && arg instanceof Ty.Ref al && al.isList() && p.args().isEmpty()) return listMayFlowTo(p.cls());
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
     }
