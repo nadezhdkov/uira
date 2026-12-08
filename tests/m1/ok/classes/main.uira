@@ -1,5 +1,5 @@
 // case: classes. Final by default, `open` to extend, interface implementation, explicit constructor, mutable fields, methods.
-// syntax: the constructor declaration `init(...)` is proposed; PR 9 freezes it.
+// syntax: `init(...)` and `override` are provisional decisions of PR 9 (see the matrix), awaiting the owner.
 package classes
 
 interface Named {
@@ -15,8 +15,8 @@ open class Animal {
 
 class Dog : Animal, Named {
     init() { super(10) }
-    fn name() -> String { return "dog" }
-    fn sound() -> String { return "woof" }       // overriding needs `override` in a later PR; PR 9 decides
+    override fn name() -> String { return "dog" }
+    override fn sound() -> String { return "woof" }
 }
 
 fn main() {

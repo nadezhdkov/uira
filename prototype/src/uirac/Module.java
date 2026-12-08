@@ -67,11 +67,12 @@ public final class Module {
         boolean isPrivate() { return vis.equals("private"); }
     }
     public static final class ClassSym {
-        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open;
+        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open, iface;
         ClassSym superSym;
+        final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
         ClassSym(Unit unit, Syntax.ClassDecl ast) {
-            this.unit = unit; this.ast = ast; this.open = ast.open();
+            this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
             this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
             for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
             for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
@@ -88,7 +89,9 @@ public final class Module {
             return null;
         }
         CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
-        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) if (c == o) return true; return false; }
+        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
+        /** Every interface this class implements, its superclasses' included. */
+        List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
     }
 
     private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
@@ -114,6 +117,14 @@ public final class Module {
         for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
         return m;
     }
+
+    /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
+    Map<String, List<String>> interfacesOf() {
+        Map<String, List<String>> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty()) m.put(c.cls, c.ifaces.stream().map(i -> i.cls).toList());
+        return m;
+    }
+    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) if (c.iface) s.add(c.cls); return s; }
 
     private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
     private final Map<String, EnumSym> enumsByClass = new HashMap<>();

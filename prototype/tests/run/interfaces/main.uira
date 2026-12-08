@@ -1,0 +1,62 @@
+package interfaces
+
+interface Named {
+    fn name() -> String
+}
+
+interface Scored {
+    fn score(bonus: Int) -> Int
+    fn label() -> ?String
+}
+
+open class Animal {
+    pub var energy: Int = 0
+    init(energy: Int) { this.energy = energy }
+    fn sound() -> String { return "..." }
+}
+
+class Dog : Animal, Named, Scored {
+    init() { super(10) }
+    override fn name() -> String { return "dog" }
+    override fn sound() -> String { return "woof" }
+    override fn score(bonus: Int) -> Int { return energy + bonus }
+    override fn label() -> ?String { return null }
+}
+
+open class Plain : Named {
+    override fn name() -> String { return "plain" }
+}
+
+class Cat : Plain {
+    init() {}
+}
+
+class Robot : Named {
+    let id: Int
+    init(id: Int) { this.id = id }
+    override fn name() -> String { return "robot {id}" }
+}
+
+fn describe(n: Named) -> String { return "<{n.name()}>" }
+
+fn pick(flag: Bool) -> Named {
+    if flag { return Dog() }
+    return Robot(7)
+}
+
+fn main() {
+    let d = Dog()
+    println("{d.name()} {d.sound()} {d.energy}")
+    println(describe(d))
+    println(describe(Plain()))
+    println(describe(Cat()))
+    println(pick(true).name())
+    println(pick(false).name())
+    let s: Scored = d
+    println(s.score(5))
+    println(s.label() == null)
+    var n: Named = Plain()
+    n = Robot(1)
+    println(n.name())
+    println(n == n)
+}

@@ -56,7 +56,9 @@ public final class Ir {
     public record EnumDef(String cls, List<VariantDef> variants) {}
     public record VariantDef(String name, String cls, List<Param> comps) {}
     /** A class: `ctors` are functions named `<init>` and `methods` are instance methods; slot 0 of each is `this`, its first parameter. */
-    public record ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) {}
+    public record ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods, List<String> ifaces, boolean iface) {
+        public ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) { this(cls, superCls, open, fields, ctors, methods, List.of(), false); }
+    }
     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
     public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
     public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) {
@@ -71,7 +73,7 @@ public final class Ir {
         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
         for (EnumDef e : f.enums) for (VariantDef v : e.variants) b.append("variant ").append(v.cls).append("(").append(String.join(", ", v.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
         for (ClassDef c : f.classes) {
-            b.append(c.open ? "open class " : "class ").append(c.cls).append(" : ").append(c.superCls).append("\n");
+            b.append(c.iface ? "interface " : c.open ? "open class " : "class ").append(c.cls).append(" : ").append(c.superCls).append(c.ifaces.isEmpty() ? "" : " implements " + String.join(", ", c.ifaces)).append("\n");
             for (FieldDef fd : c.fields) b.append("  ").append(fd.pub ? "pub " : "").append(fd.mutable ? "var " : "let ").append(fd.name).append(": ").append(fd.ty.show()).append("\n");
             for (Fn m : c.ctors) { b.append("  init(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(")\n"); stmts(b, m.body, 2); }
             for (Fn m : c.methods) { b.append("  fn ").append(m.name).append("(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(") -> ").append(m.ret.show()).append("\n"); stmts(b, m.body, 2); }

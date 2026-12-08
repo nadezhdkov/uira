@@ -164,9 +164,18 @@ public final class Checker {
     /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
     private void prepareClass(Syntax.ClassDecl cd) {
         Module.ClassSym cs = module.classSymOf(cd);
+        for (Syntax.Ref r : cd.ifaces()) {                                   // every name after the first must be an interface
+            String ic = classes.get(r.name());
+            Module.ClassSym is = ic == null ? null : module.classByClass(ic);
+            if (ic == null) report(Diag.at("U0201", r.pos(), "unknown type `" + r.name() + "`", "import it with `import some.package." + r.name() + "`"));
+            else if (is == null) report(Diag.at("U0901", r.pos(), "implementing a Java interface or a non-class (`" + r.name() + "`) is not supported yet"));
+            else if (!is.iface) report(Diag.at("U0231", r.pos(), "`" + r.name() + "` is a class: a class extends one superclass, and it comes first, before the interfaces"));
+            else if (!cs.ifaces.contains(is)) cs.ifaces.add(is);
+        }
         if (cd.superName() != null) {
             String sc = classes.get(cd.superName());
             if (sc == null) report(Diag.at("U0201", cd.superPos(), "unknown type `" + cd.superName() + "`", "import it with `import some.package." + cd.superName() + "`"));
+            else if (module.classByClass(sc) != null && module.classByClass(sc).iface) { if (!cs.ifaces.contains(module.classByClass(sc))) cs.ifaces.add(0, module.classByClass(sc)); }
             else {
                 Module.ClassSym sup = module.classByClass(sc);
                 if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
@@ -583,12 +592,28 @@ public final class Checker {
         StringBuilder d = new StringBuilder("(");
         for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
         if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
-        return new Ir.Call("virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
+        return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
     }
 
     /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
+    private static boolean sameSignature(Module.MethodSym a, Module.MethodSym b) {
+        if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
+        for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
+        return true;
+    }
+
     private Ir.ClassDef checkClass(Module.ClassSym cs) {
         curClass = cs;
+        if (cs.iface) {
+            Set<String> sigs = new HashSet<>();
+            List<Ir.Fn> ms = new ArrayList<>();
+            for (Module.MethodSym m : cs.methods) {
+                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
+            }
+            curClass = null;
+            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
+        }
         Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
         for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
             for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
@@ -614,11 +639,17 @@ public final class Checker {
         for (Module.MethodSym m : cs.methods) {
             Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
             Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
             if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
             else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
-            else if (over != null && (!over.params.equals(m.params.stream().map(p -> new Ir.Param(over.params.get(m.params.indexOf(p)).name(), p.ty())).toList()) || !over.ret.equals(m.ret)))
+            else if (over != null && !sameSignature(over, m))
                 report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
         }
+        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+            for (Module.MethodSym im : i.methods) {
+                Module.MethodSym impl = cs.method(im.name, im.params.size());
+                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+            }
         List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
         List<Ir.Fn> ctors = new ArrayList<>();
         if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
@@ -626,7 +657,7 @@ public final class Checker {
         List<Ir.Fn> methods = new ArrayList<>();
         for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
         curClass = null;
-        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods);
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, cs.ifaces.stream().map(i -> i.cls).toList(), false);
     }
 
     private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
@@ -833,6 +864,7 @@ public final class Checker {
             return callMethod(c, curClass, thisLocal(env), args, bad, env, true);
         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.classByClass(classes.get(c.name())) != null) {
             Module.ClassSym cs = module.classByClass(classes.get(c.name()));
+            if (cs.iface) { report(Diag.at("U0233", c.pos(), "`" + cs.ast.name() + "` is an interface and cannot be built", "build a class that implements it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
             Module.CtorSym k = cs.ctors.isEmpty() && args.isEmpty() ? null : cs.ctor(args.size());
             if (cs.ctors.isEmpty() ? !args.isEmpty() : k == null) {
                 String have = cs.ctors.isEmpty() ? "no parameters" : String.join(" or ", cs.ctors.stream().map(x -> x.params.size() + "").toList()) + " parameters";

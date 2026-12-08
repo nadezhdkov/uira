@@ -1,0 +1,4 @@
+package bad
+interface I {
+    private fn m()
+}

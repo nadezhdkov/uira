@@ -1,0 +1,5 @@
+package bad
+interface I {
+}
+class A {}
+class C : I, A {}

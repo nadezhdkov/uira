@@ -60,7 +60,9 @@ public final class Syntax {
     public record EnumDecl(Pos pos, String name, List<Variant> variants) {}
     public record Variant(Pos pos, String name, List<Param> comps) {}
     /** `class Dog : Animal { ... }`: final unless `open`; `pub` fields get accessors; `init` declares constructors. */
-    public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods) {}
+    public record Ref(Pos pos, String name) {}
+    /** A class or an interface (`iface`). `superName` is the first name after `:` (a class or an interface, the checker tells), `ifaces` the others. A method of an interface has no body (`null`). */
+    public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods, boolean iface, List<Ref> ifaces) {}
     public record FieldDecl(Pos pos, boolean pub, boolean mutable, String name, TypeRef type, Expr init) {}
     public record InitDecl(Pos pos, List<Param> params, List<Stmt> body) {}
     public record MethodDecl(Pos pos, String vis, boolean override, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}

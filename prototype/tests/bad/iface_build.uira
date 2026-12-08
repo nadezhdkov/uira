@@ -1,0 +1,7 @@
+package bad
+interface I {
+    fn m() -> Int
+}
+fn f() -> I {
+    return I()
+}

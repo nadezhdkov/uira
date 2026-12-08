@@ -2,6 +2,8 @@ package app
 
 import zoo.Animal
 import zoo.Dog
+import zoo.Named
+import zoo.Pet
 
 pub fn dog() -> Dog {
     return Dog("rex")
@@ -9,6 +11,14 @@ pub fn dog() -> Dog {
 
 pub fn describe(a: Animal) -> String {
     return a.describe()
+}
+
+pub fn titleOf(n: Named) -> String {
+    return n.title()
+}
+
+pub fn pet() -> Pet {
+    return Pet()
 }
 
 fn main() {
