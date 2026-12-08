@@ -1,7 +1,7 @@
 # 0008: Stub files, the nullness contracts of Java libraries
 
 Status: proposed, **not frozen**. The format is implemented as a prototype checker (`fixtures/stubs/StubReader.java`) and
-tested by `StubTest` (41 checks, M0 task 3). The compiler will read the same format from class files instead of by
+tested by `StubTest` (42 checks, M0 task 3). The compiler will read the same format from class files instead of by
 reflection. A review by Codex (round 10) found the gaps listed under "Not frozen"; what could be fixed now is in the text.
 
 ## Context
