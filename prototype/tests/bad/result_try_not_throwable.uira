@@ -1,0 +1,9 @@
+package bad
+
+import java.io.IOException
+import demo.gen.Boxes
+
+fn f() -> !Int {
+    let x = try[String] Boxes.Counter(1).next()
+    return x?
+}

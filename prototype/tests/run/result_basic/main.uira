@@ -1,0 +1,76 @@
+package result_basic
+
+import java.io.IOException
+
+fn half(n Int) -> !Int {
+    if n % 2 != 0 { return fail("odd: {n}") }
+    return n / 2
+}
+
+fn quarter(n Int) -> !Int {
+    let h = half(n)?
+    let q = half(h)?
+    return q
+}
+
+fn sum(a Int, b Int) -> !Int {
+    return half(a)? + half(b)?
+}
+
+fn open(name String) -> Result[String, IOException] {
+    if name == "" { return fail(IOException("no name")) }
+    return "opened {name}"
+}
+
+fn reopen(name String) -> !String {
+    let first = open(name)?
+    return "{first} again"
+}
+
+fn log(msg String) -> Result[Unit, IOException] {
+    if msg == "" { return fail(IOException("empty message")) }
+    println("log: {msg}")
+    return
+}
+
+fn logTwice(msg String) -> Result[Unit, IOException] {
+    log(msg)?
+    log(msg)?
+    return
+}
+
+fn show(r !Int) -> String {
+    return match r {
+        Result.Ok(v) => "ok {v}"
+        Result.Err(e) => "err {e.getMessage()}"
+    }
+}
+
+fn main() {
+    println(show(quarter(8)))
+    println(show(quarter(6)))
+    println(show(quarter(3)))
+    println(show(sum(4, 6)))
+    println(show(sum(4, 5)))
+    match reopen("a") {
+        Result.Ok(s) => println(s)
+        Result.Err(e) => println("failed {e.getMessage()}")
+    }
+    match reopen("") {
+        Result.Ok(s) => println(s)
+        Result.Err(e) => println("failed {e.getMessage()}")
+    }
+    match logTwice("hi") {
+        Result.Ok(_) => println("logged")
+        Result.Err(e) => println("log failed {e.getMessage()}")
+    }
+    match logTwice("") {
+        Result.Ok => println("logged")
+        Result.Err(e) => println("log failed {e.getMessage()}")
+    }
+    let big = match half(10) {
+        Result.Ok(v) => v
+        _ => -1
+    }
+    println(big)
+}

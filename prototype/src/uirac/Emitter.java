@@ -20,7 +20,8 @@ import java.util.*;
 
 /** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
 public final class Emitter {
-    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
+    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary"),
+            RESULT = ClassDesc.of("uira.rt.Result"), UNIT_CLASS = ClassDesc.of("uira.rt.Unit");
     static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, INTS = ClassDesc.of("uira.rt.Ints"), LONGS = ClassDesc.of("uira.rt.Longs"), PANIC = ClassDesc.of("uira.rt.Panic");
     static final ClassDesc SYSTEM = ClassDesc.of("java.lang.System"), PRINT_STREAM = ClassDesc.of("java.io.PrintStream");
 
@@ -550,6 +551,28 @@ public final class Emitter {
                 c.labelBinding(end);
             }
             case Ir.LetIn l -> { expr(c, self, l.init()); store(c, l.slotTy(), l.slot()); expr(c, self, l.body()); }
+            case Ir.Propagate p -> {                       // an `Err` is returned as it is (the same object), an `Ok` goes on with its value
+                expr(c, self, p.operand());
+                c.astore(p.slot());
+                Label ok = c.newLabel();
+                c.aload(p.slot()).invokevirtual(RESULT, "isOk", MethodTypeDesc.of(ConstantDescs.CD_boolean)).ifne(ok);
+                c.aload(p.slot()).areturn();
+                c.labelBinding(ok);
+                if (p.okValue() != null) expr(c, self, p.okValue());
+            }
+            case Ir.TryCatch t -> {
+                Label start = c.newLabel(), end = c.newLabel(), handler = c.newLabel(), join = c.newLabel();
+                c.labelBinding(start);
+                expr(c, self, t.body());
+                if (t.body().ty() == Ty.Prim.UNIT) c.getstatic(UNIT_CLASS, "INSTANCE", UNIT_CLASS);
+                c.invokestatic(RESULT, "ok", MethodTypeDesc.of(RESULT, OBJECT));
+                c.labelBinding(end);
+                c.goto_(join);
+                c.labelBinding(handler);                   // the caught exception is the only thing on the stack
+                c.invokestatic(RESULT, "err", MethodTypeDesc.of(RESULT, ClassDesc.of("java.lang.Throwable")));
+                c.labelBinding(join);
+                c.exceptionCatch(start, end, handler, ClassDesc.ofInternalName(t.exc()));
+            }
             case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(classDesc(((Ty.Ref) k.to()).cls())); }
             case Ir.Bin b -> {
                 switch (b.op()) {

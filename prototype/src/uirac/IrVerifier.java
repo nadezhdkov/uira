@@ -105,6 +105,7 @@ public final class IrVerifier {
         boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
         // slot 0 of the emitted `main(String[] args)` is the arguments: locals start at 1
         firstLetOfFn = isMain ? 1 : fn.params().stream().mapToInt(p -> p.ty().width()).sum();
+        curRet = fn.ret();
         boolean ends = block(fn.body(), slots, new HashSet<>(), new HashSet<>(), fn.ret(), firstLetOfFn);
         if (!ends && fn.ret() != Ty.Prim.UNIT) bad("a function returning " + fn.ret().show() + " can end without a return");
     }
@@ -126,6 +127,8 @@ public final class IrVerifier {
     private final Deque<boolean[]> loops = new ArrayDeque<>();      // per enclosing loop: did a `break` target it
 
     /** Returns true when control cannot reach the end of the block (`return`, `break`, `continue`, a loop that never ends). `slots` is the scope: slot to declared type. */
+    private Ty curRet = Ty.Prim.UNIT;          // the return type of the function being verified: `?` needs a `Result`
+
     private boolean block(List<Ir.Stmt> body, Map<Integer, Ty> scope, Set<Integer> narrowedIn, Set<Integer> uninitIn, Ty ret, int firstLet) {
         Map<Integer, Ty> slots = new HashMap<>(scope);
         Set<Integer> narrowed = new HashSet<>(narrowedIn);      // slots proven non-null here, by a null check or an assignment that dominates this point
@@ -441,6 +444,26 @@ public final class IrVerifier {
                 Ty t = expr(l.body(), inner);
                 proven = saved;
                 return t;
+            }
+            case Ir.Propagate p -> {
+                Ty op = expr(p.operand(), slots);
+                if (!(op instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT) || r.args().size() != 2 || r.nullable()) { bad("`?` on " + op.show()); return p.ty(); }
+                if (!(curRet instanceof Ty.Ref cr) || !cr.cls().equals(Ty.RESULT)) bad("`?` in a function returning " + curRet.show());
+                for (var live : slots.entrySet()) if (live.getKey() == p.slot()) { bad("`?` uses the live slot " + p.slot()); break; }
+                if (p.ty() == Ty.Prim.UNIT ? p.okValue() != null : p.okValue() == null) bad("`?` of " + p.ty().show() + (p.okValue() == null ? " without" : " with") + " a value");
+                if (p.okValue() != null) {
+                    Map<Integer, Ty> inner = new HashMap<>(slots);
+                    inner.put(p.slot(), op);
+                    Ty v = expr(p.okValue(), inner);
+                    if (!accepts(p.ty(), v)) bad("`?` reads " + v.show() + " as " + p.ty().show());
+                }
+                return p.ty();
+            }
+            case Ir.TryCatch t -> {
+                Ty b = expr(t.body(), slots);
+                if (b == Ty.Prim.NULL || b == Ty.Prim.ERROR || b == Ty.Prim.INT || b == Ty.Prim.LONG || b == Ty.Prim.BOOL) bad("`try` of an unboxed " + b.show());
+                if (!(t.ty() instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT)) bad("`try` has type " + t.ty().show());
+                return t.ty();
             }
             case Ir.Cast k -> {
                 Ty from = expr(k.operand(), slots);

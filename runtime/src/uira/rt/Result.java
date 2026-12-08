@@ -6,6 +6,12 @@ public abstract sealed class Result<T, E extends Throwable> permits Result.Ok, R
 
     public abstract boolean isOk();
 
+    /** What generated code calls (the erased factories): `Ok(value)`; the value of a `Unit` result is `Unit.INSTANCE`. */
+    public static Result<Object, Throwable> ok(Object value) { return new Ok<>(value); }
+
+    /** `Err(error)`: the error is never null. */
+    public static Result<Object, Throwable> err(Throwable error) { return new Err<>(error); }
+
     public static final class Ok<T, E extends Throwable> extends Result<T, E> {
         private final T value;
 

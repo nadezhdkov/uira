@@ -1,0 +1,12 @@
+ok 2
+err odd: 3
+err odd: 3
+ok 5
+err odd: 5
+opened a again
+failed no name
+log: hi
+log: hi
+logged
+log failed empty message
+5

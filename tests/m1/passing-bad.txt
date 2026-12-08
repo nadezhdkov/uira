@@ -9,7 +9,6 @@ nullable_receiver
 nullable_to_nonnull
 private_access
 record_missing_field
-result_not_yet
 syntax
 type_mismatch
 unknown_import

@@ -424,6 +424,19 @@ public final class CompilerTest {
         rejects("method_type_shared", "U0203", 7);                 // `<U> both(U, U)`
         rejects("method_type_bound_nested", "U0203", 7);           // `<U extends Number> bounded(Sink<U>)`: the bound is lost in a raw `Sink`
         rejects("method_type_bound_link", "U0203", 7);             // `<U, V extends U> viaBound(Sink<U>, V)`: linked through the bound
+        rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
+        rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
+        rejects("result_q_error_type", "U0303", 9);                // a `Throwable` error is not an `IOException`: no conversion
+        rejects("result_dropped", "U0306", 9);                     // a `Result` that is dropped
+        rejects("result_fail_plain_fn", "U0308", 7);               // `fail` in a function that returns an `Int`
+        rejects("result_fail_arg", "U0308", 7);                    // `fail(1)`
+        rejects("result_fail_message_for_io", "U0308", 7);         // a message builds a `Failure`, not an `IOException`
+        rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
+        rejects("result_try_not_throwable", "U0302", 7);           // `try[String]`
+        rejects("result_try_in_expr", "U0309", 7);                 // `try` where the stack is not empty
+        rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
+        rejects("result_arity", "U0202", 6);                       // `Result[Int]`
+        rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface
