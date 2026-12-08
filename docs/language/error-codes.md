@@ -19,7 +19,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0301 | `?T` used where `T` is required |
 | U0302 | `try[E]` where `E` is not a throwable class testable at run time |
 | U0303 | `?` where the error type is not a subtype of the function's |
-| U0401 | Two stubs disagree about a place, or a stub disagrees with a Java annotation without `override` ([ADR 0008](../decisions/0008-stubs.md)) |
+| U0401 | Two stubs disagree about a place, a stub disagrees with a Java annotation (the stub has no `override` yet), or one Java member is annotated both non-null and nullable; the last two are reported where the member is called ([ADR 0008](../decisions/0008-stubs.md)) |
 | U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
 | U0403 | Syntax error in a stub file |
 | U0101 | Unexpected character or token (parser) |

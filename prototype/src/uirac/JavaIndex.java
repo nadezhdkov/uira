@@ -2,7 +2,7 @@ package uirac;
 
 import java.io.IOException;
 import java.lang.classfile.*;
-import java.lang.classfile.attribute.SignatureAttribute;
+import java.lang.classfile.attribute.*;
 import java.lang.reflect.AccessFlag;
 import java.net.*;
 import java.nio.file.*;
@@ -15,7 +15,7 @@ import java.util.*;
 public final class JavaIndex implements AutoCloseable {
     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
     public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked,
-                         List<Integer> paramVars, int retVar) {
+                         List<Integer> paramVars, int retVar, String conflict) {
         /** Does any parameter or the result mention the declaring class's type parameters (`E` of `List<E>`)? A parameter that does so inside another type (`Map<? extends K, ? extends V>`) is -2 in `paramVars`. */
         public boolean generic() { return retVar >= 0 || paramVars.stream().anyMatch(v -> v != -1); }
         public boolean hasNestedParam() { return paramVars.contains(-2); }
@@ -176,13 +176,17 @@ public final class JavaIndex implements AutoCloseable {
         String desc = mm.methodType().stringValue();
         MethodTypeDescSplit s = MethodTypeDescSplit.of(desc);
         List<Ty> params = new ArrayList<>();
+        String conflict = null;
+        Map<String, String> notes = annotationNullness(mm);          // "return" / "param N" -> nullable | nonnull | conflict
         for (int k = 0; k < s.params.size(); k++) {
-            Contract c = contracts.get(key(owner, mm.methodName().stringValue(), desc, "param " + k));
+            Contract c = merge(contracts.get(key(owner, mm.methodName().stringValue(), desc, "param " + k)), notes.get("param " + k));
+            if (c != null && c.nullness.equals("conflict")) { conflict = "parameter " + (k + 1) + " of `" + mm.methodName().stringValue() + "`: " + c.where; c = new Contract("nullable", c.where); }
             Ty t = ofDescriptor(s.params.get(k), c != null && c.nullness.equals("nullable"));
             if (t == null) return null;                 // not expressible yet: the method does not exist for the prototype
             params.add(t);
         }
-        Contract rc = contracts.get(key(owner, mm.methodName().stringValue(), desc, "return"));
+        Contract rc = merge(contracts.get(key(owner, mm.methodName().stringValue(), desc, "return")), notes.get("return"));
+        if (rc != null && rc.nullness.equals("conflict")) { conflict = "the result of `" + mm.methodName().stringValue() + "`: " + rc.where; rc = new Contract("nullable", rc.where); }
         Ty ret = ofDescriptor(s.ret, rc == null || rc.nullness.equals("nullable"));    // an unannotated Java reference is `?T`
         if (ret == null) return null;
         // Which parameters and result have the type of a class type parameter, by index: `Map<K, V>.put(K, V)` is [0, 1] and `V`.
@@ -202,7 +206,47 @@ public final class JavaIndex implements AutoCloseable {
             if (ms.result() instanceof Signature.TypeVarSig tv) retVar = tps.indexOf(tv.identifier());
         }
         return new Method(owner, iface, mm.methodName().stringValue(), desc, mm.flags().has(AccessFlag.STATIC), params, ret,
-                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar);
+                rc != null && rc.nullness.equals("nonnull") && ret instanceof Ty.Ref, List.copyOf(vars), retVar, conflict);
+    }
+
+    /** Annotation names that mean a nullness, by simple name: JSpecify, JetBrains, javax, jakarta, Checker Framework, Android and the fixtures'. */
+    private static String nullnessOf(String descriptor) {
+        String n = descriptor.substring(descriptor.lastIndexOf('/') + 1, descriptor.length() - 1);
+        n = n.substring(n.lastIndexOf('$') + 1);
+        return switch (n) { case "NonNull", "NotNull", "Nonnull" -> "nonnull"; case "Nullable", "CheckForNull" -> "nullable"; default -> null; };
+    }
+
+    private static String join(String old, String now) { return old == null || old.equals(now) ? now : "conflict"; }
+
+    /** What the class file's annotations say about the result and each parameter of `mm` (declaration and type annotations, not on type arguments or array elements). */
+    private static Map<String, String> annotationNullness(MethodModel mm) {
+        Map<String, String> out = new HashMap<>();
+        java.util.function.BiConsumer<String, String> add = (target, nullness) -> { if (nullness != null) out.merge(target, nullness, JavaIndex::join); };
+        for (var a : mm.findAttributes(Attributes.runtimeVisibleAnnotations())) for (Annotation an : a.annotations()) add.accept("return", nullnessOf(an.className().stringValue()));
+        for (var a : mm.findAttributes(Attributes.runtimeInvisibleAnnotations())) for (Annotation an : a.annotations()) add.accept("return", nullnessOf(an.className().stringValue()));
+        for (var a : mm.findAttributes(Attributes.runtimeVisibleParameterAnnotations()))
+            for (int k = 0; k < a.parameterAnnotations().size(); k++) for (Annotation an : a.parameterAnnotations().get(k)) add.accept("param " + k, nullnessOf(an.className().stringValue()));
+        for (var a : mm.findAttributes(Attributes.runtimeInvisibleParameterAnnotations()))
+            for (int k = 0; k < a.parameterAnnotations().size(); k++) for (Annotation an : a.parameterAnnotations().get(k)) add.accept("param " + k, nullnessOf(an.className().stringValue()));
+        List<TypeAnnotation> types = new ArrayList<>();
+        for (var a : mm.findAttributes(Attributes.runtimeVisibleTypeAnnotations())) types.addAll(a.annotations());
+        for (var a : mm.findAttributes(Attributes.runtimeInvisibleTypeAnnotations())) types.addAll(a.annotations());
+        for (TypeAnnotation t : types) {
+            if (!t.targetPath().isEmpty()) continue;                 // `List<@Nullable String>`, `String @Nullable []`: the paths of roadmap item 18
+            String n = nullnessOf(t.annotation().className().stringValue());
+            if (t.targetInfo().targetType() == TypeAnnotation.TargetType.METHOD_RETURN) add.accept("return", n);
+            else if (t.targetInfo() instanceof TypeAnnotation.FormalParameterTarget f) add.accept("param " + f.formalParameterIndex(), n);
+        }
+        return out;
+    }
+
+    /** A stub and the annotations of the class file agree or one is silent; when they disagree it is a conflict (U0401), reported where the member is used. */
+    private static Contract merge(Contract stub, String annotation) {
+        if (annotation == null) return stub;
+        if (annotation.equals("conflict")) return new Contract("conflict", "it is annotated both `@NonNull` and `@Nullable`");
+        if (stub == null) return new Contract(annotation, "annotation");
+        if (stub.nullness.equals(annotation)) return stub;
+        return new Contract("conflict", "the stub (" + stub.where + ") says " + stub.nullness + " and the class file says " + annotation);
     }
 
     private static String key(String owner, String name, String desc, String target) { return owner + "#" + name + "#" + desc + "#" + target; }

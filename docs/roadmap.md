@@ -44,7 +44,7 @@ behave as [the fixtures README](../fixtures/README.md) says. It fails while any 
 | # | Content | Status |
 | - | ------- | ------ |
 | 16 | M2 plan, the corpus and the gate | in review |
-| 17 | Nullness from the class files: `@NonNull` / `@Nullable` (the fixtures', JSpecify, JetBrains, `javax.annotation`) on returns, parameters and fields; conflicting contracts are U0401; a `@NonNull` return is checked | not started |
+| 17 | Nullness from the class files: `@NonNull` / `@Nullable` (the fixtures', JSpecify, JetBrains, `javax.annotation`) on returns, parameters and fields; conflicting contracts are U0401; a `@NonNull` return is checked | in review: returns and parameters (fields come with public fields in 18, nullness inside type arguments and arrays in 18 and 19); cases `unannotated`, `lying_return`, `contradictory_annotations`, `stub_vs_annotation` |
 | 18 | Stub type paths (`return<0>`, `return[]`, `param 1<0>`), Java generic signatures for returns and parameters (`List<String>` is a typed collection), public fields (`?T`), static fields | not started |
 | 19 | Java arrays `T[]`: element reads checked, boxed elements, varargs | not started |
 | 20 | Implementing Java interfaces and lambdas: parameters checked on entry, exceptions through callbacks | not started |
