@@ -34,6 +34,9 @@ and cryptography). The rule that keeps this honest, **so that no outside bug can
 A JVM bug (JIT, GC, verifier) can only be worked around or patched, never fixed instantly; that is the cost of the JVM and is written
 down, not hidden.
 
+**Naming rule (owner, 2026-12-08):** simple names that say what the thing does (`Array`, `get`, `size`, `spawn`), short and
+guessable without reading the manual.
+
 Design budgets, as pressure rather than guarantees: a short language tutorial (about 25 pages; the standard library, concurrency and
 interop references are counted apart), at most about 35 keywords, one preferred way to write each common thing.
 

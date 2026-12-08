@@ -1,6 +1,6 @@
 # 0014: Java arrays: `Array[T]`
 
-Status: **proposed** (M2 PR 19, 2026-12-08). Not yet seen by the owner; the names `Array`, `get`, `set` and `size` are provisional.
+Status: **accepted** (names confirmed by the owner, 2026-12-08: `Array`, `get`, `set`, `size` stay; first proposed in M2 PR 19).
 The corpus cases `null_array_element` already wrote `xs.size()` and `xs.get(i)`; this ADR keeps them.
 
 ## Decision
