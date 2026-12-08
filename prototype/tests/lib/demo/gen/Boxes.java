@@ -59,4 +59,43 @@ public final class Boxes {
     public interface Marker {}
     static class Hidden { public Hidden() {} }
     public static class Throws { public Throws() { throw new IllegalStateException("ctor"); } }
+
+    public static class Bound<T extends Number> {
+        private final T v;
+        public Bound(T v) { this.v = v; }
+        public @NonNull T get() { return v; }
+    }
+    public static class Both<T extends Number & Comparable<T>> {
+        public Both(T v) {}
+    }
+    public static class Chain<T, U extends T> {
+        public Chain(U u) {}
+    }
+    public class Inner<T> {
+        public Inner(T v) {}
+    }
+    public static String describe(Bound<Integer> b) { return "bound " + b.get(); }
+    public static class CmpStr<T extends Comparable<String>> {
+        public CmpStr(T v) {}
+    }
+    public static class Ser<T extends java.io.Serializable> {
+        public Ser(T v) {}
+        public String ok() { return "ser"; }
+    }
+    public static @NonNull String[] names() { return new String[] {"a"}; }
+    public static class Loose<T> {
+        private final Object v;
+        public <U extends T> Loose(U v) { this.v = v; }
+        public <U extends Number> void bounded(Sink<U> other) {}
+        public <U, V extends U> void viaBound(Sink<U> dst, V value) { dst.v = value; }
+        public @NonNull Object get() { return v; }
+    }
+    public static class Sink<T> {
+        private Object v;
+        public Sink() {}
+        public <U> void put(Sink<U> dst, U value) { dst.v = value; }
+        public <U> void both(U a, U b) { v = a; }
+        public <U> void lone(U a) { v = a; }
+        public @NonNull Object get() { return v; }
+    }
 }

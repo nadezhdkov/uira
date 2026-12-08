@@ -889,8 +889,10 @@ public final class Checker {
         if (java.isInterface(cls) || java.isAbstract(cls)) { report(Diag.at("U0203", k.pos(), "`" + simple + "` is " + (java.isInterface(cls) ? "an interface" : "abstract") + " and cannot be constructed")); return bad; }
         int tc = java.typeParamCount(cls);
         if (k.typeArgs().size() != tc) { report(Diag.at("U0202", k.pos(), "`" + simple + "` takes " + tc + " type argument" + (tc == 1 ? "" : "s") + ", not " + k.typeArgs().size())); return bad; }
+        if (java.isInnerInstance(cls)) { report(Diag.at("U0901", k.pos(), "`" + simple + "` is an inner class: it needs an instance of its outer class, which is not supported yet", "a `static` nested class can be built")); return bad; }
         List<Ty> targs = new ArrayList<>();
         for (TypeRef a : k.typeArgs()) { Ty x = typeArg(a); if (x == Ty.Prim.ERROR) return bad; targs.add(x); }
+        if (!withinBounds(cls, simple, targs, k)) return bad;
         List<Ir.Expr> args = new ArrayList<>();
         for (Expr a : k.args()) args.add(a instanceof Lambda ? new Ir.Lit(null, Ty.Prim.NULL) : expr(a, env));
         int before = diags.size();
@@ -903,6 +905,33 @@ public final class Checker {
                 return bad;
             }
         return r;
+    }
+
+    /** The class a type argument stands for in a bound check: `Int` is `Integer`, and so on. */
+    private static String boundClass(Ty t) {
+        return switch (t) {
+            case Ty.Prim p when p == Ty.Prim.INT -> "java/lang/Integer";
+            case Ty.Prim p when p == Ty.Prim.LONG -> "java/lang/Long";
+            case Ty.Prim p when p == Ty.Prim.BOOL -> "java/lang/Boolean";
+            case Ty.Ref r -> r.isArray() ? "java/lang/Object" : r.cls();
+            default -> "java/lang/Object";
+        };
+    }
+
+    /** Every type argument must satisfy the bounds of its type parameter (`Bound<T extends Number>` takes `Int`, not `String`); a bound the prototype cannot read (another type variable, a parameterised type) is U0901. */
+    private boolean withinBounds(String cls, String simple, List<Ty> targs, Construct k) {
+        List<List<String>> bounds = java.typeParamBounds(cls);
+        for (int i = 0; i < targs.size() && i < bounds.size(); i++)
+            for (String b : bounds.get(i)) {
+                if (b == null) { report(Diag.at("U0901", k.typeArgs().get(i).pos(), "`" + simple + "` has a type parameter bounded by another type variable or a parameterised type: not supported yet")); return false; }
+                String have = boundClass(targs.get(i));
+                boolean array = targs.get(i) instanceof Ty.Ref ar && ar.isArray();            // an array only fits `Object` here: the IR does not pass it as a `Serializable` yet
+                if (array || !isSub(have, b)) {
+                    report(Diag.at("U0202", k.typeArgs().get(i).pos(), "`" + targs.get(i).show() + "` is not a valid type argument for `" + simple + "`: it must be a `" + b.substring(b.lastIndexOf('/') + 1) + "`"));
+                    return false;
+                }
+            }
+        return true;
     }
 
     /** Is `cls` a Java class the program can construct (not one of the program's own classes, records or enums)? */
