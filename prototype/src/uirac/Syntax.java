@@ -7,7 +7,10 @@ public final class Syntax {
     private Syntax() {}
 
     public record Pos(int line, int col) {}
-    public record TypeRef(Pos pos, String name, boolean nullable) {}
+    /** `Int`, `?String`, or `[T]` (name `[]`, one argument). */
+    public record TypeRef(Pos pos, String name, boolean nullable, List<TypeRef> args) {
+        public TypeRef(Pos pos, String name, boolean nullable) { this(pos, name, nullable, List.of()); }
+    }
     public record Param(Pos pos, String name, TypeRef type) {}
 
     public sealed interface Expr { Pos pos(); }
@@ -20,6 +23,8 @@ public final class Syntax {
     public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
+    /** `[a, b, c]`: a read-only list. */
+    public record ListLit(Pos pos, List<Expr> items) implements Expr {}
     /** `5L`: a `Long`. The checker accepts 0..9223372036854775808 and only `-` in front of it admits the last. */
     public record LongLit(Pos pos, java.math.BigInteger value) implements Expr {}
     /** A string with `{expr}` parts: literal pieces and expressions, in order. */

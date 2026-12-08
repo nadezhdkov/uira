@@ -1,4 +1,0 @@
-package bad
-fn f(s: String) {
-    for c in s { }
-}

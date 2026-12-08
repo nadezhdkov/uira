@@ -527,6 +527,7 @@ public final class Emitter {
             }
             case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else if (l.ty() == Ty.Prim.LONG) c.lload(l.slot()); else c.iload(l.slot()); }
             case Ir.Widen w -> { expr(c, self, w.operand()); c.i2l(); }
+            case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(ClassDesc.ofInternalName(((Ty.Ref) k.to()).cls())); }
             case Ir.Bin b -> {
                 switch (b.op()) {
                     case "+", "-", "*", "/", "%" -> {         // checked arithmetic (ADR 0005): overflow and division by zero panic

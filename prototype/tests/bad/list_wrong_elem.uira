@@ -1,0 +1,5 @@
+package bad
+fn f(xs: [String]) {}
+fn main() {
+    f([1, 2])
+}

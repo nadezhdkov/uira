@@ -182,6 +182,8 @@ public final class IrVerifierTest {
         rejects("a widening of a Long", "not an Int", file(UNIT, List.of(), new Ir.Do(new Ir.Widen(new Ir.Lit(1L, Ty.Prim.LONG)))));
         rejects("an Int let on the second slot of a Long", "overlaps a `Long`", file(UNIT, List.of(), new Ir.Let("a", 0, Ty.Prim.LONG, new Ir.Lit(1L, Ty.Prim.LONG)), new Ir.Let("b", 1, INT, i(2))));
         rejects("a Long let over a live Int", "reuses the live slot", file(UNIT, List.of(), new Ir.Let("a", 1, INT, i(2)), new Ir.Let("b", 0, Ty.Prim.LONG, new Ir.Lit(1L, Ty.Prim.LONG))));
+        rejects("a cast of an Int", "a cast between", file(UNIT, List.of(), new Ir.Do(new Ir.Cast(i(1), STR))));
+        rejects("a cast of a nullable to a non-null", "non-null", file(UNIT, List.of(new Ir.Param("p", new Ty.Ref("java/lang/String", true))), new Ir.Do(new Ir.Cast(new Ir.Local("p", 0, new Ty.Ref("java/lang/String", true)), STR))));
         rejects("a Long literal holding an Integer", "has type", file(UNIT, List.of(), new Ir.Do(new Ir.Lit(1, Ty.Prim.LONG))));
         rejects("comparing Int with a String", "compares", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("==", i(1), new Ir.Lit("s", STR), BOOL))));
         rejects("an operator that does not exist", "unknown operator", file(UNIT, List.of(), new Ir.Do(new Ir.Bin("**", i(1), i(2), INT))));

@@ -328,6 +328,12 @@ public final class IrVerifier {
                 }
                 return Ty.STRING;
             }
+            case Ir.Cast k -> {
+                Ty from = expr(k.operand(), slots);
+                if (!(from instanceof Ty.Ref) || !(k.to() instanceof Ty.Ref)) bad("a cast between " + from.show() + " and " + k.to().show());
+                else if (!((Ty.Ref) k.to()).nullable() && ((Ty.Ref) from).nullable()) bad("a cast of " + from.show() + " to the non-null " + k.to().show());
+                return k.to();
+            }
             case Ir.Widen w -> {
                 if (expr(w.operand(), slots) != Ty.Prim.INT) bad("a widening of something that is not an Int");
                 return Ty.Prim.LONG;

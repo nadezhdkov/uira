@@ -1,0 +1,4 @@
+package bad
+fn main() {
+    let xs = ["a", null]
+}
