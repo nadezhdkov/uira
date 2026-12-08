@@ -25,6 +25,7 @@ public final class IrVerifier {
 
     public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
         IrVerifier v = new IrVerifier(superOf, ifaceOf);
+        v.notes(f.notes());
         for (Ir.Fn fn : f.fns()) v.function(f, fn);
         for (Ir.ClassDef c : f.classes()) {
             if (c.iface()) {
@@ -55,6 +56,34 @@ public final class IrVerifier {
         if (b.equals("java/lang/Object")) return true;
         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
         return false;
+    }
+
+    private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");
+
+    /** An annotation to write must be well formed: the emitter writes it as given. */
+    private void notes(Ir.Annotations notes) {
+        where = "annotations";
+        for (Map<String, List<Ir.Annot>> slots : notes.all())
+            for (List<Ir.Annot> as : slots.values())
+                for (Ir.Annot a : as) {
+                    if (!DESCRIPTOR.matcher(a.desc()).matches()) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+                    Set<String> names = new HashSet<>();
+                    for (Ir.AnnotElem e : a.elems()) {
+                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
+                        annotValue(a.desc() + "." + e.name(), e.value());
+                    }
+                }
+    }
+
+    private void annotValue(String at, Ir.AnnotValue v) {
+        switch (v.kind()) {
+            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
+            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
+            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
+            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !DESCRIPTOR.matcher(v.enumDesc()).matches()) bad(at + ": a malformed enum constant"); }
+            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
+            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
+        }
     }
 
     private void bad(String what) { problems.add(where + ": " + what); }

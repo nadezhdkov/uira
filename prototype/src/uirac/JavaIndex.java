@@ -15,6 +15,46 @@ public final class JavaIndex implements AutoCloseable {
     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
     public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked) {}
 
+    /** An element of an annotation type: its name, the descriptor of its value and whether it has a default. */
+    public record AnnotElement(String name, String desc, boolean hasDefault) {}
+    /** What an annotation type says about itself: `retention` is SOURCE, CLASS or RUNTIME; `targets` is null when it has no `@Target`. */
+    public record AnnotType(String retention, Set<String> targets, boolean repeatable, List<AnnotElement> elements) {}
+
+    /** The annotation type `internalName`, or empty when it is not found or is not an annotation. */
+    public Optional<AnnotType> annotationType(String internalName) {
+        Optional<ClassModel> m = find(internalName);
+        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ANNOTATION)) return Optional.empty();
+        String retention = "CLASS";
+        Set<String> targets = null;
+        boolean repeatable = false;
+        for (var a : m.get().findAttributes(Attributes.runtimeVisibleAnnotations()))
+            for (var an : a.annotations()) {
+                String t = an.className().stringValue();
+                if (t.equals("Ljava/lang/annotation/Retention;")) for (var e : an.elements()) if (e.value() instanceof AnnotationValue.OfEnum en) retention = en.constantName().stringValue();
+                if (t.equals("Ljava/lang/annotation/Target;")) {
+                    targets = new HashSet<>();
+                    for (var e : an.elements()) {
+                        if (e.value() instanceof AnnotationValue.OfArray arr) for (var v : arr.values()) { if (v instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue()); }
+                        else if (e.value() instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue());
+                    }
+                }
+                if (t.equals("Ljava/lang/annotation/Repeatable;")) repeatable = true;
+            }
+        List<AnnotElement> elems = new ArrayList<>();
+        for (MethodModel mm : m.get().methods())
+            if (!mm.flags().has(AccessFlag.STATIC)) elems.add(new AnnotElement(mm.methodName().stringValue(), mm.methodType().stringValue().substring(2), mm.findAttribute(Attributes.annotationDefault()).isPresent()));
+        return Optional.of(new AnnotType(retention, targets, repeatable, elems));
+    }
+
+    /** The constants of the enum `internalName`, or empty when it is not an enum. */
+    public Optional<Set<String>> enumConstants(String internalName) {
+        Optional<ClassModel> m = find(internalName);
+        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ENUM)) return Optional.empty();
+        Set<String> out = new HashSet<>();
+        for (FieldModel f : m.get().fields()) if (f.flags().has(AccessFlag.ENUM)) out.add(f.fieldName().stringValue());
+        return Optional.of(out);
+    }
+
     private record Contract(String nullness, String where) {}
 
     private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class

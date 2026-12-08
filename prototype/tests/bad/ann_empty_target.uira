@@ -1,0 +1,6 @@
+package bad
+import demo.ann.Tag
+import demo.ann.Never
+import demo.ann.Hidden
+@Never
+fn f() {}

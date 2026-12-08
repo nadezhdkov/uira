@@ -1,0 +1,2182 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-annotations
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a2559f-aab7-7ba1-becb-9759747351b6
+--------
+user
+Review the Uira PR on branch feat/annotations (`git diff main...HEAD`): Java annotations on declarations (ADR 0012): parser (`@Name(args)`, values), resolution through JavaIndex (retention, targets, elements, defaults), value typing, record-component propagation, emission of Runtime(In)Visible(Parameter)Annotations, verifier checks. Look for wrong class-file output, wrong retention/target handling, unsound acceptance, crashes or hangs on odd input (annotation before a statement/ in odd places, huge ints, empty arrays, nested brackets, annotation named like a program class, enums with the same simple name as a program type, an annotation that is an inner class `Outer$Inner`, an annotation type missing from the classpath). Give a BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll inspect the diff and annotation pipeline, focusing on class-file correctness and the edge cases you listed. I’ll keep the review read-only and separate blocking findings from non-blocking issues.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff --stat main...HEAD' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+ Makefile                                           |   4 +
+ changelog/0.0.15.md                                |  30 ++++
+ docs/language/error-codes.md                       |   8 +-
+ docs/roadmap.md                                    |   2 +-
+ prototype/src/uirac/Checker.java                   | 184 ++++++++++++++++++++-
+ prototype/src/uirac/Emitter.java                   |  71 +++++++-
+ prototype/src/uirac/Ir.java                        |  23 ++-
+ prototype/src/uirac/IrVerifier.java                |  27 +++
+ prototype/src/uirac/JavaIndex.java                 |  40 +++++
+ prototype/src/uirac/Parser.java                    |  95 +++++++++--
+ prototype/src/uirac/Syntax.java                    |  17 +-
+ prototype/tests/bad/ann_array_wrong.uira           |  12 ++
+ prototype/tests/bad/ann_compiler_attr.uira         |  12 ++
+ prototype/tests/bad/ann_dup.uira                   |  13 ++
+ prototype/tests/bad/ann_dup_element.uira           |  12 ++
+ prototype/tests/bad/ann_enum_missing.uira          |  12 ++
+ prototype/tests/bad/ann_enum_number.uira           |  12 ++
+ prototype/tests/bad/ann_int_range.uira             |  12 ++
+ prototype/tests/bad/ann_interpolation.uira         |  12 ++
+ prototype/tests/bad/ann_missing_second.uira        |  12 ++
+ prototype/tests/bad/ann_missing_value.uira         |  12 ++
+ prototype/tests/bad/ann_not_annotation.uira        |  13 ++
+ prototype/tests/bad/ann_null.uira                  |  12 ++
+ prototype/tests/bad/ann_on_enum.uira               |  14 ++
+ prototype/tests/bad/ann_repeat.uira                |  13 ++
+ prototype/tests/bad/ann_shorthand_many.uira        |  12 ++
+ prototype/tests/bad/ann_target_component.uira      |  11 ++
+ prototype/tests/bad/ann_target_field.uira          |  14 ++
+ prototype/tests/bad/ann_target_fn.uira             |  12 ++
+ prototype/tests/bad/ann_target_param.uira          |  11 ++
+ prototype/tests/bad/ann_type_bool.uira             |  12 ++
+ prototype/tests/bad/ann_type_int.uira              |  12 ++
+ prototype/tests/bad/ann_type_string.uira           |  12 ++
+ prototype/tests/bad/ann_type_use.uira              |  12 ++
+ prototype/tests/bad/ann_uira_type.uira             |  13 ++
+ prototype/tests/bad/ann_unknown.uira               |  12 ++
+ prototype/tests/bad/ann_unknown_element.uira       |  12 ++
+ prototype/tests/bad/ann_wide.uira                  |  12 ++
+ prototype/tests/java/AnnotCaller.java              |  67 ++++++++
+ prototype/tests/java/CompilerTest.java             |  27 +++
+ prototype/tests/java/IrVerifierTest.java           |  11 ++
+ prototype/tests/lib/demo/ann/Gone.java             |   4 +
+ prototype/tests/lib/demo/ann/Invisible.java        |   2 +
+ prototype/tests/lib/demo/ann/Level.java            |   2 +
+ prototype/tests/lib/demo/ann/OnlyField.java        |   4 +
+ prototype/tests/lib/demo/ann/OnlyParam.java        |   4 +
+ prototype/tests/lib/demo/ann/OnlyType.java         |   4 +
+ prototype/tests/lib/demo/ann/Rep.java              |   4 +
+ prototype/tests/lib/demo/ann/Reps.java             |   4 +
+ prototype/tests/lib/demo/ann/Required.java         |   4 +
+ prototype/tests/lib/demo/ann/Tag.java              |  13 ++
+ prototype/tests/lib/demo/ann/TypeUse.java          |   4 +
+ prototype/tests/lib/demo/ann/Wide.java             |   4 +
+ .../tests/multi/ok/annotations/notes/notes.uira    |  43 +++++
+ 54 files changed, 1006 insertions(+), 26 deletions(-)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files -g AGENTS.md -g '*0012*' -g '*annotation*' -g '*Annotation*'" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+fixtures/stubs/bad/vs-annotation.stub
+docs/decisions/0012-annotations.md
+prototype/tests/bad/ann_not_annotation.uira
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/Parser.java prototype/src/uirac/Checker.java' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index 1689587..a8e0652 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -32,6 +32,157 @@ public final class Checker {
+         }
+     }
+ 
++    private final Ir.Annotations notes = new Ir.Annotations();      // what the declarations of this file carry (ADR 0012)
++
++    private static final Set<String> DECLARATION_TARGETS = Set.of("TYPE", "FIELD", "METHOD", "PARAMETER", "CONSTRUCTOR", "LOCAL_VARIABLE", "ANNOTATION_TYPE", "PACKAGE", "MODULE", "RECORD_COMPONENT");
++
++    private record Resolved(Syntax.Annot ast, Ir.Annot ir, Set<String> targets) {}
++
++    /** The class a written annotation name stands for (`@Tag` through imports, `@java.lang.Deprecated` in full, `@Deprecated` from `java.lang`), or null after reporting. */
++    private String annotationClass(Syntax.Annot a) {
++        String name = a.name();
++        if (name.equals("uira.compiler") || name.startsWith("uira.compiler.")) { report(Diag.at("U0901", a.pos(), "compiler attributes (`@" + name + "`) are not supported yet")); return null; }
++        String cls;
++        if (name.contains(".")) cls = name.replace('.', '/');
++        else if (classes.get(name) != null) cls = classes.get(name);
++        else cls = "java/lang/" + name;
++        if (module.classByClass(cls) != null || module.recordByClass(cls) != null || module.enumByClass(cls) != null) {
++            report(Diag.at("U0234", a.pos(), "`" + name + "` is a type of this program, not an annotation", "annotation types are written in Java for now"));
++            return null;
++        }
++        if (java.find(cls).isEmpty()) { report(Diag.at("U0201", a.pos(), "unknown annotation `@" + name + "`", "import it with `import some.package." + name + "`")); return null; }
++        return cls;
++    }
++
++    /** Checks the arguments of `a` against the annotation type and builds what to write; null (after reporting) when something is wrong. */
++    private Resolved resolveAnnotation(Syntax.Annot a) {
++        String cls = annotationClass(a);
++        if (cls == null) return null;
++        Optional<JavaIndex.AnnotType> found = java.annotationType(cls);
++        if (found.isEmpty()) { report(Diag.at("U0234", a.pos(), "`" + a.name() + "` is not an annotation type")); return null; }
++        JavaIndex.AnnotType at = found.get();
++        if (at.targets() != null && Collections.disjoint(at.targets(), DECLARATION_TARGETS)) {
++            report(Diag.at("U0901", a.pos(), "`@" + a.name() + "` applies to types (`TYPE_USE`): annotations on types are not supported yet"));
++            return null;
++        }
++        boolean ok = true;
++        Map<String, Ir.AnnotValue> given = new LinkedHashMap<>();
++        boolean shorthand = a.args().stream().anyMatch(x -> x.name() == null);
++        if (shorthand && a.args().size() > 1) { report(Diag.at("U0236", a.args().get(1).pos(), "a lone value stands for `value = ...`: name every argument when there are several")); return null; }
++        for (Syntax.AnnotArg arg : a.args()) {
++            String en = arg.name() == null ? "value" : arg.name();
++            JavaIndex.AnnotElement el = at.elements().stream().filter(x -> x.name().equals(en)).findFirst().orElse(null);
++            if (el == null) { report(Diag.at("U0236", arg.pos(), "`@" + a.name() + "` has no element `" + en + "`", "its elements are " + (at.elements().isEmpty() ? "none" : String.join(", ", at.elements().stream().map(JavaIndex.AnnotElement::name).toList())))); ok = false; continue; }
++            if (given.containsKey(en)) { report(Diag.at("U0236", arg.pos(), "element `" + en + "` is given twice")); ok = false; continue; }
++            Ir.AnnotValue v = annotationValue(arg.value(), el.desc());
++            if (v == null) ok = false; else given.put(en, v);
++        }
++        for (JavaIndex.AnnotElement el : at.elements())
++            if (!el.hasDefault() && !given.containsKey(el.name()) && !(a.args().isEmpty() ? false : given.isEmpty())) { report(Diag.at("U0237", a.pos(), "`@" + a.name() + "` needs a value for `" + el.name() + "`", "write `@" + a.name() + "(" + el.name() + " = ...)`")); ok = false; }
++        if (!ok || at.retention().equals("SOURCE")) return ok ? new Resolved(a, null, at.targets()) : null;
++        List<Ir.AnnotElem> elems = new ArrayList<>();
++        for (var e : given.entrySet()) elems.add(new Ir.AnnotElem(e.getKey(), e.getValue()));
++        return new Resolved(a, new Ir.Annot("L" + cls + ";", at.retention().equals("RUNTIME"), elems), at.targets());
++    }
++
++    /** `v` as a value for an element whose type has descriptor `desc`; null (after reporting) when it does not fit. */
++    private Ir.AnnotValue annotationValue(Syntax.AnnotValue v, String desc) {
++        if (desc.startsWith("[")) {
++            List<Syntax.AnnotValue> src = v instanceof Syntax.AVArray arr ? arr.items() : List.of(v);
++            List<Ir.AnnotValue> items = new ArrayList<>();
++            boolean ok = true;
++            for (Syntax.AnnotValue x : src) { Ir.AnnotValue c = annotationValue(x, desc.substring(1)); if (c == null) ok = false; else items.add(c); }
++            return ok ? new Ir.AnnotValue('[', null, null, items) : null;
++        }
++        switch (desc) {
++            case "I" -> {
++                if (v instanceof Syntax.AVInt n && n.value() >= Integer.MIN_VALUE && n.value() <= Integer.MAX_VALUE) return new Ir.AnnotValue('I', (int) n.value(), null, null);
++                report(Diag.at("U0238", v.pos(), "this element is an `Int`: expected a whole number that fits"));
++                return null;
++            }
++            case "Z" -> {
++                if (v instanceof Syntax.AVBool b) return new Ir.AnnotValue('Z', b.value(), null, null);
++                report(Diag.at("U0238", v.pos(), "this element is a `Bool`: expected `true` or `false`"));
++                return null;
++            }
++            case "Ljava/lang/String;" -> {
++                if (v instanceof Syntax.AVStr s) return new Ir.AnnotValue('s', s.value(), null, null);
++                report(Diag.at("U0238", v.pos(), "this element is a `String`: expected a string"));
++                return null;
++            }
++            default -> {}
++        }
++        if (desc.startsWith("L")) {
++            String ec = desc.substring(1, desc.length() - 1);
++            Optional<Set<String>> consts = java.enumConstants(ec);
++            if (consts.isPresent()) {
++                if (!(v instanceof Syntax.AVName n) || !n.name().contains(".")) { report(Diag.at("U0238", v.pos(), "this element is the enum `" + ec.substring(ec.lastIndexOf('/') + 1) + "`: expected one of its constants, as `" + ec.substring(ec.lastIndexOf('/') + 1) + ".NAME`")); return null; }
++                int dot = n.name().lastIndexOf('.');
++                String typeName = n.name().substring(0, dot), constant = n.name().substring(dot + 1);
++                String named = typeName.contains(".") ? typeName.replace('.', '/') : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
++                if (!named.equals(ec)) { report(Diag.at("U0238", v.pos(), "`" + n.name() + "` is not a constant of `" + ec.replace('/', '.') + "`")); return null; }
++                if (!consts.get().contains(constant)) { report(Diag.at("U0238", v.pos(), "`" + typeName + "` has no constant `" + constant + "`", "its constants are " + String.join(", ", new TreeSet<>(consts.get())))); return null; }
++                return new Ir.AnnotValue('e', constant, desc, null);
++            }
++        }
++        report(Diag.at("U0901", v.pos(), "an element of type `" + desc + "` (a class literal, a nested annotation or a number other than `Int`) is not supported yet"));
++        return null;
++    }
++
++    private List<Resolved> resolveAll(List<Syntax.Annot> as) {
++        List<Resolved> out = new ArrayList<>();
++        Set<String> seen = new HashSet<>();
++        for (Syntax.Annot a : as) {
++            Resolved r = resolveAnnotation(a);
++            if (r == null) continue;
++            String key = annotationClass(a);
++            if (!seen.add(key)) {
++                if (java.annotationType(key).map(JavaIndex.AnnotType::repeatable).orElse(false)) report(Diag.at("U0901", a.pos(), "a repeated annotation (`@" + a.name() + "` has a container) is not supported yet"));
++                else report(Diag.at("U0239", a.pos(), "`@" + a.name() + "` is written twice and is not repeatable"));
++                continue;
++            }
++            out.add(r);
++        }
++        return out;
++    }
++
++    private static boolean applies(Set<String> targets, String target) { return targets == null || targets.contains(target); }
++
++    /** Resolves what is written before a declaration and records it for the emitter; `target` is the `ElementType` of the declaration. */
++    private void annotate(Object node, List<Syntax.Annot> as, String target) {
++        if (as.isEmpty()) return;
++        List<Ir.Annot> out = new ArrayList<>();
++        for (Resolved r : resolveAll(as)) {
++            if (!applies(r.targets(), target)) { report(Diag.at("U0235", r.ast().pos(), "`@" + r.ast().name() + "` cannot be written on " + describe(target), "it applies to " + String.join(", ", new TreeSet<>(r.targets())))); continue; }
++            if (r.ir() != null) out.add(r.ir());
++        }
++        notes.put(node, "", out);
++    }
++
++    private static String describe(String target) {
++        return switch (target) {
++            case "TYPE" -> "a class, an interface or a record";
++            case "FIELD" -> "a field";
++            case "METHOD" -> "a function or a method";
++            case "CONSTRUCTOR" -> "an `init`";
++            case "PARAMETER" -> "a parameter";
++            default -> "this";
++        };
++    }
++
++    /** A record component: Java copies the annotation to the component, the field, the accessor and the constructor parameter, wherever its targets allow. */
++    private void annotateComponent(Ir.Param comp, List<Syntax.Annot> as) {
++        if (as.isEmpty()) return;
++        Map<String, List<Ir.Annot>> slots = new LinkedHashMap<>();
++        for (Resolved r : resolveAll(as)) {
++            boolean any = false;
++            for (String[] pair : new String[][] {{"RECORD_COMPONENT", "component"}, {"FIELD", "field"}, {"METHOD", "accessor"}, {"PARAMETER", "ctor"}})
++                if (applies(r.targets(), pair[0])) { any = true; if (r.ir() != null) slots.computeIfAbsent(pair[1], k -> new ArrayList<>()).add(r.ir()); }
++            if (!any) report(Diag.at("U0235", r.ast().pos(), "`@" + r.ast().name() + "` cannot be written on a record component", "it applies to " + String.join(", ", new TreeSet<>(r.targets()))));
++        }
++        for (var e : slots.entrySet()) notes.put(comp, e.getKey(), e.getValue());
++    }
++
+     private Module.ClassSym curClass;          // the class whose members are being checked, or null
+     private boolean inInit;                    // checking the body of an `init`
+     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
+@@ -140,12 +291,20 @@ public final class Checker {
+             }
+             boolean terminates = block(stmts, env, sig.ret(), body);
+             if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+-            out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
++            Ir.Fn irFn = new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body);
++            out.add(irFn);
++            annotate(irFn, unit.ast().annotsOf(fn), "METHOD");
++            for (int k = 0; k < fn.params().size(); k++) annotate(sig.params().get(k), unit.ast().annotsOf(fn.params().get(k)), "PARAMETER");
+         }
+         List<Ir.RecordDef> records = new ArrayList<>();
+         for (Syntax.RecordDecl r : unit.ast().records()) {
+             Module.RecordSym rs = module.recordSymOf(r);
+-            if (module.recordByClass(rs.cls) == rs) records.add(new Ir.RecordDef(rs.cls, rs.comps));      // a duplicate is reported, not emitted
++            if (module.recordByClass(rs.cls) == rs) {                                                      // a duplicate is reported, not emitted
++                Ir.RecordDef def = new Ir.RecordDef(rs.cls, rs.comps);
++                records.add(def);
++                annotate(def, unit.ast().annotsOf(r), "TYPE");
++                for (int k = 0; k < r.comps().size() && k < rs.comps.size(); k++) annotateComponent(rs.comps.get(k), unit.ast().annotsOf(r.comps().get(k)));
++            }
+         }
+         List<Ir.EnumDef> enums = new ArrayList<>();
+         for (Syntax.EnumDecl e : unit.ast().enums()) {
+@@ -156,9 +315,9 @@ public final class Checker {
+         List<Ir.ClassDef> classDefs = new ArrayList<>();
+         for (Syntax.ClassDecl cd : unit.ast().classes()) {
+             Module.ClassSym cs = module.classSymOf(cd);
+-            if (module.classByClass(cs.cls) == cs) classDefs.add(checkClass(cs));
++            if (module.classByClass(cs.cls) == cs) { Ir.ClassDef def = checkClass(cs); classDefs.add(def); annotateClass(cs, def); }
+         }
+-        return new Ir.File(pkg, fileClass, out, records, enums, classDefs);
++        return new Ir.File(pkg, fileClass, out, records, enums, classDefs, notes);
+     }
+ 
+     /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
+@@ -603,6 +762,23 @@ public final class Checker {
+         return true;
+     }
+ 
++    /** The annotations of a class, its fields, constructors, methods and their parameters. */
++    private void annotateClass(Module.ClassSym cs, Ir.ClassDef def) {
++        annotate(def, unit.ast().annotsOf(cs.ast), "TYPE");
++        for (int k = 0; k < cs.fields.size() && k < def.fields().size(); k++) annotate(def.fields().get(k), unit.ast().annotsOf(cs.fields.get(k).ast), "FIELD");
++        for (int k = 0; k < cs.methods.size() && k < def.methods().size(); k++) {
++            Module.MethodSym m = cs.methods.get(k);
++            annotate(def.methods().get(k), unit.ast().annotsOf(m.ast), "METHOD");
++            for (int j = 0; j < m.params.size(); j++) annotate(m.params.get(j), unit.ast().annotsOf(m.ast.params().get(j)), "PARAMETER");
++        }
++        if (!cs.ctors.isEmpty())
++            for (int k = 0; k < cs.ctors.size() && k < def.ctors().size(); k++) {
++                Module.CtorSym c = cs.ctors.get(k);
++                annotate(def.ctors().get(k), unit.ast().annotsOf(c.ast), "CONSTRUCTOR");
++                for (int j = 0; j < c.params.size(); j++) annotate(c.params.get(j), unit.ast().annotsOf(c.ast.params().get(j)), "PARAMETER");
++            }
++    }
++
+     private Ir.ClassDef checkClass(Module.ClassSym cs) {
+         curClass = cs;
+         if (cs.iface) {
+diff --git a/prototype/src/uirac/Parser.java b/prototype/src/uirac/Parser.java
+index d4f00b4..732fbc1 100644
+--- a/prototype/src/uirac/Parser.java
++++ b/prototype/src/uirac/Parser.java
+@@ -52,7 +52,7 @@ public final class Parser {
+             }
+             String two = k + 1 < n ? s.substring(k, k + 2) : "";
+             if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+-            if ("(){}:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
++            if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
+         }
+         toks.add(new Tok("eof", "end of file", new Pos(line, col)));
+@@ -171,6 +171,70 @@ public final class Parser {
+     }
+     private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
+ 
++    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
++
++    private <T> T noted(T decl, List<Annot> as) { if (!as.isEmpty()) annots.put(decl, as); return decl; }
++
++    /** Zero or more `@Name(args)` in front of a declaration. */
++    private List<Annot> annots() {
++        List<Annot> out = new ArrayList<>();
++        while (is("@")) {
++            Pos p = toks.get(i++).pos;
++            String name = qname();
++            List<AnnotArg> args = new ArrayList<>();
++            if (accept("(")) {
++                while (!is(")")) {
++                    Pos ap = peek().pos;
++                    String an = null;
++                    if (peek().kind.equals("id") && toks.get(i + 1).text.equals("=") && toks.get(i + 1).kind.equals("p")) { an = toks.get(i).text; i += 2; }
++                    args.add(new AnnotArg(ap, an, annotValue()));
++                    if (!accept(",")) break;
++                }
++                expect(")");
++            }
++            out.add(new Annot(p, name, args));
++        }
++        return out;
++    }
++
++    private AnnotValue annotValue() {
++        Tok t = peek();
++        if (accept("-")) {
++            Tok n = peek();
++            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
++            i++;
++            return new AVInt(t.pos, -Long.parseLong(n.text));
++        }
++        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, Long.parseLong(t.text)); }
++        if (t.kind.equals("str")) {
++            StringBuilder b = new StringBuilder();
++            for (Object part : t.parts) {
++                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
++                b.append(s);
++            }
++            i++;
++            return new AVStr(t.pos, b.toString());
++        }
++        if (accept("[")) {
++            List<AnnotValue> items = new ArrayList<>();
++            while (!is("]")) { items.add(annotValue()); if (!accept(",")) break; }
++            expect("]");
++            return new AVArray(t.pos, items);
++        }
++        if (t.kind.equals("id")) {
++            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
++            return new AVName(t.pos, qname());
++        }
++        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
++    }
++
++    private Param param() {
++        List<Annot> as = annots();
++        Tok pn = ident();
++        expect(":");
++        return noted(new Param(pn.pos, pn.text, type()), as);
++    }
++
+     private File file() {
+         expect("package");
+         String pkg = qname();
+@@ -181,12 +245,14 @@ public final class Parser {
+         List<EnumDecl> enums = new ArrayList<>();
+         List<ClassDecl> classes = new ArrayList<>();
+         while (!peek().kind.equals("eof")) {
+-            if (is("record")) records.add(record());
+-            else if (is("enum")) enums.add(enumDecl());
+-            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+-            else fns.add(fn());
++            Pos ap = peek().pos;
++            List<Annot> as = annots();
++            if (is("record")) records.add(noted(record(), as));
++            else if (is("enum")) { if (!as.isEmpty()) throw new ParseError(Diag.at("U0901", ap, "an annotation on an enum is not supported yet")); enums.add(enumDecl()); }
++            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(noted(classDecl(), as));
++            else fns.add(noted(fn(), as));
+         }
+-        return new File(pkg, imports, fns, records, enums, classes);
++        return new File(pkg, imports, fns, records, enums, classes, annots);
+     }
+ 
+     private ClassDecl classDecl() {
+@@ -207,6 +273,7 @@ public final class Parser {
+         List<MethodDecl> methods = new ArrayList<>();
+         while (!is("}")) {
+             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
++            List<Annot> as = annots();
+             Pos p = peek().pos;
+             String vis = ""; boolean override = false;
+             while (is("pub") || is("private") || is("override")) {
+@@ -220,24 +287,24 @@ public final class Parser {
+                 Tok fname = ident();
+                 expect(":");
+                 TypeRef t = type();
+-                fields.add(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null));
++                fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
+             } else if (is("init")) {
+                 i++;
+                 expect("(");
+                 List<Param> ps = new ArrayList<>();
+-                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
++                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
+                 expect(")");
+-                inits.add(new InitDecl(p, ps, block()));
++                inits.add(noted(new InitDecl(p, ps, block()), as));
+             } else if (is("fn")) {
+                 Tok fk = expect("fn");
+                 Tok mname = ident();
+                 expect("(");
+                 List<Param> ps = new ArrayList<>();
+-                while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
++                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
+                 expect(")");
+                 TypeRef ret = accept("->") ? type() : null;
+                 if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
+-                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()));
++                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()), as));
+             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+         }
+         expect("}");
+@@ -304,8 +371,7 @@ public final class Parser {
+         expect("(");
+         List<Param> comps = new ArrayList<>();
+         while (!is(")")) {
+-            Tok pn = ident(); expect(":");
+-            comps.add(new Param(pn.pos, pn.text, type()));
++            comps.add(param());
+             if (!accept(",")) break;
+         }
+         expect(")");
+@@ -319,8 +385,7 @@ public final class Parser {
+         expect("(");
+         List<Param> ps = new ArrayList<>();
+         while (!is(")")) {
+-            Tok pn = ident(); expect(":");
+-            ps.add(new Param(pn.pos, pn.text, type()));
++            ps.add(param());
+             if (!accept(",")) break;
+         }
+         expect(")");
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'cat docs/decisions/0012-annotations.md; git status --short' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+# 0012: Annotations and compiler attributes
+
+Status: proposed. Input: Harpia's attribute design (`docs/decisions/0006`, `0008`, `0016` in the Harpia repository) and round 14 with Codex
+(`rounds/14-*`). The owner asked that Uira reuse Harpia's annotation ideas.
+
+## What is taken from Harpia
+
+- **An attribute stays on the declaration it is written on.** It does not follow a value. A protection that must follow a value is a
+  *type* (Harpia: `Secret[T]`), because the checker already checks every place a value goes.
+- **Attributes generate code at compile time** and are checked by the compiler (`@derive`, `@test`, `@secret`, `@tailrec` in Harpia).
+- **An unsupported attribute is a named error**, never silent. In Uira the code is U0901 with the milestone, not Harpia's E0299.
+
+## Decision
+
+### Two mechanisms, one syntax
+
+Both are written `@Name(args)`.
+
+| | Java annotation | Compiler attribute |
+|---|---|---|
+| Resolves to | an annotation interface on the classpath | a name reserved under `uira.compiler` |
+| Written | `import org.junit.jupiter.api.Test` then `@Test`, or fully qualified | `@uira.compiler.derive(Json)`, or imported |
+| Effect | **emitted** into the class file according to its retention | **consumed** by the compiler; never emitted as a Java annotation |
+| Who can add one | anyone, from Java | only the compiler (no user-defined attributes in v1) |
+
+Capitalization never classifies a name; an ambiguous import is an error; an unknown name is a diagnostic.
+
+### What v1 supports for Java annotations
+
+- **Targets:** classes, interfaces, fields, methods, constructors, parameters, record components, type parameters and type uses with nested
+  generic and array paths. The use-site selectors `@field:`, `@getter:`, `@param:`, `@file:` of ADR 0002 are kept. Package and module
+  annotations are deferred and rejected explicitly.
+- **Values:** named elements, `value` shorthand, defaults, primitive and `String` constants, class literals (`Foo.class`), enum constants,
+  arrays, nested annotations. `null`, calls, unknown elements and missing required values are errors.
+- **Retention** is read from the annotation type: `SOURCE` is validated and omitted; `CLASS` (the default) goes to
+  `RuntimeInvisibleAnnotations`; `RUNTIME` goes to `RuntimeVisibleAnnotations`, with the parameter and type-use attributes where they apply.
+  `@Target`, `@Retention`, `@Repeatable` and `@Inherited` are read; repeated annotations get their container, illegal duplicates are errors.
+- **Records:** an annotation on a component follows each target that applies: the component, the field, the implicit accessor, the canonical
+  constructor parameter, and the corresponding type for a type-use annotation. An **explicit** accessor and the parameters of an explicit
+  non-compact constructor do not inherit it; a compact constructor's parameters do. Tested against `javac` output.
+- **Custom annotation interfaces stay Java-authored in v1.**
+
+### Executable acceptance, not "the annotation is there"
+
+A visible `@Entity` proves nothing. The tests that count: JUnit 5 discovers and runs an instance `@Test` method (a static file function is
+not one); Jackson honours `@JsonProperty` on a Uira record; JPA and Spring support are tested against what they actually need
+(constructors, access, proxy-compatible classes) and are claimed only when the test passes.
+
+### What is adopted from Harpia, and what is not
+
+| Harpia | Uira |
+|---|---|
+| `@derive(Eq, Hash, Debug)` | **No.** Records already give `equals`, `hashCode` and `toString`. |
+| `@derive` for codecs | Only as the derived JSON of [ADR 0011](0011-standard-library-and-ideas.md), conditional on M3; the attribute is optional syntax, not a requirement. |
+| `@builder` | Deferred. |
+| `@env` / `@secret` config loading | Deferred. First, ordinary typed loaders returning `Result`. |
+| `@tailrec` and `recur` | Deferred. When added: verified self tail calls lowered to loops, preserving argument evaluation order. |
+| `@test` | **No.** Use JUnit. A competing test annotation would not run in Java tools. |
+| `Secret[T]` | An opaque wrapper type with explicit `expose`, redacted display and no implicit codec. Narrower than Harpia's: the JVM cannot wipe memory, and a wrapper cannot forbid every Java logging call. Not in M1. |
+
+### No user-defined attributes or processors in v1
+
+A user-defined compiler attribute is a macro system, and Java annotation processing (JSR 269) needs a processing environment, a language
+model, rounds and generated-file handling that Uira would have to implement or bridge. Processors written for `javac` internals will not
+necessarily work. So: no claim of Micronaut or processor-based framework support in v1. The later options are a generation bridge or
+Java-authored adapters, decided with evidence.
+
+### Annotations and the nullness promise
+
+An annotation cannot initialize a field or certify nullness. A `T` field needs definite initialization in Uira code; "the framework will
+fill it later" is rejected. Prefer checked constructor injection. Objects that Jackson, Gson or JPA fill by reflection enter Uira through an explicit,
+validated conversion; mutation after validation breaks the guarantee, so the result is copied or its reads are checked. Annotation
+arguments are never null; what a framework does with them is a separate boundary.
+
+## Consequences
+
+- M1 includes the annotation foundation (resolution, target and retention checking, emission, record propagation); frameworks are M2 and M3.
+- A new error range use: annotation errors are `U02xx` (resolution) and `U09xx` (deferred); codes are assigned with the code.
+
+## Open questions
+
+1. `@file:` and package annotations: how a Uira file maps to the file class's annotations.
+2. Whether `uira.compiler` attributes are versioned with the compiler or with the std library.
+3. Whether Java-authored custom annotation interfaces are enough for the first users.
+?? rounds/25-codex.log
+?? rounds/25-codex.md
+?? rounds/25-prompt.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/JavaIndex.java prototype/src/uirac/Emitter.java prototype/src/uirac/IrVerifier.java prototype/src/uirac/Ir.java; cat Makefile' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Emitter.java b/prototype/src/uirac/Emitter.java
+index b849cc6..96fb114 100644
+--- a/prototype/src/uirac/Emitter.java
++++ b/prototype/src/uirac/Emitter.java
+@@ -8,6 +8,10 @@ import java.lang.classfile.attribute.NestHostAttribute;
+ import java.lang.classfile.attribute.NestMembersAttribute;
+ import java.lang.classfile.attribute.PermittedSubclassesAttribute;
+ import java.lang.classfile.attribute.RecordAttribute;
++import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
++import java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute;
++import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
++import java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute;
+ import java.lang.classfile.attribute.RecordComponentInfo;
+ import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
+ import java.lang.constant.*;
+@@ -22,6 +26,52 @@ public final class Emitter {
+ 
+     private Emitter() {}
+ 
++    /** What the declarations of the file being written carry (set by `emitAll` and `emit`). */
++    private static Ir.Annotations NOTES = new Ir.Annotations();
++
++    private static AnnotationValue toValue(Ir.AnnotValue v) {
++        return switch (v.kind()) {
++            case 'I' -> AnnotationValue.ofInt((Integer) v.v());
++            case 'Z' -> AnnotationValue.ofBoolean((Boolean) v.v());
++            case 's' -> AnnotationValue.ofString((String) v.v());
++            case 'e' -> AnnotationValue.ofEnum(ClassDesc.ofDescriptor(v.enumDesc()), (String) v.v());
++            default -> AnnotationValue.ofArray(v.items().stream().map(Emitter::toValue).toList());
++        };
++    }
++
++    private static Annotation toAnnotation(Ir.Annot a) {
++        return Annotation.of(ClassDesc.ofDescriptor(a.desc()), a.elems().stream().map(e -> AnnotationElement.of(e.name(), toValue(e.value()))).toList());
++    }
++
++    /** The annotation attributes for `as`: RUNTIME ones visible, CLASS ones invisible. */
++    private static List<Attribute<?>> annotAttrs(List<Ir.Annot> as) {
++        List<Attribute<?>> out = new ArrayList<>();
++        List<Annotation> vis = as.stream().filter(Ir.Annot::visible).map(Emitter::toAnnotation).toList();
++        List<Annotation> inv = as.stream().filter(a -> !a.visible()).map(Emitter::toAnnotation).toList();
++        if (!vis.isEmpty()) out.add(RuntimeVisibleAnnotationsAttribute.of(vis));
++        if (!inv.isEmpty()) out.add(RuntimeInvisibleAnnotationsAttribute.of(inv));
++        return out;
++    }
++
++    @SuppressWarnings("unchecked")
++    private static <E extends ClassFileElement, B extends ClassFileBuilder<E, B>> void annots(B b, List<Ir.Annot> as) {
++        for (Attribute<?> a : annotAttrs(as)) b.with((E) a);
++    }
++
++    /** `@Tag` on parameters: one list per parameter, visible and invisible apart. `slot` is "" except for a record's canonical constructor ("ctor"). */
++    private static void paramAnnots(MethodBuilder mb, List<Ir.Param> ps, String slot) {
++        List<List<Annotation>> vis = new ArrayList<>(), inv = new ArrayList<>();
++        boolean anyVis = false, anyInv = false;
++        for (Ir.Param p : ps) {
++            List<Ir.Annot> as = NOTES.get(p, slot);
++            List<Annotation> v = as.stream().filter(Ir.Annot::visible).map(Emitter::toAnnotation).toList(), i = as.stream().filter(a -> !a.visible()).map(Emitter::toAnnotation).toList();
++            vis.add(v); inv.add(i);
++            anyVis |= !v.isEmpty(); anyInv |= !i.isEmpty();
++        }
++        if (anyVis) mb.with(RuntimeVisibleParameterAnnotationsAttribute.of(vis));
++        if (anyInv) mb.with(RuntimeInvisibleParameterAnnotationsAttribute.of(inv));
++    }
++
+     /** The class-file writer; frames of code that joins two program classes need to know the program's hierarchy (set by `emitAll`). */
+     private static ClassFile CF = ClassFile.of();
+ 
+@@ -37,6 +87,7 @@ public final class Emitter {
+ 
+     /** Every class of a file: its file class and one class per record, enum variant and class, by internal name. */
+     public static Map<String, byte[]> emitAll(Ir.File f) {
++        NOTES = f.notes();
+         Map<String, byte[]> out = new LinkedHashMap<>();
+         for (Ir.ClassDef c : f.classes()) out.put(c.cls(), emitClass(c, f));
+         out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
+@@ -59,10 +110,13 @@ public final class Emitter {
+         if (cd.iface()) return CF.build(self, cb -> {
+             cb.withVersion(65, 0);
+             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
++            annots(cb, NOTES.get(cd, ""));
+             cb.withSuperclass(sup);
+             for (Ir.Fn m : cd.methods()) {
+                 List<Ir.Param> ps = m.params().subList(1, m.params().size());
+                 cb.withMethod(m.name(), MethodTypeDesc.of(desc(m.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new)), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> {
++                    annots(mb, NOTES.get(m, ""));
++                    paramAnnots(mb, ps, "");
+                     List<TypeAnnotation> marks = new ArrayList<>();
+                     if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
+                     for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+@@ -73,11 +127,13 @@ public final class Emitter {
+         return CF.build(self, cb -> {
+             cb.withVersion(65, 0);
+             cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
++            annots(cb, NOTES.get(cd, ""));
+             if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+             cb.withSuperclass(sup);
+             for (Ir.FieldDef fd : cd.fields()) {
+                 cb.withField(fd.name(), desc(fd.ty()), fb -> {
+                     if (fd.mutable()) fb.withFlags(AccessFlag.PRIVATE); else fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
++                    annots(fb, NOTES.get(fd, ""));
+                     if (fd.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofField())));
+                 });
+                 if (!fd.pub()) continue;
+@@ -111,6 +167,8 @@ public final class Emitter {
+         List<Ir.Param> ps = fn.params().subList(1, fn.params().size());
+         MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new));
+         cb.withMethod(name, mt, flags, mb -> {
++            annots(mb, NOTES.get(fn, ""));
++            paramAnnots(mb, ps, "");
+             List<TypeAnnotation> marks = new ArrayList<>();
+             if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+             for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+@@ -273,17 +331,22 @@ public final class Emitter {
+             cb.withVersion(65, 0);
+             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+             cb.withSuperclass(ClassDesc.of("java.lang.Record"));
++            annots(cb, NOTES.get(r, ""));
+             List<RecordComponentInfo> infos = new ArrayList<>();
+             ClassDesc[] ps = r.comps().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+             for (Ir.Param p : r.comps()) {
+                 cb.withField(p.name(), desc(p.ty()), fb -> {
+                     fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                     if (p.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
++                    annots(fb, NOTES.get(p, "field"));
+                 });
+-                infos.add(p.ty() instanceof Ty.Ref ? RecordComponentInfo.of(p.name(), desc(p.ty()), RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())))
+-                                                   : RecordComponentInfo.of(p.name(), desc(p.ty())));
++                List<Attribute<?>> componentAttrs = new ArrayList<>();
++                if (p.ty() instanceof Ty.Ref) componentAttrs.add(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
++                componentAttrs.addAll(annotAttrs(NOTES.get(p, "component")));
++                infos.add(RecordComponentInfo.of(p.name(), desc(p.ty()), componentAttrs));
+             }
+             cb.withMethod("<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ps), ClassFile.ACC_PUBLIC, mb -> {
++                paramAnnots(mb, r.comps(), "ctor");
+                 List<TypeAnnotation> marks = new ArrayList<>();
+                 for (int k = 0; k < r.comps().size(); k++) if (r.comps().get(k).ty() instanceof Ty.Ref) marks.add(mark(r.comps().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+                 if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+@@ -304,6 +367,7 @@ public final class Emitter {
+             });
+             for (Ir.Param p : r.comps()) {
+                 cb.withMethod(p.name(), MethodTypeDesc.of(desc(p.ty())), ClassFile.ACC_PUBLIC, mb -> {
++                    annots(mb, NOTES.get(p, "accessor"));
+                     if (p.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofMethodReturn())));
+                     mb.withCode(c -> {
+                         c.aload(0).getfield(self, p.name(), desc(p.ty()));
+@@ -322,6 +386,7 @@ public final class Emitter {
+     }
+ 
+     public static byte[] emit(Ir.File f) {
++        NOTES = f.notes();
+         ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
+         return CF.build(self, cb -> {
+             cb.withVersion(65, 0);
+@@ -359,6 +424,8 @@ public final class Emitter {
+         MethodTypeDesc mt = isMain ? MethodTypeDesc.of(ConstantDescs.CD_void, STRING.arrayType()) : MethodTypeDesc.of(desc(fn.ret()), ps);
+         // `private` is file-local, a rule of the compiler; in the class file it is package-private so the classes of the same file can call it; everything else is public, module rules being the compiler's (ADR 0004).
+         cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? 0 : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
++            annots(mb, NOTES.get(fn, ""));
++            paramAnnots(mb, fn.params(), "");
+             List<TypeAnnotation> marks = new ArrayList<>();
+             if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
+             for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+diff --git a/prototype/src/uirac/Ir.java b/prototype/src/uirac/Ir.java
+index 458e814..c2b82aa 100644
+--- a/prototype/src/uirac/Ir.java
++++ b/prototype/src/uirac/Ir.java
+@@ -1,6 +1,6 @@
+ package uirac;
+ 
+-import java.util.List;
++import java.util.*;
+ 
+ /** The typed IR: every expression has a type, names are resolved to slots and to exact Java members, nullness is explicit. */
+ public final class Ir {
+@@ -61,7 +61,26 @@ public final class Ir {
+     }
+     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
+     public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
+-    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) {
++    /** A constant in an annotation: `kind` is `I` (Int), `Z` (Bool), `s` (String), `e` (enum constant: `v` is its name, `enumDesc` the enum's descriptor) or `[` (`items`). */
++    public record AnnotValue(char kind, Object v, String enumDesc, List<AnnotValue> items) {}
++    public record AnnotElem(String name, AnnotValue value) {}
++    /** An annotation to write: `desc` is the descriptor of its type; `visible` is RUNTIME retention (CLASS retention is written invisible, SOURCE is not written). */
++    public record Annot(String desc, boolean visible, List<AnnotElem> elems) {}
++
++    /**
++     * What the declarations of a file carry, by identity: a `Fn`, `ClassDef`, `RecordDef`, `FieldDef` or `Param` and a slot. The slot is "" for
++     * most; a record component has "component", "field", "accessor" and "ctor" (the places Java copies an annotation on a component to).
++     */
++    public static final class Annotations {
++        private final java.util.IdentityHashMap<Object, Map<String, List<Annot>>> m = new java.util.IdentityHashMap<>();
++        public void put(Object node, String slot, List<Annot> as) { if (!as.isEmpty()) m.computeIfAbsent(node, k -> new HashMap<>()).put(slot, as); }
++        public List<Annot> get(Object node, String slot) { Map<String, List<Annot>> s = m.get(node); return s == null ? List.of() : s.getOrDefault(slot, List.of()); }
++        public boolean isEmpty() { return m.isEmpty(); }
++        public java.util.Collection<Map<String, List<Annot>>> all() { return m.values(); }
++    }
++
++    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes, Annotations notes) {
++        public File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) { this(pkg, className, fns, records, enums, classes, new Annotations()); }
+         public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of(), List.of(), List.of()); }
+         public File(String pkg, String className, List<Fn> fns, List<RecordDef> records) { this(pkg, className, fns, records, List.of(), List.of()); }
+         public File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums) { this(pkg, className, fns, records, enums, List.of()); }
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index e94b13c..67db9df 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -25,6 +25,7 @@ public final class IrVerifier {
+ 
+     public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
+         IrVerifier v = new IrVerifier(superOf, ifaceOf);
++        v.notes(f.notes());
+         for (Ir.Fn fn : f.fns()) v.function(f, fn);
+         for (Ir.ClassDef c : f.classes()) {
+             if (c.iface()) {
+@@ -57,6 +58,32 @@ public final class IrVerifier {
+         return false;
+     }
+ 
++    /** An annotation to write must be well formed: the emitter writes it as given. */
++    private void notes(Ir.Annotations notes) {
++        where = "annotations";
++        for (Map<String, List<Ir.Annot>> slots : notes.all())
++            for (List<Ir.Annot> as : slots.values())
++                for (Ir.Annot a : as) {
++                    if (!a.desc().startsWith("L") || !a.desc().endsWith(";")) bad("annotation type `" + a.desc() + "` is not a class descriptor");
++                    Set<String> names = new HashSet<>();
++                    for (Ir.AnnotElem e : a.elems()) {
++                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
++                        annotValue(a.desc() + "." + e.name(), e.value());
++                    }
++                }
++    }
++
++    private void annotValue(String at, Ir.AnnotValue v) {
++        switch (v.kind()) {
++            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
++            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
++            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
++            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !v.enumDesc().startsWith("L") || !v.enumDesc().endsWith(";")) bad(at + ": a malformed enum constant"); }
++            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
++            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
++        }
++    }
++
+     private void bad(String what) { problems.add(where + ": " + what); }
+ 
+     private void function(Ir.File f, Ir.Fn fn) {
+diff --git a/prototype/src/uirac/JavaIndex.java b/prototype/src/uirac/JavaIndex.java
+index 9c14cd8..8aa2999 100644
+--- a/prototype/src/uirac/JavaIndex.java
++++ b/prototype/src/uirac/JavaIndex.java
+@@ -15,6 +15,46 @@ public final class JavaIndex implements AutoCloseable {
+     /** A Java method as the compiler sees it, with the nullness that the stubs say. */
+     public record Method(String owner, boolean ownerIsInterface, String name, String desc, boolean isStatic, List<Ty> params, Ty ret, boolean retChecked) {}
+ 
++    /** An element of an annotation type: its name, the descriptor of its value and whether it has a default. */
++    public record AnnotElement(String name, String desc, boolean hasDefault) {}
++    /** What an annotation type says about itself: `retention` is SOURCE, CLASS or RUNTIME; `targets` is null when it has no `@Target`. */
++    public record AnnotType(String retention, Set<String> targets, boolean repeatable, List<AnnotElement> elements) {}
++
++    /** The annotation type `internalName`, or empty when it is not found or is not an annotation. */
++    public Optional<AnnotType> annotationType(String internalName) {
++        Optional<ClassModel> m = find(internalName);
++        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ANNOTATION)) return Optional.empty();
++        String retention = "CLASS";
++        Set<String> targets = null;
++        boolean repeatable = false;
++        for (var a : m.get().findAttributes(Attributes.runtimeVisibleAnnotations()))
++            for (var an : a.annotations()) {
++                String t = an.className().stringValue();
++                if (t.equals("Ljava/lang/annotation/Retention;")) for (var e : an.elements()) if (e.value() instanceof AnnotationValue.OfEnum en) retention = en.constantName().stringValue();
++                if (t.equals("Ljava/lang/annotation/Target;")) {
++                    targets = new HashSet<>();
++                    for (var e : an.elements()) {
++                        if (e.value() instanceof AnnotationValue.OfArray arr) for (var v : arr.values()) { if (v instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue()); }
++                        else if (e.value() instanceof AnnotationValue.OfEnum en) targets.add(en.constantName().stringValue());
++                    }
++                }
++                if (t.equals("Ljava/lang/annotation/Repeatable;")) repeatable = true;
++            }
++        List<AnnotElement> elems = new ArrayList<>();
++        for (MethodModel mm : m.get().methods())
++            if (!mm.flags().has(AccessFlag.STATIC)) elems.add(new AnnotElement(mm.methodName().stringValue(), mm.methodType().stringValue().substring(2), mm.findAttribute(Attributes.annotationDefault()).isPresent()));
++        return Optional.of(new AnnotType(retention, targets, repeatable, elems));
++    }
++
++    /** The constants of the enum `internalName`, or empty when it is not an enum. */
++    public Optional<Set<String>> enumConstants(String internalName) {
++        Optional<ClassModel> m = find(internalName);
++        if (m.isEmpty() || !m.get().flags().has(AccessFlag.ENUM)) return Optional.empty();
++        Set<String> out = new HashSet<>();
++        for (FieldModel f : m.get().fields()) if (f.flags().has(AccessFlag.ENUM)) out.add(f.fieldName().stringValue());
++        return Optional.of(out);
++    }
++
+     private record Contract(String nullness, String where) {}
+ 
+     private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
+# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+JAVAC ?= javac
+JAVA  ?= java
+OUT   := build/fixtures
+
+.PHONY: help fixtures bytecode roundtrip corpus clean
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
+fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
+	@rm -rf $(OUT) && mkdir -p $(OUT)
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs runtime/src -name '*.java')
+	$(JAVA) -cp $(OUT) CallUira
+	$(JAVA) -cp $(OUT) Hazards
+	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
+	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
+	$(JAVA) -cp $(OUT) StubTest fixtures/stubs
+
+JAVA25 ?= $(HOME)/.local/jdks/25/bin
+ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
+BC     := build/bytecode
+
+bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
+	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
+	$(JAVAC) --release 21 -d $(BC)/rt runtime/src/uira/rt/Nullable.java runtime/src/uira/rt/NonNull.java runtime/src/uira/rt/Rune.java
+	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
+	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
+	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
+	$(JAVA25)/java -cp $(BC)/tools25 CfaEmitter $(BC)/cfa
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/asm ASM
+	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
+	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
+
+corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
+	@tests/m1/check.sh
+
+clean: ## Remove build output
+	rm -rf build
+
+JDK21 ?= /usr/lib/jvm/java-21-openjdk
+RT    := build/roundtrip
+
+roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
+	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
+	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
+	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
+	cd $(RT)/libclasses && jar --create --file ../lib.jar demo p
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
+	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt $(RT)/lib.jar
+	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
+	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib.jar Caller
+	mkdir -p $(RT)/multi
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/calls
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/private_shadow
+	$(JAVAC) --release 21 -cp $(RT)/multi:$(RT)/rt -d $(RT)/test prototype/tests/java/MultiCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/multi:$(RT)/rt MultiCaller
+	mkdir -p $(RT)/records
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/records prototype/tests/multi/ok/records
+	$(JAVAC) --release 21 -cp $(RT)/records:$(RT)/rt -d $(RT)/test prototype/tests/java/RecordCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/records:$(RT)/rt RecordCaller
+	mkdir -p $(RT)/enums
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/enums prototype/tests/multi/ok/enums
+	$(JAVAC) --release 21 -cp $(RT)/enums:$(RT)/rt -d $(RT)/test prototype/tests/java/EnumCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/enums:$(RT)/rt EnumCaller
+	mkdir -p $(RT)/classes
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/classes prototype/tests/multi/ok/classes
+	$(JAVAC) --release 21 -cp $(RT)/classes:$(RT)/rt -d $(RT)/test prototype/tests/java/ClassCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/classes:$(RT)/rt ClassCaller
+	mkdir -p $(RT)/annots
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar -d $(RT)/annots prototype/tests/multi/ok/annotations
+	$(JAVAC) --release 21 -cp $(RT)/annots:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/AnnotCaller.java
+	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/annots:$(RT)/rt:$(RT)/lib.jar AnnotCaller
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '1,175p' prototype/src/uirac/Parser.java; rg -n 'classes\\.|classBy|enumBy|resolveType' prototype/src/uirac/Checker.java; ls -a; ls prototype" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/** Lexer and recursive-descent parser. Statements end at a newline or a `}`; the prototype reads them without separators. */
+public final class Parser {
+    private record Tok(String kind, String text, Pos pos, List<Object> parts, int endLine) {   // kind: id, int, str, p (punctuation), eof
+        Tok(String kind, String text, Pos pos) { this(kind, text, pos, null, pos.line()); }
+    }
+
+    @SuppressWarnings("serial")
+    public static final class ParseError extends RuntimeException {
+        final transient Diag diag;
+        ParseError(Diag d) { super(d.message()); diag = d; }
+        public Diag diag() { return diag; }
+    }
+
+    private final List<Tok> toks = new ArrayList<>();
+    private int i;
+    private int line = 1, col = 1;
+
+    /** A `{expr}` inside a string, kept as source text with the position of its first character. */
+    private record Embedded(String src, int line, int col) {}
+
+    public static File parse(String src) {
+        Parser p = new Parser(src.replace("\r\n", "\n"), 1, 1);
+        return p.file();
+    }
+
+    private Parser(String s, int line0, int col0) {
+        line = line0; col = col0;
+        int n = s.length();
+        for (int k = 0; k < n; ) {
+            char c = s.charAt(k);
+            Pos pos = new Pos(line, col);
+            if (c == '\n') { line++; col = 1; k++; continue; }
+            if (Character.isWhitespace(c)) { col++; k++; continue; }
+            if (c == '/' && k + 1 < n && s.charAt(k + 1) == '/') { while (k < n && s.charAt(k) != '\n') k++; continue; }
+            boolean raw = c == 'r' && k + 1 < n && s.charAt(k + 1) == '"';
+            if (raw || c == '"') { k = string(s, k + (raw ? 1 : 0), raw, pos); continue; }
+            if (Character.isLetter(c) || c == '_') {
+                int e = k; while (e < n && (Character.isLetterOrDigit(s.charAt(e)) || s.charAt(e) == '_')) e++;
+                toks.add(new Tok("id", s.substring(k, e), pos)); col += e - k; k = e; continue;
+            }
+            if (Character.isDigit(c)) {
+                int e = k; while (e < n && Character.isDigit(s.charAt(e))) e++;
+                if (e < n && (Character.isLetter(s.charAt(e)) || s.charAt(e) == '_'))
+                    throw new ParseError(Diag.at("U0901", pos, "this numeric literal is not supported yet", "only `Int` literals exist in M1; `Long` and `Float` come later"));
+                toks.add(new Tok("int", s.substring(k, e), pos));
+                col += e - k; k = e; continue;
+            }
+            String two = k + 1 < n ? s.substring(k, k + 2) : "";
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
+            throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
+        }
+        toks.add(new Tok("eof", "end of file", new Pos(line, col)));
+    }
+
+    /**
+     * Lexes a string whose opening quote is at `k` (`raw` strings start one character earlier, at `r`). Handles `"..."`, `"""..."""`,
+     * escapes, `{expr}` parts and, for a block, the indentation rule: the closing line's indentation is removed from every line, and the
+     * first and last line breaks are not part of the string. Returns the index after the closing quote.
+     */
+    private int string(String s, int k, boolean raw, Pos pos) {
+        int n = s.length();
+        boolean block = s.startsWith("\"\"\"", k);
+        int start = k + (block ? 3 : 1);
+        int e = start, depth = 0;
+        while (true) {
+            if (e >= n) throw new ParseError(Diag.at("U0102", pos, "unterminated string"));
+            char c = s.charAt(e);
+            if (depth == 0) {
+                if (block ? s.startsWith("\"\"\"", e) : c == '"') break;
+                if (c == '\n' && !block) throw new ParseError(Diag.at("U0102", pos, "unterminated string", "use \"\"\" for a string over several lines"));
+                if (!raw && c == '\\') { e += 2; continue; }
+                if (!raw && c == '{') depth = 1;
+            } else if (c == '{') depth++;
+            else if (c == '}') depth--;
+            else if (c == '"') e = skipInner(s, e, n);     // a string inside `{...}`: skip it whole
+            e++;
+        }
+        String body = s.substring(start, e);
+        int end = e + (block ? 3 : 1);
+        int[] indent = {0};
+        if (block) body = dedent(body, pos, indent);
+        List<Object> parts = raw ? List.of(body) : pieces(body, pos, block, indent[0]);
+        for (int q = k - (raw ? 1 : 0); q < end; q++) { if (s.charAt(q) == '\n') { line++; col = 1; } else col++; }
+        toks.add(new Tok("str", body, pos, parts, line));
+        return end;
+    }
+
+    /** At the opening quote of a string inside `{...}`: the index of its closing quote. `r"..."` has no escapes. */
+    private static int skipInner(String s, int open, int n) {
+        boolean raw = open > 0 && s.charAt(open - 1) == 'r' && (open < 2 || !(Character.isLetterOrDigit(s.charAt(open - 2)) || s.charAt(open - 2) == '_'));
+        int e = open + 1;
+        while (e < n && s.charAt(e) != '"' && s.charAt(e) != '\n') { if (!raw && s.charAt(e) == '\\') e++; e++; }
+        return Math.min(e, n - 1);
+    }
+
+    /** The text block rule: drop the line break after the opening quotes and the one before the closing quotes, remove the closing line's indentation. */
+    private String dedent(String body, Pos pos, int[] indentOut) {
+        int nl = body.indexOf('\n');
+        if (nl < 0 || !body.substring(0, nl).isBlank()) throw new ParseError(Diag.at("U0102", pos, "a `\"\"\"` string starts on the line after the quotes"));
+        String rest = body.substring(nl + 1);
+        int last = rest.lastIndexOf('\n');
+        String closing = last < 0 ? rest : rest.substring(last + 1);
+        if (!closing.isBlank()) throw new ParseError(Diag.at("U0102", pos, "the closing `\"\"\"` must be on its own line"));
+        indentOut[0] = closing.length();
+        String lines = last < 0 ? "" : rest.substring(0, last);
+        StringBuilder out = new StringBuilder();
+        String[] ls = lines.isEmpty() && last < 0 ? new String[0] : lines.split("\n", -1);
+        for (int q = 0; q < ls.length; q++) {
+            String l = ls[q];
+            if (l.isBlank()) l = "";
+            else if (l.startsWith(closing)) l = l.substring(closing.length());
+            else throw new ParseError(Diag.at("U0102", new Pos(pos.line() + 1 + q, 1), "this line is indented less than the closing `\"\"\"`"));
+            out.append(q > 0 ? "\n" : "").append(l);
+        }
+        return out.toString();
+    }
+
+    /** Splits string content into literal text (escapes resolved) and `{expr}` parts. */
+    private List<Object> pieces(String body, Pos pos, boolean block, int indent) {
+        List<Object> out = new ArrayList<>();
+        StringBuilder lit = new StringBuilder();
+        for (int q = 0; q < body.length(); q++) {
+            char c = body.charAt(q);
+            if (c == '\\' && q + 1 < body.length()) {
+                char d = body.charAt(++q);
+                switch (d) {
+                    case 'n' -> lit.append('\n'); case 't' -> lit.append('\t'); case 'r' -> lit.append('\r'); case '0' -> lit.append('\0');
+                    case '"' -> lit.append('"'); case '\\' -> lit.append('\\'); case '{' -> lit.append('{'); case '}' -> lit.append('}');
+                    default -> throw new ParseError(Diag.at("U0102", pos, "unknown escape `\\" + d + "`"));
+                }
+            } else if (c == '{') {
+                int depth = 1, e = q + 1;
+                while (e < body.length() && depth > 0) {
+                    char d = body.charAt(e);
+                    if (d == '{') depth++; else if (d == '}') depth--;
+                    else if (d == '"') e = skipInner(body, e, body.length());
+                    e++;
+                }
+                if (depth != 0) throw new ParseError(Diag.at("U0102", pos, "`{` in a string is never closed", "write `\\{` for a brace"));
+                if (lit.length() > 0) { out.add(lit.toString()); lit.setLength(0); }
+                // Where the expression starts in the ORIGINAL source: a block's lines lost `indent` characters and start on the line after the quotes.
+                int lineStart = body.lastIndexOf('\n', q) + 1;
+                int lineIdx = (int) body.substring(0, q).chars().filter(x -> x == '\n').count();
+                int srcLine = block ? pos.line() + 1 + lineIdx : pos.line();
+                int srcCol = (q + 1 - lineStart) + 1 + (block ? indent : pos.col());
+                out.add(new Embedded(body.substring(q + 1, e - 1), srcLine, srcCol));
+                q = e - 1;
+            } else lit.append(c);
+        }
+        if (lit.length() > 0 || out.isEmpty()) out.add(lit.toString());
+        return out;
+    }
+
+    private Tok peek() { return toks.get(i); }
+    private boolean is(String text) { Tok t = peek(); return !t.kind.equals("str") && !t.kind.equals("eof") && t.text.equals(text); }
+    private boolean accept(String text) { if (is(text)) { i++; return true; } return false; }
+    private Tok expect(String text) {
+        if (!is(text)) throw new ParseError(Diag.at("U0101", peek().pos, "expected `" + text + "`, found `" + peek().text + "`"));
+        return toks.get(i++);
+    }
+    private Tok ident() {
+        Tok t = peek();
+        if (!t.kind.equals("id")) throw new ParseError(Diag.at("U0101", t.pos, "expected a name, found `" + t.text + "`"));
+        i++; return t;
+    }
+    private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
+
+    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
+
+47:        else if (classes.get(name) != null) cls = classes.get(name);
+49:        if (module.classByClass(cls) != null || module.recordByClass(cls) != null || module.enumByClass(cls) != null) {
+122:                String named = typeName.contains(".") ? typeName.replace('.', '/') : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
+228:        for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+229:        for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
+230:        for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
+231:        for (Module.ClassSym c : module.classesOf(pkg)) classes.put(c.ast.name(), c.cls);       // and its classes
+241:                classes.put(simple, cl.cls);
+243:                classes.put(simple, rec.cls);
+245:                classes.put(simple, en.cls);
+251:                classes.put(simple, name.replace('.', '/'));
+312:            if (module.enumByClass(es.cls) != es) continue;
+318:            if (module.classByClass(cs.cls) == cs) { Ir.ClassDef def = checkClass(cs); classDefs.add(def); annotateClass(cs, def); }
+327:            String ic = classes.get(r.name());
+328:            Module.ClassSym is = ic == null ? null : module.classByClass(ic);
+335:            String sc = classes.get(cd.superName());
+337:            else if (module.classByClass(sc) != null && module.classByClass(sc).iface) { if (!cs.ifaces.contains(module.classByClass(sc))) cs.ifaces.add(0, module.classByClass(sc)); }
+339:                Module.ClassSym sup = module.classByClass(sc);
+340:                if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
+341:                        module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending a Java class (`" + cd.superName() + "`) is not supported yet"));
+408:                String c = classes.get(t.name());
+451:                    else if (module.classByClass(r.cls()) == null) { report(Diag.at("U0901", am.pos(), "assigning a field of a Java class is not supported yet")); expr(am.value(), env); }
+453:                        Module.FieldSym f = module.classByClass(r.cls()).field(am.name());
+454:                        if (f == null) { report(Diag.at("U0203", am.pos(), "class `" + module.classByClass(r.cls()).ast.name() + "` has no field `" + am.name() + "`")); expr(am.value(), env); }
+668:                Module.ClassSym cls = module.classByClass(r.cls());
+921:        Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
+940:                if (!es.cls.equals(classes.get(p.enumName()))) { report(Diag.at("U0202", p.pos(), "this pattern is for `" + p.enumName() + "`, but the value is a `" + es.ast.name() + "`")); continue; }
+1016:                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || module.recordByClass(a.cls()) != null || module.enumByClass(a.cls()) != null)) {
+1043:        if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.classByClass(classes.get(c.name())) != null) {
+1044:            Module.ClassSym cs = module.classByClass(classes.get(c.name()));
+1057:        if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.recordByClass(classes.get(c.name())) != null) {
+1058:            Module.RecordSym rs = module.recordByClass(classes.get(c.name()));
+1098:        if (c.recv() instanceof Name n && !env.types.containsKey(n.name()) && classes.containsKey(n.name())) {
+1099:            String owner = classes.get(n.name());
+1111:        if (module.classByClass(r.cls()) != null) return callMethod(c, module.classByClass(r.cls()), recv, args, bad, env, thisRecv);
+1123:    private Module.EnumSym enumNamed(String simple) { return classes.get(simple) == null ? null : module.enumByClass(classes.get(simple)); }
+1125:    private boolean isRecordName(String name) { return classes.get(name) != null && module.recordByClass(classes.get(name)) != null; }
+.
+..
+.claude
+.git
+.github
+.gitignore
+CHARTER.md
+CLAUDE.md
+LICENSE
+Makefile
+NAMES.md
+README.md
+build
+changelog
+docs
+experiments
+fixtures
+prototype
+rounds
+runtime
+tests
+README.md
+src
+tests
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '215,260p' prototype/src/uirac/Checker.java; sed -n '395,495p' prototype/src/uirac/Parser.java; sed -n '1,150p' prototype/src/uirac/Compiler.java; sed -n '60,135p' prototype/src/uirac/JavaIndex.java; ls build/roundtrip/compiler/uirac/Parser.class; cat changelog/0.0.15.md; cat prototype/tests/lib/demo/ann/Tag.java" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+    }
+
+    public List<Diag> diags() { return diags; }
+
+    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x)) diags.add(x); }       // a field initializer is checked once per constructor
+
+    /**
+     * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,
+     * so a function can call one that is defined later in the file, in another file, or in another package.
+     */
+    public void prepare() {
+        Syntax.File f = unit.ast();
+        // java.lang is implicit, as in Java.
+        for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
+        for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
+        for (Module.ClassSym c : module.classesOf(pkg)) classes.put(c.ast.name(), c.cls);       // and its classes
+        for (Import imp : f.imports()) {
+            String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
+            String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
+            Module.FnSym sym = module.lookup(owner, simple);
+            Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
+            Module.RecordSym rec = module.recordOf(owner, simple);
+            Module.EnumSym en = module.enumOf(owner, simple);
+            Module.ClassSym cl = module.classOf(owner, simple);
+            if (cl != null && sym == null) {                             // a class of the program being compiled
+                classes.put(simple, cl.cls);
+            } else if (rec != null && sym == null) {                            // a record of the program being compiled
+                classes.put(simple, rec.cls);
+            } else if (en != null && sym == null) {                      // an enum of the program being compiled
+                classes.put(simple, en.cls);
+            } else if (sym != null) {                                           // a function of the program being compiled
+                imported.put(simple, sym);
+            } else if (hidden != null) {
+                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
+            } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
+                classes.put(simple, name.replace('.', '/'));
+            } else {
+                report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
+            }
+        }
+        for (Syntax.RecordDecl r : f.records()) module.recordSymOf(r).comps = components(r.comps(), r.name());
+        for (Syntax.EnumDecl e : f.enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+            if (e.variants().isEmpty()) report(Diag.at("U0221", e.pos(), "enum `" + e.name() + "` has no variants", "an enum is a closed set of at least one variant"));
+            Set<String> seenVariants = new HashSet<>();
+
+    private TypeRef type() {
+        Pos p = peek().pos;
+        boolean nullable = accept("?");
+        return new TypeRef(p, ident().text, nullable);
+    }
+
+    private List<Stmt> block() {
+        expect("{");
+        List<Stmt> out = new ArrayList<>();
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            out.add(stmt());
+        }
+        expect("}");
+        return out;
+    }
+
+    private Stmt stmt() {
+        Pos p = peek().pos;
+        if (is("let") || is("var")) {
+            boolean mutable = toks.get(i++).text.equals("var");
+            String name = ident().text;
+            TypeRef t = accept(":") ? type() : null;
+            if (!is("=")) {
+                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x: T` for a variable assigned later"));
+                if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + ": Int` or `var " + name + " = 0`"));
+                return new Let(p, name, t, null, true);
+            }
+            expect("=");
+            return new Let(p, name, t, expr(), mutable);
+        }
+        if (peek().kind.equals("id") && toks.get(i + 1).kind.equals("p") && toks.get(i + 1).text.equals("=")
+                && !List.of("true", "false", "null").contains(peek().text)) {
+            Tok name = toks.get(i); i += 2;
+            return new Assign(p, name.text, expr());
+        }
+        if (accept("while")) { Expr c = expr(); return new While(p, c, block()); }
+        if (accept("for")) {
+            String v = ident().text;
+            expect("in");
+            Expr from = expr();
+            if (accept("..")) { Expr to = expr(); return new ForRange(p, v, from, to, block()); }
+            return new ForIn(p, v, from, block());
+        }
+        if (is("super") && toks.get(i + 1).text.equals("(")) { i += 2; return new SuperCall(p, args()); }
+        if (accept("break")) return new Break(p);
+        if (accept("continue")) return new Continue(p);
+        if (accept("if")) {
+            Expr c = expr();
+            List<Stmt> then = block(), els = List.of();
+            if (accept("else")) els = is("if") ? List.of(stmt()) : block();
+            return new If(p, c, then, els);
+        }
+        if (accept("return")) {
+            // A value follows only on the same line as `return`.
+            boolean value = !is("}") && peek().pos.line() == p.line();
+            return new Return(p, value ? expr() : null);
+        }
+        Expr e = expr();
+        if (is("=") && e instanceof Member m) { i++; return new AssignMember(p, m.recv(), m.name(), expr()); }
+        return new Do(p, e);
+    }
+
+    private Expr expr() {
+        Expr l = and();
+        while (is("||")) { Tok op = toks.get(i++); l = new Bin(op.pos, "||", l, and()); }
+        return l;
+    }
+
+    private Expr and() {
+        Expr l = cmp();
+        while (is("&&")) { Tok op = toks.get(i++); l = new Bin(op.pos, "&&", l, cmp()); }
+        return l;
+    }
+
+    private Expr cmp() {
+        Expr l = add();
+        for (String op : List.of("==", "!=", "<=", ">=", "<", ">")) {
+            if (is(op)) { Pos p = peek().pos; i++; return new Bin(p, op, l, add()); }
+        }
+        return l;
+    }
+
+    private Expr add() {
+        Expr l = mul();
+        while ((is("+") || is("-") || is("+%") || is("-%")) && peek().pos.line() == lastLine()) {
+            Tok op = toks.get(i++);
+            l = new Bin(op.pos, op.text, l, mul());
+        }
+        return l;
+    }
+
+    private Expr mul() {
+        Expr l = unary();
+        while ((is("*") || is("/") || is("%") || is("*%")) && peek().pos.line() == lastLine()) {
+            Tok op = toks.get(i++);
+            l = new Bin(op.pos, op.text, l, unary());
+        }
+        return l;
+    }
+package uirac;
+
+import java.util.*;
+
+/** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+public final class Compiler {
+    public record Source(String name, String text) {}
+    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
+
+    private Compiler() {}
+
+    /**
+     * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
+     * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
+     */
+    public static Result compile(List<Source> given, JavaIndex java) {
+        // The order the files are handed over in (a build tool, a file system) must not change what is reported or generated: sort by name.
+        List<Source> sources = new ArrayList<>(given);
+        sources.sort(Comparator.comparing(Source::name));
+        Module module = new Module();
+        List<Diag> diags = new ArrayList<>();
+        for (Source s : sources) {
+            try { module.add(s.name(), Parser.parse(s.text())); }
+            catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
+        }
+        module.declare();
+        diags.addAll(module.diags);
+        // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
+        for (Module.Unit u : module.units)
+            if (java.find(u.internalName()).isPresent())
+                diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
+                        "rename the file", u.fileName()));
+        for (Module.Unit u : module.units) {
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                Module.EnumSym es = module.enumSymOf(e);
+                if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
+                    diags.add(Diag.at("U0501", e.pos(), "enum `" + e.name() + "` would become the class `" + es.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.ClassDecl cd : u.ast().classes()) {
+                Module.ClassSym cs = module.classSymOf(cd);
+                if (java.find(cs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(cs.cls)))
+                    diags.add(Diag.at("U0501", cd.pos(), "class `" + cd.name() + "` would become the class `" + cs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                Module.RecordSym rs = module.recordSymOf(r);
+                if (java.find(rs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(rs.cls)))
+                    diags.add(Diag.at("U0501", r.pos(), "record `" + r.name() + "` would become the class `" + rs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+        }
+        List<Checker> checkers = new ArrayList<>();
+        for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
+        for (Checker c : checkers) c.prepare();          // imports and signatures of every file first
+        List<Ir.File> files = new ArrayList<>();
+        for (Checker c : checkers) files.add(c.check());
+        for (Checker c : checkers) diags.addAll(c.diags());
+        // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
+        if (diags.isEmpty())
+            for (Ir.File f : files)
+                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+        diags.addAll(java.diags);
+        List<String> order = sources.stream().map(Source::name).toList();
+        diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
+                .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
+        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
+    }
+}
+    private final List<Path> roots = new ArrayList<>();       // folders/jars: <root>/<internal name>.class
+    private final List<FileSystem> open = new ArrayList<>();
+    private Path modules;                                     // /modules of a runtime image
+    private Path packages;                                    // /packages
+    private final Map<String, Optional<ClassModel>> classes = new HashMap<>();
+    /** key: owner#name#desc#target, target is `return` or `param N` */
+    private final Map<String, Contract> contracts = new HashMap<>();
+    public final List<Diag> diags = new ArrayList<>();
+
+    /** Reads the runtime image of the JDK at `home` (a JDK 9+), without running it. */
+    public void addJdk(Path home) throws IOException {
+        URLClassLoader l = new URLClassLoader(new URL[] {home.resolve("lib/jrt-fs.jar").toUri().toURL()});
+        FileSystem fs = FileSystems.newFileSystem(URI.create("jrt:/"), Map.of("java.home", home.toString()), l);
+        open.add(fs);
+        modules = fs.getPath("/modules");
+        packages = fs.getPath("/packages");
+    }
+
+    public void addClasspath(Path jarOrDir) throws IOException {
+        if (Files.isDirectory(jarOrDir)) roots.add(jarOrDir);
+        else { FileSystem fs = FileSystems.newFileSystem(jarOrDir); open.add(fs); roots.add(fs.getPath("/")); }
+    }
+
+    @Override public void close() throws IOException { for (FileSystem f : open) f.close(); }
+
+    public boolean isPublic(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.PUBLIC)).orElse(false); }
+
+    public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
+
+    public Optional<ClassModel> find(String internalName) {
+        return classes.computeIfAbsent(internalName, n -> {
+            try {
+                for (Path r : roots) {
+                    Path p = r.resolve(n + ".class");
+                    if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                }
+                if (modules != null) {
+                    int slash = n.lastIndexOf('/');
+                    Path pkg = packages.resolve(n.substring(0, Math.max(slash, 0)).replace('/', '.'));
+                    if (Files.isDirectory(pkg)) {
+                        try (var mods = Files.list(pkg)) {
+                            for (Path m : (Iterable<Path>) mods::iterator) {
+                                Path p = modules.resolve(m.getFileName().toString()).resolve(n + ".class");
+                                if (Files.exists(p)) return Optional.of(ClassFile.of().parse(Files.readAllBytes(p)));
+                            }
+                        }
+                    }
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                diags.add(new Diag("U0404", 0, 0, "cannot read class `" + n + "`: " + e, null));
+            }
+            return Optional.empty();
+        });
+    }
+
+    // --- types of descriptors ---------------------------------------------------------------------------------------
+
+    /** The Uira type of a descriptor, or null when the prototype cannot express it (long, double, arrays, ...). */
+    static Ty ofDescriptor(String d, boolean nullableRef) {
+        return switch (d.charAt(0)) {
+            case 'I' -> Ty.Prim.INT;
+            case 'Z' -> Ty.Prim.BOOL;
+            case 'V' -> Ty.Prim.UNIT;
+            case 'L' -> new Ty.Ref(d.substring(1, d.length() - 1), nullableRef);
+            default -> null;
+        };
+    }
+
+    /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
+    public List<Method> methods(String owner, String name) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+build/roundtrip/compiler/uirac/Parser.class
+# Changelog: version 0.0.15
+
+> M1, PR 10: the annotation foundation ([ADR 0012](../docs/decisions/0012-annotations.md)).
+> [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH
+
+## Language
+
+- `@Name(args)` before a function, a class, an interface, a record, a field, a method, an `init`, a parameter or a record component. `Name` is an
+  imported Java annotation type, a fully qualified one (`@java.lang.Deprecated`) or one of `java.lang`. A lone value is `@Tag("x")`; otherwise name
+  every argument: `@Tag(value = "x", priority = 2)`. Defaults apply. A program's own types are not annotation types (U0234); annotation types stay Java-authored.
+- Values are constants: `Int`, `Bool`, `String` (no `{}` interpolation), an enum constant (`Level.HIGH`) and `[a, b]` arrays of them (one value is
+  accepted where an array is expected, as in Java). Wrong type, range or enum constant is U0238; a missing element U0237; an unknown, repeated or
+  mixed-shorthand element U0236.
+- The annotation's `@Target` is checked (U0235); with none, it applies to every declaration. The same annotation twice is U0239.
+- Retention is read from the annotation type: `RUNTIME` is written visible, `CLASS` (the default) invisible, `SOURCE` is validated and left out.
+- A record component's annotation goes to the component, the field, the accessor and the canonical constructor's parameter wherever its targets allow, as `javac` does.
+- Not yet (U0901): class-literal and `long`/`float`... elements, nested annotations, repeated annotations, annotations on types (`TYPE_USE`), `@field:`-style selectors,
+  annotations on enums and their variants, compiler attributes (`@uira.compiler.x`).
+
+## ABI (ADR 0002, 0012)
+
+- `RuntimeVisibleAnnotations` / `RuntimeInvisibleAnnotations` on classes, fields, methods and constructors; the parameter variants on parameters;
+  annotations on the `Record` attribute's components. Generated accessors of `pub` fields of a class carry none.
+- Tested from Java (`AnnotCaller`) by reflection on what the compiler wrote, not by "the annotation is there": defaults, arrays, enums, retention and the record propagation rules.
+  JUnit/Jackson acceptance tests of ADR 0012 come with the frameworks in M2.
+
+## Compiler (prototype)
+
+- Syntax: `Annot`, `AnnotArg`, annotation values; `@`, `[` and `]` are tokens. IR: `Annot`, `AnnotValue` and an `Annotations` table keyed by node; the verifier checks them.
+  `JavaIndex` reads an annotation type's retention, targets, elements and defaults from its class file (never by loading it).
+package demo.ann;
+import java.lang.annotation.*;
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.TYPE, ElementType.FIELD, ElementType.METHOD, ElementType.CONSTRUCTOR, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
+public @interface Tag {
+    String value();
+    int priority() default 5;
+    boolean on() default true;
+    String[] names() default {};
+    int[] nums() default {};
+    Level level() default Level.LOW;
+    Level[] levels() default {};
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The parser converts annotation integers with an unchecked `Long.parseLong`, which appears to let large literals escape as exceptions. I’m checking that path in memory, along with name collisions, nested annotation names, and malformed annotation placement.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '510,580p' prototype/src/uirac/Parser.java; sed -n '780,850p' prototype/src/uirac/Checker.java; stat -c '%y %n' build/roundtrip/compiler/uirac/Parser.class prototype/src/uirac/Parser.java; ls /home/hope/.local/jdks/25/bin/java; cat prototype/tests/lib/demo/ann/Wide.java; sed -n '1,110p' prototype/tests/java/AnnotCaller.java" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+
+    private static long parseInt(Tok t) {
+        try { return Long.parseLong(t.text); }
+        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0102", t.pos, "integer literal `" + t.text + "` is too large")); }
+    }
+
+    private int lastLine() { return toks.get(i - 1).endLine; }       // a text block ends on a later line than it starts
+
+    private Expr postfix() { return postfixRest(primary()); }
+
+    private Expr postfixRest(Expr e) {
+        while (true) {
+            if (is(".") && peek().pos.line() == lastLine()) {
+                i++;
+                Tok n = ident();
+                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); }
+                else e = new Member(n.pos, e, n.text);
+            } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
+                i++;
+                e = new Call(nm.pos(), null, nm.name(), args());
+            } else return e;
+        }
+    }
+
+    private List<Expr> args() {
+        List<Expr> a = new ArrayList<>();
+        while (!is(")")) { a.add(expr()); if (!accept(",")) break; }
+        expect(")");
+        return a;
+    }
+
+    private Expr primary() {
+        Tok t = peek();
+        switch (t.kind) {
+            case "int" -> { i++; return new IntLit(t.pos, parseInt(t)); }
+            case "str" -> {
+                i++;
+                if (t.parts.size() == 1 && t.parts.get(0) instanceof String only) return new StrLit(t.pos, only);
+                List<Expr> parts = new ArrayList<>();
+                for (Object o : t.parts) {
+                    if (o instanceof String lit) parts.add(new StrLit(t.pos, lit));
+                    else {
+                        Embedded em = (Embedded) o;
+                        Parser sub = new Parser(em.src(), em.line(), em.col());
+                        if (sub.toks.size() == 1) throw new ParseError(Diag.at("U0101", new Pos(em.line(), em.col()), "an empty `{}` in a string"));
+                        Expr e = sub.expr();
+                        if (!sub.peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", sub.peek().pos, "unexpected `" + sub.peek().text + "` inside `{...}` of a string"));
+                        parts.add(e);
+                    }
+                }
+                return new Interp(t.pos, parts);
+            }
+            case "id" -> {
+                if (t.text.equals("match")) return match();
+                i++;
+                return switch (t.text) {
+                    case "true" -> new BoolLit(t.pos, true);
+                    case "false" -> new BoolLit(t.pos, false);
+                    case "null" -> new NullLit(t.pos);
+                    default -> new Name(t.pos, t.text);
+                };
+            }
+            default -> {
+                if (accept("(")) { Expr e = expr(); expect(")"); return e; }
+                throw new ParseError(Diag.at("U0101", t.pos, "expected an expression, found `" + t.text + "`"));
+            }
+        }
+    }
+}
+    }
+
+    private Ir.ClassDef checkClass(Module.ClassSym cs) {
+        curClass = cs;
+        if (cs.iface) {
+            Set<String> sigs = new HashSet<>();
+            List<Ir.Fn> ms = new ArrayList<>();
+            for (Module.MethodSym m : cs.methods) {
+                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
+            }
+            curClass = null;
+            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
+        }
+        Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+        for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+            for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+        }
+        Set<String> own = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!f.pub) continue;
+            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+                own.add(a);
+            }
+        }
+        for (Module.MethodSym m : cs.methods) {
+            String key = m.name + "/" + m.params.size();
+            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+        }
+        for (Module.MethodSym m : cs.methods) {
+            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+            if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+            else if (over != null && !sameSignature(over, m))
+                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+        }
+        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+            for (Module.MethodSym im : i.methods) {
+                Module.MethodSym impl = cs.method(im.name, im.params.size());
+                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+                else if (!sameSignature(im, impl)) report(Diag.at("U0229", impl.owner == cs ? impl.ast.pos() : cs.ast.pos(), "`" + im.name + "` has another signature than `" + i.ast.name() + "." + im.name + "`", "an override keeps the parameter and return types"));
+            }
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.Fn> ctors = new ArrayList<>();
+        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+        List<Ir.Fn> methods = new ArrayList<>();
+        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+        curClass = null;
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, cs.ifaces.stream().map(i -> i.cls).toList(), false);
+    }
+
+    private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
+        Env env = new Env();
+        Ty self = new Ty.Ref(cs.cls, false);
+        env.types.put("this", self); env.declared.put("this", self); env.slots.put("this", 0); env.next = 1;
+        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+        return env;
+    }
+
+    private static List<Ir.Param> withThis(Module.ClassSym cs, List<Ir.Param> params) {
+        List<Ir.Param> all = new ArrayList<>();
+2026-12-08 09:27:07.396949080 -0300 build/roundtrip/compiler/uirac/Parser.class
+2026-12-08 09:16:05.366366982 -0300 prototype/src/uirac/Parser.java
+/home/hope/.local/jdks/25/bin/java
+package demo.ann;
+import java.lang.annotation.*;
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Wide { long big() default 1; Class<?> type() default Object.class; }
+import demo.ann.*;
+import java.lang.reflect.*;
+
+/** Java reading the annotations the Uira compiler wrote (ADR 0012). */
+public final class AnnotCaller {
+    static int passed, failed;
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    public static void main(String[] a) throws Exception {
+        Tag svc = notes.Service.class.getAnnotation(Tag.class);
+        that(svc != null && svc.value().equals("class") && svc.priority() == 5 && svc.on(), "a class annotation with defaults");
+        that(java.util.Arrays.equals(svc.names(), new String[] {"a", "b"}), "a String array");
+        that(java.util.Arrays.equals(svc.nums(), new int[] {1, -2, 3}), "an int array with a negative number");
+        that(svc.level() == Level.HIGH && java.util.Arrays.equals(svc.levels(), new Level[] {Level.LOW, Level.HIGH}), "enum constants");
+        that(notes.Service.class.getAnnotation(OnlyType.class) != null, "a TYPE-only annotation on a class");
+        that(notes.Service.class.getAnnotation(Invisible.class) == null, "a CLASS-retention annotation is not visible to reflection");
+        that(notes.Service.class.getAnnotations().length == 2, "only the RUNTIME annotations are visible");
+
+        Field count = notes.Service.class.getDeclaredField("count");
+        that(count.getAnnotation(Tag.class).value().equals("field") && count.getAnnotation(OnlyField.class) != null, "annotations on a field");
+
+        Constructor<?> ctor = notes.Service.class.getConstructor(String.class);
+        that(ctor.getAnnotation(Tag.class).value().equals("init"), "an annotation on an init");
+        that(ctor.getParameters()[0].getAnnotation(Tag.class).value().equals("p") && ctor.getParameters()[0].getAnnotation(OnlyParam.class) != null, "annotations on an init parameter");
+
+        Method run = notes.Service.class.getMethod("run", int.class, int.class);
+        that(run.getAnnotation(Tag.class).value().equals("method") && !run.getAnnotation(Tag.class).on(), "a method annotation with `on = false`");
+        that(run.getAnnotation(Deprecated.class) != null, "@Deprecated from java.lang by simple name");
+        that(run.getAnnotation(Gone.class) == null && run.getAnnotations().length == 2, "a SOURCE annotation is not written");
+        that(run.getParameters()[0].getAnnotation(Tag.class).value().equals("arg"), "a method parameter annotation");
+        that(run.getParameters()[1].getAnnotations().length == 0, "a CLASS-retention parameter annotation is not visible");
+
+        Tag iface = notes.Job.class.getAnnotation(Tag.class);
+        that(iface != null && iface.value().equals("iface"), "an annotation on an interface");
+        Method go = notes.Job.class.getMethod("go", int.class);
+        that(go.getAnnotation(Tag.class).value().equals("abstract") && go.getParameters()[0].getAnnotation(Tag.class).value().equals("job-arg"), "an interface method and its parameter");
+
+        Method helper = notes.NotesFile.class.getMethod("helper", int.class);
+        that(helper.getAnnotation(Tag.class).value().equals("function"), "a top-level function annotation");
+        Deprecated dep = helper.getAnnotation(Deprecated.class);
+        that(dep != null && dep.since().equals("1") && dep.forRemoval(), "a fully qualified annotation with named elements");
+        that(helper.getParameters()[0].getAnnotation(Tag.class).value().equals("fn-arg"), "a function parameter annotation");
+
+        byte[] svcBytes = notes.Service.class.getResourceAsStream("Service.class").readAllBytes();
+        String svcText = new String(svcBytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        that(svcText.contains("Ldemo/ann/Invisible;"), "a CLASS-retention annotation is in the class file");
+        byte[] runBytes = notes.NotesFile.class.getResourceAsStream("NotesFile.class").readAllBytes();
+        that(!new String(runBytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains("demo/ann/Gone") && !svcText.contains("demo/ann/Gone"), "a SOURCE-retention annotation is not in the class file");
+
+        // records: the annotation goes where its targets allow (component, field, accessor, constructor parameter)
+        Class<?> point = notes.Point.class;
+        that(point.getAnnotation(Tag.class).priority() == 9, "an annotation on a record");
+        RecordComponent[] rc = point.getRecordComponents();
+        that(rc[0].getAnnotation(Tag.class) != null && rc[0].getAnnotation(Tag.class).value().equals("x"), "on the record component");
+        that(point.getDeclaredField("x").getAnnotation(Tag.class) != null, "on the field");
+        that(point.getMethod("x").getAnnotation(Tag.class) != null, "on the accessor");
+        that(point.getDeclaredConstructors()[0].getParameters()[0].getAnnotation(Tag.class) != null, "on the constructor parameter");
+        that(rc[1].getAnnotation(OnlyField.class) == null && point.getDeclaredField("y").getAnnotation(OnlyField.class) != null, "a FIELD-only annotation reaches the field only");
+        that(point.getMethod("y").getAnnotation(OnlyField.class) == null, "and not the accessor");
+        that(point.getDeclaredConstructors()[0].getParameters()[2].getAnnotation(OnlyParam.class) != null && point.getDeclaredField("z").getAnnotation(OnlyParam.class) == null, "a PARAMETER-only annotation reaches the constructor parameter only");
+
+        // the objects still work
+        that(notes.NotesFile.make().run(1, 2) == 5, "the annotated class runs");
+        System.out.println("AnnotCaller: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'EOF'
+import uirac.*;
+import java.nio.file.*;
+import java.util.*;
+class Probe {
+ public static void main(String[] args) throws Exception {
+  try(var j = new JavaIndex()) {
+   j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\")); j.addClasspath(Path.of(\"build/roundtrip/lib.jar\"));
+   String[] cases = {
+    \"package p @Deprecated(since = 99999999999999999999999) fn f() {}\",
+    \"package p fn f() { @Deprecated let x = 1 }\",
+    \"package p @Deprecated(since = [[[]]]) fn f() {}\",
+    \"package p @Missing fn f() {}\",
+    \"package p import demo.ann.Tag class Tag {} @Tag(\\\"x\\\") fn f() {}\",
+    \"package p import demo.ann.Tag import demo.ann.Level class Level {} @Tag(value=\\\"x\\\", level=Level.HIGH) fn f() {}\",
+    \"package p @java.lang.Thread.UncaughtExceptionHandler fn f() {}\",
+    \"package p @demo.Outer"'$Inner fn f() {}",
+    "package p import demo.ann.Tag @Tag(value='"\\\"x\\\", nums=[]) fn f() {}\",
+    \"package p @Deprecated(since=\"+\"[\".repeat(10000)+\"]\".repeat(10000)+\") fn f() {}\"
+   };
+   for(int i=0;i<cases.length;i++) { try {var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"probe.uira\",cases[i])),j); System.out.println(i+\": \"+r.diags()); if(r.diags().isEmpty()) System.out.println(\"bytes: \"+Emitter.emitAll(r.files().getFirst()).keySet());} catch(Throwable e) {System.out.println(i+\": THREW \"+e.getClass()+\" \"+e.getMessage());} }
+  }
+ }
+}
+EOF" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 707ms:
+0: THREW class java.lang.NumberFormatException For input string: "99999999999999999999999"
+1: [Diag[code=U0101, line=1, col=20, message=expected an expression, found `@`, help=null, file=probe.uira]]
+2: [Diag[code=U0238, line=1, col=31, message=this element is a `String`: expected a string, help=null, file=probe.uira]]
+3: [Diag[code=U0201, line=1, col=11, message=unknown annotation `@Missing`, help=import it with `import some.package.Missing`, file=probe.uira]]
+4: []
+bytes: [p/Tag, p/ProbeFile]
+5: []
+bytes: [p/Level, p/ProbeFile]
+6: [Diag[code=U0201, line=1, col=11, message=unknown annotation `@java.lang.Thread.UncaughtExceptionHandler`, help=import it with `import some.package.java.lang.Thread.UncaughtExceptionHandler`, file=probe.uira]]
+7: [Diag[code=U0101, line=1, col=22, message=unexpected character `$`, help=null, file=probe.uira]]
+8: []
+bytes: [p/ProbeFile]
+9: THREW class java.lang.StackOverflowError null
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "nl -ba prototype/src/uirac/Checker.java | sed -n '38,135p'; nl -ba prototype/src/uirac/Parser.java | sed -n '200,232p'; nl -ba prototype/src/uirac/IrVerifier.java | sed -n '60,88p'; sed -n '1,120p' prototype/src/uirac/Main.java; rg -n 'ambig|conflict|shadow' docs/language docs/decisions/0004* prototype/src/uirac/Module.java" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+    38	
+    39	    private record Resolved(Syntax.Annot ast, Ir.Annot ir, Set<String> targets) {}
+    40	
+    41	    /** The class a written annotation name stands for (`@Tag` through imports, `@java.lang.Deprecated` in full, `@Deprecated` from `java.lang`), or null after reporting. */
+    42	    private String annotationClass(Syntax.Annot a) {
+    43	        String name = a.name();
+    44	        if (name.equals("uira.compiler") || name.startsWith("uira.compiler.")) { report(Diag.at("U0901", a.pos(), "compiler attributes (`@" + name + "`) are not supported yet")); return null; }
+    45	        String cls;
+    46	        if (name.contains(".")) cls = name.replace('.', '/');
+    47	        else if (classes.get(name) != null) cls = classes.get(name);
+    48	        else cls = "java/lang/" + name;
+    49	        if (module.classByClass(cls) != null || module.recordByClass(cls) != null || module.enumByClass(cls) != null) {
+    50	            report(Diag.at("U0234", a.pos(), "`" + name + "` is a type of this program, not an annotation", "annotation types are written in Java for now"));
+    51	            return null;
+    52	        }
+    53	        if (java.find(cls).isEmpty()) { report(Diag.at("U0201", a.pos(), "unknown annotation `@" + name + "`", "import it with `import some.package." + name + "`")); return null; }
+    54	        return cls;
+    55	    }
+    56	
+    57	    /** Checks the arguments of `a` against the annotation type and builds what to write; null (after reporting) when something is wrong. */
+    58	    private Resolved resolveAnnotation(Syntax.Annot a) {
+    59	        String cls = annotationClass(a);
+    60	        if (cls == null) return null;
+    61	        Optional<JavaIndex.AnnotType> found = java.annotationType(cls);
+    62	        if (found.isEmpty()) { report(Diag.at("U0234", a.pos(), "`" + a.name() + "` is not an annotation type")); return null; }
+    63	        JavaIndex.AnnotType at = found.get();
+    64	        if (at.targets() != null && Collections.disjoint(at.targets(), DECLARATION_TARGETS)) {
+    65	            report(Diag.at("U0901", a.pos(), "`@" + a.name() + "` applies to types (`TYPE_USE`): annotations on types are not supported yet"));
+    66	            return null;
+    67	        }
+    68	        boolean ok = true;
+    69	        Map<String, Ir.AnnotValue> given = new LinkedHashMap<>();
+    70	        boolean shorthand = a.args().stream().anyMatch(x -> x.name() == null);
+    71	        if (shorthand && a.args().size() > 1) { report(Diag.at("U0236", a.args().get(1).pos(), "a lone value stands for `value = ...`: name every argument when there are several")); return null; }
+    72	        for (Syntax.AnnotArg arg : a.args()) {
+    73	            String en = arg.name() == null ? "value" : arg.name();
+    74	            JavaIndex.AnnotElement el = at.elements().stream().filter(x -> x.name().equals(en)).findFirst().orElse(null);
+    75	            if (el == null) { report(Diag.at("U0236", arg.pos(), "`@" + a.name() + "` has no element `" + en + "`", "its elements are " + (at.elements().isEmpty() ? "none" : String.join(", ", at.elements().stream().map(JavaIndex.AnnotElement::name).toList())))); ok = false; continue; }
+    76	            if (given.containsKey(en)) { report(Diag.at("U0236", arg.pos(), "element `" + en + "` is given twice")); ok = false; continue; }
+    77	            Ir.AnnotValue v = annotationValue(arg.value(), el.desc());
+    78	            if (v == null) ok = false; else given.put(en, v);
+    79	        }
+    80	        for (JavaIndex.AnnotElement el : at.elements())
+    81	            if (!el.hasDefault() && !given.containsKey(el.name()) && !(a.args().isEmpty() ? false : given.isEmpty())) { report(Diag.at("U0237", a.pos(), "`@" + a.name() + "` needs a value for `" + el.name() + "`", "write `@" + a.name() + "(" + el.name() + " = ...)`")); ok = false; }
+    82	        if (!ok || at.retention().equals("SOURCE")) return ok ? new Resolved(a, null, at.targets()) : null;
+    83	        List<Ir.AnnotElem> elems = new ArrayList<>();
+    84	        for (var e : given.entrySet()) elems.add(new Ir.AnnotElem(e.getKey(), e.getValue()));
+    85	        return new Resolved(a, new Ir.Annot("L" + cls + ";", at.retention().equals("RUNTIME"), elems), at.targets());
+    86	    }
+    87	
+    88	    /** `v` as a value for an element whose type has descriptor `desc`; null (after reporting) when it does not fit. */
+    89	    private Ir.AnnotValue annotationValue(Syntax.AnnotValue v, String desc) {
+    90	        if (desc.startsWith("[")) {
+    91	            List<Syntax.AnnotValue> src = v instanceof Syntax.AVArray arr ? arr.items() : List.of(v);
+    92	            List<Ir.AnnotValue> items = new ArrayList<>();
+    93	            boolean ok = true;
+    94	            for (Syntax.AnnotValue x : src) { Ir.AnnotValue c = annotationValue(x, desc.substring(1)); if (c == null) ok = false; else items.add(c); }
+    95	            return ok ? new Ir.AnnotValue('[', null, null, items) : null;
+    96	        }
+    97	        switch (desc) {
+    98	            case "I" -> {
+    99	                if (v instanceof Syntax.AVInt n && n.value() >= Integer.MIN_VALUE && n.value() <= Integer.MAX_VALUE) return new Ir.AnnotValue('I', (int) n.value(), null, null);
+   100	                report(Diag.at("U0238", v.pos(), "this element is an `Int`: expected a whole number that fits"));
+   101	                return null;
+   102	            }
+   103	            case "Z" -> {
+   104	                if (v instanceof Syntax.AVBool b) return new Ir.AnnotValue('Z', b.value(), null, null);
+   105	                report(Diag.at("U0238", v.pos(), "this element is a `Bool`: expected `true` or `false`"));
+   106	                return null;
+   107	            }
+   108	            case "Ljava/lang/String;" -> {
+   109	                if (v instanceof Syntax.AVStr s) return new Ir.AnnotValue('s', s.value(), null, null);
+   110	                report(Diag.at("U0238", v.pos(), "this element is a `String`: expected a string"));
+   111	                return null;
+   112	            }
+   113	            default -> {}
+   114	        }
+   115	        if (desc.startsWith("L")) {
+   116	            String ec = desc.substring(1, desc.length() - 1);
+   117	            Optional<Set<String>> consts = java.enumConstants(ec);
+   118	            if (consts.isPresent()) {
+   119	                if (!(v instanceof Syntax.AVName n) || !n.name().contains(".")) { report(Diag.at("U0238", v.pos(), "this element is the enum `" + ec.substring(ec.lastIndexOf('/') + 1) + "`: expected one of its constants, as `" + ec.substring(ec.lastIndexOf('/') + 1) + ".NAME`")); return null; }
+   120	                int dot = n.name().lastIndexOf('.');
+   121	                String typeName = n.name().substring(0, dot), constant = n.name().substring(dot + 1);
+   122	                String named = typeName.contains(".") ? typeName.replace('.', '/') : classes.get(typeName) != null ? classes.get(typeName) : "java/lang/" + typeName;
+   123	                if (!named.equals(ec)) { report(Diag.at("U0238", v.pos(), "`" + n.name() + "` is not a constant of `" + ec.replace('/', '.') + "`")); return null; }
+   124	                if (!consts.get().contains(constant)) { report(Diag.at("U0238", v.pos(), "`" + typeName + "` has no constant `" + constant + "`", "its constants are " + String.join(", ", new TreeSet<>(consts.get())))); return null; }
+   125	                return new Ir.AnnotValue('e', constant, desc, null);
+   126	            }
+   127	        }
+   128	        report(Diag.at("U0901", v.pos(), "an element of type `" + desc + "` (a class literal, a nested annotation or a number other than `Int`) is not supported yet"));
+   129	        return null;
+   130	    }
+   131	
+   132	    private List<Resolved> resolveAll(List<Syntax.Annot> as) {
+   133	        List<Resolved> out = new ArrayList<>();
+   134	        Set<String> seen = new HashSet<>();
+   135	        for (Syntax.Annot a : as) {
+   200	    private AnnotValue annotValue() {
+   201	        Tok t = peek();
+   202	        if (accept("-")) {
+   203	            Tok n = peek();
+   204	            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
+   205	            i++;
+   206	            return new AVInt(t.pos, -Long.parseLong(n.text));
+   207	        }
+   208	        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, Long.parseLong(t.text)); }
+   209	        if (t.kind.equals("str")) {
+   210	            StringBuilder b = new StringBuilder();
+   211	            for (Object part : t.parts) {
+   212	                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
+   213	                b.append(s);
+   214	            }
+   215	            i++;
+   216	            return new AVStr(t.pos, b.toString());
+   217	        }
+   218	        if (accept("[")) {
+   219	            List<AnnotValue> items = new ArrayList<>();
+   220	            while (!is("]")) { items.add(annotValue()); if (!accept(",")) break; }
+   221	            expect("]");
+   222	            return new AVArray(t.pos, items);
+   223	        }
+   224	        if (t.kind.equals("id")) {
+   225	            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
+   226	            return new AVName(t.pos, qname());
+   227	        }
+   228	        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
+   229	    }
+   230	
+   231	    private Param param() {
+   232	        List<Annot> as = annots();
+    60	
+    61	    /** An annotation to write must be well formed: the emitter writes it as given. */
+    62	    private void notes(Ir.Annotations notes) {
+    63	        where = "annotations";
+    64	        for (Map<String, List<Ir.Annot>> slots : notes.all())
+    65	            for (List<Ir.Annot> as : slots.values())
+    66	                for (Ir.Annot a : as) {
+    67	                    if (!a.desc().startsWith("L") || !a.desc().endsWith(";")) bad("annotation type `" + a.desc() + "` is not a class descriptor");
+    68	                    Set<String> names = new HashSet<>();
+    69	                    for (Ir.AnnotElem e : a.elems()) {
+    70	                        if (!names.add(e.name())) bad("annotation `" + a.desc() + "` gives `" + e.name() + "` twice");
+    71	                        annotValue(a.desc() + "." + e.name(), e.value());
+    72	                    }
+    73	                }
+    74	    }
+    75	
+    76	    private void annotValue(String at, Ir.AnnotValue v) {
+    77	        switch (v.kind()) {
+    78	            case 'I' -> { if (!(v.v() instanceof Integer)) bad(at + ": an Int value that is not an Integer"); }
+    79	            case 'Z' -> { if (!(v.v() instanceof Boolean)) bad(at + ": a Bool value that is not a Boolean"); }
+    80	            case 's' -> { if (!(v.v() instanceof String)) bad(at + ": a String value that is not a String"); }
+    81	            case 'e' -> { if (!(v.v() instanceof String) || v.enumDesc() == null || !v.enumDesc().startsWith("L") || !v.enumDesc().endsWith(";")) bad(at + ": a malformed enum constant"); }
+    82	            case '[' -> { if (v.items() == null) bad(at + ": an array without items"); else for (Ir.AnnotValue x : v.items()) annotValue(at, x); }
+    83	            default -> bad(at + ": unknown value kind `" + v.kind() + "`");
+    84	        }
+    85	    }
+    86	
+    87	    private void bad(String what) { problems.add(where + ": " + what); }
+    88	
+package uirac;
+
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * uirac [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT file.uira
+ *
+ * M0 prototype: the smallest compiler that reads Java the way ADR 0001 says and writes the ABI of ADR 0002.
+ * Exit code: 0 compiled, 1 diagnostics, 2 usage.
+ */
+public final class Main {
+    public static void main(String[] a) throws Exception {
+        Path jdk = null, out = null, src = null;
+        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        boolean ir = false;
+        for (int k = 0; k < a.length; k++) {
+            switch (a[k]) {
+                case "--jdk" -> jdk = Path.of(a[++k]);
+                case "--cp" -> cp.add(Path.of(a[++k]));
+                case "--stub" -> stubs.add(Path.of(a[++k]));
+                case "--ir" -> ir = true;
+                case "-d" -> out = Path.of(a[++k]);
+                default -> src = Path.of(a[k]);
+            }
+        }
+        if (src == null || out == null || jdk == null) { System.err.println("usage: uirac --jdk <target JDK home> [--cp jar]... [--stub file]... [--ir] -d <out> file.uira"); System.exit(2); }
+        System.exit(run(src, out, jdk, cp, stubs, ir));
+    }
+
+    /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
+    public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
+        List<Compiler.Source> sources = new ArrayList<>();
+        if (Files.isDirectory(src)) {
+            try (var walk = Files.walk(src)) {
+                for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
+                    sources.add(new Compiler.Source(src.relativize(p).toString().replace(java.io.File.separatorChar, '/'), Files.readString(p)));
+            }
+            if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return 1; }
+        } else sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk);
+            for (Path p : cp) java.addClasspath(p);
+            for (Path s : stubs) java.addStub(s);
+            Compiler.Result r = Compiler.compile(sources, java);
+            if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
+            for (Ir.File ir : r.files()) {
+                if (printIr) System.out.print(Ir.print(ir));
+                for (var cls : Emitter.emitAll(ir, r.superOf(), r.interfaces()).entrySet()) {
+                    Path target = out.resolve(cls.getKey() + ".class");
+                    Files.createDirectories(target.getParent());
+                    Files.write(target, cls.getValue());
+                }
+            }
+            return 0;
+        }
+    }
+}
+docs/language/error-codes.md:30:| U0204 | Wrong number of arguments, or an ambiguous overload |
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.nio.file.*; import java.util.*; import java.lang.classfile.*;
+class Probe {
+ public static void main(String[] args) throws Exception {
+  try(var j=new JavaIndex()) {
+   j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\")); j.addClasspath(Path.of(\"build/roundtrip/lib.jar\"));
+   for(String s:List.of(\"package p import demo.ann.Tag @Tag(value=\\\"x\\\",nums=[\"+\"0,\".repeat(65535)+\"0]) fn f() {}\", \"package p @Deprecated(since=\\\"\"+\"x\".repeat(65536)+\"\\\") fn f() {}\")) {
+    try {var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"p.uira\",s)),j); System.out.println(\"diags=\"+r.diags()); var bytes=Emitter.emitAll(r.files().getFirst()).values().iterator().next(); var m=ClassFile.of().parse(bytes); for(var method:m.methods()) for(var a:method.findAttributes(Attributes.runtimeVisibleAnnotations())) System.out.println(a.annotations());}catch(Throwable e){System.out.println(e.getClass()+\": \"+e.getMessage());}
+   }
+   var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"p.uira\",\"package p fn f() {}\")),j); var f=r.files().getFirst(); f.notes().put(f.fns().getFirst(),\"\",List.of(new Ir.Annot(\"L;\",true,List.of()))); System.out.println(\"bad descriptor verification=\"+IrVerifier.verify(f)); try{Emitter.emitAll(f);}catch(Throwable e){System.out.println(\"emit=\"+e);}
+  }
+ }
+}
+EOF" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 867ms:
+diags=[]
+[Annotation[Ldemo/ann/Tag; [value=OfStringImpl[constant=x], nums=OfArrayImpl[values=[]]]]]
+diags=[]
+class java.lang.IllegalArgumentException: string too long
+bad descriptor verification=[]
+emit=java.lang.IllegalArgumentException: not a valid reference type descriptor: L;
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc '/home/hope/.local/jdks/25/bin/java -ea -cp build/roundtrip/compiler:build/roundtrip/test IrVerifierTest' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 0ms:
+IrVerifierTest: 89/89 checks passed
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+I reproduced two crashes: oversized integers throw `NumberFormatException`, and deeply nested brackets throw `StackOverflowError`. I also found a class-file bug: a 65,536-element annotation array passes checking but is read back as empty because its count overflows. Missing annotation types and annotations before statements produced diagnostics without hanging.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "/home/hope/.local/jdks/25/bin/java --class-path build/roundtrip/compiler:build/roundtrip/lib.jar --source 25 /dev/stdin <<'EOF'
+import uirac.*; import java.nio.file.*; import java.util.*; import java.lang.classfile.*; import java.lang.constant.*;
+class Probe {
+ static class Loader extends ClassLoader { Class<?> put(byte[] b){return defineClass(null,b,0,b.length);} }
+ public static void main(String[] args) throws Exception {
+  try(var j=new JavaIndex()) {
+   j.addJdk(Path.of(\"/usr/lib/jvm/java-21-openjdk\")); j.addClasspath(Path.of(\"build/roundtrip/lib.jar\"));
+   var cache=JavaIndex.class.getDeclaredField(\"classes\"); cache.setAccessible(true); var map=(Map<String,Optional<ClassModel>>)cache.get(j);
+   for(String name:List.of(\"demo/Outer"'$Inner","demo/Hidden","demo/Other")) {byte[] b=ClassFile.of().build(ClassDesc.ofInternalName(name), cb->{cb.withFlags(ClassFile.ACC_INTERFACE|ClassFile.ACC_ABSTRACT|ClassFile.ACC_ANNOTATION|(name.endsWith("Hidden")?0:ClassFile.ACC_PUBLIC)); cb.withInterfaceSymbols(ClassDesc.of("java.lang.annotation.Annotation"));});map.put(name,Optional.of(ClassFile.of().parse(b)));}
+   for(String s:List.of("package p @demo.Outer.Inner fn f() {}","package p @demo.Hidden fn f() {}","package p import demo.Other import demo.ann.Tag class Tag {} @Tag('"\\\"x\\\") fn f() {}\")) {var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"p.uira\",s)),j);System.out.println(s+\" => \"+r.diags());}
+   String s=\"package p import demo.ann.Tag @Tag(value=\\\"x\\\",nums=[\"+\"0,\".repeat(65535)+\"0]) fn f() {}\";
+   var r=uirac.Compiler.compile(List.of(new uirac.Compiler.Source(\"p.uira\",s)),j);byte[] b=Emitter.emitAll(r.files().getFirst()).get(\"p/PFile\");try{System.out.println(Arrays.toString(new Loader().put(b).getDeclaredMethod(\"f\").getAnnotations()));}catch(Throwable e){System.out.println(\"reflection=\"+e);}
+  }
+ }
+}
+EOF" in /home/hope/Documents/projects/uira-annotations
+ succeeded in 1051ms:
+/dev/stdin:7: warning: [unchecked] unchecked cast
+   var cache=JavaIndex.class.getDeclaredField("classes"); cache.setAccessible(true); var map=(Map<String,Optional<ClassModel>>)cache.get(j);
+                                                                                                                                        ^
+  required: Map<String,Optional<ClassModel>>
+  found:    Object
+1 warning
+package p @demo.Outer.Inner fn f() {} => [Diag[code=U0201, line=1, col=11, message=unknown annotation `@demo.Outer.Inner`, help=import it with `import some.package.demo.Outer.Inner`, file=p.uira]]
+package p @demo.Hidden fn f() {} => []
+package p import demo.Other import demo.ann.Tag class Tag {} @Tag("x") fn f() {} => []
+[@demo.ann.Tag(names={}, priority=5, level=LOW, levels={}, nums={}, on=true, value="x")]
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'java -Xverify:all -cp build/roundtrip/test:build/roundtrip/annots:build/roundtrip/rt:build/roundtrip/lib.jar AnnotCaller; git status --short' in /home/hope/Documents/projects/uira-annotations
+ succeeded in 117ms:
+AnnotCaller: 31/31 checks passed
+?? rounds/25-codex.log
+?? rounds/25-codex.md
+?? rounds/25-prompt.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+
+- **Annotation arrays silently truncate at 65,536 elements.** [Checker.java:90](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:90) accepts arrays without checking the class-file `u2` length limit. Reproduced with `@Tag(value="x", nums=[…65,536 zeros…])`: compilation succeeds, but Java reflection returns `nums={}`. Reject oversized arrays before emission.
+
+- **Huge integer literals crash the compiler.** [Parser.java:206](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Parser.java:206) calls `Long.parseLong` directly for both signed and unsigned annotation values. `@Deprecated(since=99999999999999999999999)` throws an uncaught `NumberFormatException` instead of a diagnostic. The ordinary expression parser already has a checked conversion helper.
+
+- **Nested brackets can overflow the parser stack.** [Parser.java:220](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Parser.java:220) recursively accepts arbitrary array nesting before checking its legality. An annotation argument containing 10,000 nested brackets reproducibly throws `StackOverflowError`. Bound nesting or reject nested arrays during parsing.
+
+- **Nested Java annotation types cannot be resolved.** [Checker.java:46](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:46) converts every dot to `/`, so `@demo.Outer.Inner` searches for `demo/Outer/Inner`, not `demo/Outer$Inner`. Writing the binary name instead fails lexing at `$`. Confirmed with an indexed `demo/Outer$Inner` annotation: neither spelling works.
+
+- **Inaccessible annotation types are accepted.** [Checker.java:53](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:53) checks existence but not accessibility. An indexed package-private `demo.Hidden` annotation is accepted on a declaration in package `p`, with no diagnostic. Resolution needs an accessibility check before producing annotation IR.
+
+**NON-BLOCKING**
+
+- **Name collisions need an explicit policy and tests.** [Checker.java:47](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:47) and [Checker.java:122](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:122) inherit the existing import map’s overwrite behavior. Both `import demo.ann.Tag; class Tag {}` followed by `@Tag("x")`, and imported Java `Level` alongside program `class Level {}` followed by `Level.HIGH`, compile and select the Java types. This is inherited infrastructure, but competing imports also lack the ambiguity diagnostic promised by ADR 0012.
+
+- **Verifier descriptor checks are insufficient.** [IrVerifier.java:67](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/IrVerifier.java:67) accepts `L;` because it only checks the first and last characters. Reproduced: verification returns no problems, then emission throws `IllegalArgumentException`. Validate annotation and enum descriptors structurally.
+
+- **Oversized annotation strings reach an emitter exception.** A 65,536-character ASCII `since` string passes checking, then emission throws `IllegalArgumentException: string too long`. Diagnose the modified-UTF-8 constant-pool limit before emission.
+
+- **Empty `@Target({})` gets the wrong diagnostic.** [Checker.java:64](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:64) describes every target set disjoint from declaration targets as `TYPE_USE`. An empty target set should produce an invalid-target diagnostic, not a deferred-type-use explanation.
+
+Read-only probes used existing compiled artifacts and in-memory inputs/emission; no files were written. Existing checks passed: `AnnotCaller` **31/31**, `IrVerifierTest` **89/89**. Missing annotation types, annotations before statements, shallow nested arrays, and supported empty arrays behaved correctly in the probes. No additional retention or record-propagation defect was established.
+hook: Stop
+hook: Stop Completed
+tokens used
+45,829
+**BLOCKING**
+
+- **Annotation arrays silently truncate at 65,536 elements.** [Checker.java:90](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:90) accepts arrays without checking the class-file `u2` length limit. Reproduced with `@Tag(value="x", nums=[…65,536 zeros…])`: compilation succeeds, but Java reflection returns `nums={}`. Reject oversized arrays before emission.
+
+- **Huge integer literals crash the compiler.** [Parser.java:206](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Parser.java:206) calls `Long.parseLong` directly for both signed and unsigned annotation values. `@Deprecated(since=99999999999999999999999)` throws an uncaught `NumberFormatException` instead of a diagnostic. The ordinary expression parser already has a checked conversion helper.
+
+- **Nested brackets can overflow the parser stack.** [Parser.java:220](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Parser.java:220) recursively accepts arbitrary array nesting before checking its legality. An annotation argument containing 10,000 nested brackets reproducibly throws `StackOverflowError`. Bound nesting or reject nested arrays during parsing.
+
+- **Nested Java annotation types cannot be resolved.** [Checker.java:46](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:46) converts every dot to `/`, so `@demo.Outer.Inner` searches for `demo/Outer/Inner`, not `demo/Outer$Inner`. Writing the binary name instead fails lexing at `$`. Confirmed with an indexed `demo/Outer$Inner` annotation: neither spelling works.
+
+- **Inaccessible annotation types are accepted.** [Checker.java:53](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:53) checks existence but not accessibility. An indexed package-private `demo.Hidden` annotation is accepted on a declaration in package `p`, with no diagnostic. Resolution needs an accessibility check before producing annotation IR.
+
+**NON-BLOCKING**
+
+- **Name collisions need an explicit policy and tests.** [Checker.java:47](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:47) and [Checker.java:122](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:122) inherit the existing import map’s overwrite behavior. Both `import demo.ann.Tag; class Tag {}` followed by `@Tag("x")`, and imported Java `Level` alongside program `class Level {}` followed by `Level.HIGH`, compile and select the Java types. This is inherited infrastructure, but competing imports also lack the ambiguity diagnostic promised by ADR 0012.
+
+- **Verifier descriptor checks are insufficient.** [IrVerifier.java:67](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/IrVerifier.java:67) accepts `L;` because it only checks the first and last characters. Reproduced: verification returns no problems, then emission throws `IllegalArgumentException`. Validate annotation and enum descriptors structurally.
+
+- **Oversized annotation strings reach an emitter exception.** A 65,536-character ASCII `since` string passes checking, then emission throws `IllegalArgumentException: string too long`. Diagnose the modified-UTF-8 constant-pool limit before emission.
+
+- **Empty `@Target({})` gets the wrong diagnostic.** [Checker.java:64](/home/hope/Documents/projects/uira-annotations/prototype/src/uirac/Checker.java:64) describes every target set disjoint from declaration targets as `TYPE_USE`. An empty target set should produce an invalid-target diagnostic, not a deferred-type-use explanation.
+
+Read-only probes used existing compiled artifacts and in-memory inputs/emission; no files were written. Existing checks passed: `AnnotCaller` **31/31**, `IrVerifierTest` **89/89**. Missing annotation types, annotations before statements, shallow nested arrays, and supported empty arrays behaved correctly in the probes. No additional retention or record-propagation defect was established.
