@@ -1054,6 +1054,12 @@ public final class Checker {
         int before = diags.size();
         Ir.Expr r;
         try { r = javaNew(at, cs.javaSuper, List.of(), ast, args, env); } finally { superMode = saved; }
+        for (Expr a : ast)
+            if (a instanceof Lambda l && !converted.contains(l)) {            // a lambda no constructor parameter took
+                converted.add(l);
+                if (diags.size() == before) report(Diag.at("U0202", l.pos(), "a lambda can only be passed to a Java method or constructor whose parameter is a functional interface"));
+                return new Ir.SuperInit(cs.javaSuper, "()V", List.of());
+            }
         if (r instanceof Ir.New n) return new Ir.SuperInit(cs.javaSuper, n.desc(), n.args());
         if (diags.size() == before && args.stream().noneMatch(a -> a.ty() == Ty.Prim.ERROR)) report(Diag.at("U0224", at, "no constructor of `" + cs.javaSuper.substring(cs.javaSuper.lastIndexOf('/') + 1) + "` takes these arguments"));
         return new Ir.SuperInit(cs.javaSuper, "()V", List.of());          // after an error: the program is not emitted
@@ -1230,7 +1236,10 @@ public final class Checker {
                 Module.ClassSym cls = module.classByClass(r.cls());
                 if (cls != null) {
                     Module.FieldSym f = cls.field(m.name());
-                    if (f == null && javaSuperOf(cls) != null && java.field(javaSuperOf(cls), m.name()).isPresent()) return javaField(m, javaSuperOf(cls), recv);      // a public field of the Java superclass
+                    if (f == null && javaSuperOf(cls) != null && java.field(javaSuperOf(cls), m.name()).isPresent()) {
+                        if (m.recv() instanceof Name tn && tn.name().equals("this") && thisUnsafe(env)) { report(Diag.at("U0223", m.pos(), "`this` cannot be used here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                        return javaField(m, javaSuperOf(cls), recv);
+                    }      // a public field of the Java superclass
                     if (f == null) { report(Diag.at("U0203", m.pos(), "class `" + cls.ast.name() + "` has no field `" + m.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                     return readField(recv, f, m.pos(), env, m.recv() instanceof Name tn && tn.name().equals("this"));
                 }
@@ -1299,7 +1308,7 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (own) {
-            boolean late = !inInit && (javaSuperOf(curClass) != null || curClass.hasJavaSuper("java/io/Serializable")) && f.ty instanceof Ty.Ref fr && !fr.nullable();      // only a Java constructor can run an override early (Uira's own are stopped by U0223), and deserialization skips constructors
+            boolean late = !inInit && lateReads(curClass) && f.ty instanceof Ty.Ref fr && !fr.nullable();      // only a Java constructor can run an override early (Uira's own are stopped by U0223), and deserialization skips constructors
             return new Ir.GetField(recv, f.owner.cls, f.name, f.ty, late);
         }
         String getter = accessor(f.ty == Ty.Prim.BOOL ? "is" : "get", f.name);
@@ -1346,6 +1355,9 @@ public final class Checker {
         out.add(new Ir.SetJavaField(recv, owner, f.name(), f.desc(), f.ty(), widen(f.ty(), v)));
     }
 
+    /** Can a field of `cs` be read before its constructor set it: a Java constructor can call an override, deserialization runs no constructor (ADR 0020)? */
+    private static boolean lateReads(Module.ClassSym cs) { return javaSuperOf(cs) != null || cs.hasJavaSuper("java/io/Serializable"); }
+
     /** The Java class a program class extends, directly or through its program superclasses, or null. */
     private static String javaSuperOf(Module.ClassSym cs) {
         for (Module.ClassSym k = cs; k != null; k = k.superSym) if (k.javaSuper != null) return k.javaSuper;
@@ -1360,7 +1372,11 @@ public final class Checker {
 
     private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
         Module.MethodSym m = cs.method(c.name(), args.size());
-        if (m == null && javaSuperOf(cs) != null) { argEnv = env; return member(c, javaSuperOf(cs), recv, args, badArgs, false); }      // a public method inherited from the Java superclass
+        if (m == null && javaSuperOf(cs) != null) {                // a public method inherited from the Java superclass
+            if (viaThis && thisUnsafe(env)) { report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            argEnv = env;
+            return member(c, javaSuperOf(cs), recv, args, badArgs, false);
+        }
         if (m == null) {
             report(Diag.at("U0203", c.pos(), "class `" + cs.ast.name() + "` has no method `" + c.name() + "` with " + args.size() + " parameters"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1493,7 +1509,7 @@ public final class Checker {
             String why = javaMismatch(g, subject);
             if (why != null) report(Diag.at("U0229", subject.owner == cs ? subject.ast.pos() : cs.ast.pos(), (subject.owner == cs ? "`" : "inherited `") + first.name() + "` does not fit the Java interface: " + why));
         }
-        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable, lateReads(cs) && f.ty instanceof Ty.Ref fr && !fr.nullable())).toList();
         List<Ir.Fn> ctors = new ArrayList<>();
         if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
         else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
@@ -1557,11 +1573,11 @@ public final class Checker {
         if (!stmts.isEmpty() && stmts.get(0) instanceof SuperCall sc) {
             List<Ir.Expr> args = new ArrayList<>();
             beforeSuper = true;
-            for (Expr a : sc.args()) args.add(expr(a, env));
-            beforeSuper = false;
+            for (Expr a : sc.args()) args.add(cs.javaSuper != null && a instanceof Lambda ? new Ir.Lit(null, Ty.Prim.NULL) : expr(a, env));       // a lambda waits for the constructor's parameter type
+            if (cs.javaSuper == null) beforeSuper = false;
             stmts = stmts.subList(1, stmts.size());
             Module.CtorSym target = cs.superSym == null ? null : cs.superSym.ctor(sc.args().size());
-            if (cs.javaSuper != null) out.add(javaSuperInit(cs, sc.pos(), sc.args(), args, env));
+            if (cs.javaSuper != null) { try { out.add(javaSuperInit(cs, sc.pos(), sc.args(), args, env)); } finally { beforeSuper = false; } }      // `this` does not exist while a lambda argument is converted
             else if (cs.superSym == null) { if (!cs.superError) report(Diag.at("U0224", sc.pos(), "`" + cs.ast.name() + "` has no superclass: `super(...)` has nothing to call")); }
             else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
             else {
@@ -2273,6 +2289,11 @@ public final class Checker {
         return null;
     }
 
+    /** Does any candidate take an interface at parameter `k`? Then a lambda there only goes to an interface (`Thread(String)` is no candidate for `Thread({ -> ... })`); otherwise the lambda is reported as it always was. */
+    private boolean ifaceAt(List<JavaIndex.Method> candidates, int k) {
+        return candidates.stream().anyMatch(m -> k < m.params().size() && m.params().get(k) instanceof Ty.Ref r && java.isInterface(r.cls()));
+    }
+
     private Ir.Expr member(Call c, String owner, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, boolean wantStatic) {
         if (java.find(owner).isEmpty()) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not on the classpath")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (!java.isPublic(owner)) { report(Diag.at("U0404", c.pos(), "class `" + owner.replace('/', '.') + "` is not public (the prototype reads public API only)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -2299,7 +2320,11 @@ public final class Checker {
             for (JavaIndex.Method m : candidates) {
                 List<Ty> ps = new ArrayList<>();
                 boolean ok = true;
-                for (int k = 0; k < args.size() && ok; k++) { Ty p = paramType(m, k, recvTy, owner); ps.add(p); ok = fits(m, k, p, args.get(k).ty(), boxing); }
+                for (int k = 0; k < args.size() && ok; k++) {
+                    Ty p = paramType(m, k, recvTy, owner); ps.add(p);
+                    ok = fits(m, k, p, args.get(k).ty(), boxing);
+                    if (ok && k < c.args().size() && c.args().get(k) instanceof Lambda && ifaceAt(candidates, k) && !(p instanceof Ty.Ref pr && java.isInterface(pr.cls()))) ok = false;      // a lambda only goes to an interface parameter: `Thread(String)` is not a candidate for `Thread({ -> ... })`
+                }
                 if (ok) { shapes.add(ps); byShape.put(ps, m); }
             }
             if (!shapes.isEmpty()) { fit = mostSpecific(shapes).stream().map(byShape::get).toList(); break; }

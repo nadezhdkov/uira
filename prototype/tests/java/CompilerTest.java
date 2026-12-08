@@ -452,6 +452,8 @@ public final class CompilerTest {
         rejects("java_field_write_type", "U0202", 7);
         rejects("java_field_write_missing", "U0203", 7);
         rejects("ctor_escape_uira", "U0223", 4);                    // a superclass's `init` cannot call an override: Uira stops it before any field is unset
+        rejects("java_super_this_method", "U0223", 6);
+        rejects("java_super_lambda_this", "U0201", 8);       // a lambda cannot see `this` at all
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface

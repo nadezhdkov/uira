@@ -100,7 +100,10 @@ public final class Ir {
         public ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) { this(cls, superCls, open, fields, ctors, methods, List.of(), false); }
     }
     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
-    public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
+    /** `lateRead`: the generated getter of a non-null reference field checks the value (the class extends a Java class or is `Serializable`: ADR 0020). */
+    public record FieldDef(String name, Ty ty, boolean pub, boolean mutable, boolean lateRead) {
+        public FieldDef(String name, Ty ty, boolean pub, boolean mutable) { this(name, ty, pub, mutable, false); }
+    }
     /** A constant in an annotation: `kind` is `I` (Int), `Z` (Bool), `s` (String), `e` (enum constant: `v` is its name, `enumDesc` the enum's descriptor) or `[` (`items`). */
     public record AnnotValue(char kind, Object v, String enumDesc, List<AnnotValue> items) {}
     public record AnnotElem(String name, AnnotValue value) {}

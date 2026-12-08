@@ -142,6 +142,10 @@ public final class Emitter {
                     if (fd.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(fd.ty(), TargetInfo.ofMethodReturn())));
                     mb.withCode(c -> {
                         c.aload(0).getfield(self, fd.name(), desc(fd.ty()));
+                        if (fd.lateRead()) {          // a Java constructor, or deserialization, may call this before the field was set
+                            c.dup().loadConstant(self.displayName().substring(self.displayName().lastIndexOf('.') + 1).replace('$', '.') + "." + fd.name() + ": read before the constructor set it");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
                         if (fd.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
                     });
                 });
