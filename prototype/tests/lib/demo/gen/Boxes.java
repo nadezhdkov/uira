@@ -83,4 +83,9 @@ public final class Boxes {
         public String ok() { return "ser"; }
     }
     public static @NonNull String[] names() { return new String[] {"a"}; }
+    public static class Loose<T> {
+        private final Object v;
+        public <U extends T> Loose(U v) { this.v = v; }
+        public @NonNull Object get() { return v; }
+    }
 }

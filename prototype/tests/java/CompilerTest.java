@@ -419,6 +419,7 @@ public final class CompilerTest {
         rejects("construct_bound_var", "U0901", 6);                // `U extends T`: not checked yet
         rejects("construct_bound_param", "U0901", 6);              // `T extends Comparable<String>`: the type argument of a bound is not checked yet
         rejects("construct_bound_array", "U0202", 6);              // an array does not fit a `Serializable` bound yet
+        rejects("construct_method_bound", "U0203", 6);             // `<U extends T> Loose(U)`: not expressible, so no constructor fits
         rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
         rejects("construct_unknown", "U0203", 6);
         rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface

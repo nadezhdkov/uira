@@ -414,6 +414,13 @@ public final class JavaIndex implements AutoCloseable {
             if (name.equals("<init>") && !typeParams(cm).isEmpty()) return null;               // but a generic class's constructor would lose its type variables: not expressible
             msig = null;
         }
+        if (msig != null && !typeParams(cm).isEmpty())            // `<U extends T> C(U v)`: a type parameter of the method bounded by one of the class's would be read as `Object`
+            for (Signature.TypeParam mp : msig.typeParameters()) {
+                List<Signature.RefTypeSig> bs = new ArrayList<>();
+                mp.classBound().ifPresent(bs::add);
+                bs.addAll(mp.interfaceBounds());
+                if (bs.stream().anyMatch(b -> mentions(b, typeParams(cm)))) return null;
+            }
         List<Ty> params = new ArrayList<>();
         Merged said = new Merged(owner, name, desc, annotationNullness(mm));
         for (int k = 0; k < s.params.size(); k++) {
