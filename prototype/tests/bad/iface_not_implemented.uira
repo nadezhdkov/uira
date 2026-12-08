@@ -1,0 +1,5 @@
+package bad
+interface I {
+    fn m() -> Int
+}
+class C : I {}

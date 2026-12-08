@@ -1,0 +1,2739 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/uira-interfaces
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a25590-2cfa-7833-83d6-bd28a6db7f3c
+--------
+user
+Review the Uira PR on branch feat/interfaces (`git diff main...HEAD`): interfaces (abstract methods only), classes naming interfaces after an optional superclass, override/implementation rules (U0225/U0226/U0229/U0231/U0232/U0233), subtype handling through interfaces in checker/verifier/emitter, Java interop. Look for unsound checks, invalid bytecode (frames with interface joins, invokeinterface), crashes, hangs on odd input (e.g. interface named twice, class implementing the same interface twice, class naming itself). Give a BLOCKING / NON-BLOCKING list. Review only; do not write files.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll inspect the diff and trace the interface rules through the checker, verifier, and emitter, focusing on type safety, bytecode validity, and malformed declarations. I won’t write files.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff --stat main...HEAD' in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+ changelog/0.0.14.md                                | 24 +++++++++
+ docs/language/error-codes.md                       |  5 +-
+ docs/roadmap.md                                    |  4 +-
+ prototype/src/uirac/Checker.java                   | 38 +++++++++++--
+ prototype/src/uirac/Compiler.java                  |  6 +--
+ prototype/src/uirac/Emitter.java                   | 21 +++++++-
+ prototype/src/uirac/Ir.java                        |  6 ++-
+ prototype/src/uirac/IrVerifier.java                | 21 ++++++--
+ prototype/src/uirac/Main.java                      |  2 +-
+ prototype/src/uirac/Module.java                    | 17 ++++--
+ prototype/src/uirac/Parser.java                    | 19 ++++---
+ prototype/src/uirac/Syntax.java                    |  4 +-
+ prototype/tests/bad/class_implements.uira          |  2 -
+ prototype/tests/bad/iface_arg_type.uira            | 10 ++++
+ prototype/tests/bad/iface_build.uira               |  7 +++
+ prototype/tests/bad/iface_default_method.uira      |  4 ++
+ prototype/tests/bad/iface_extends.uira             |  5 ++
+ .../{class_interface_kw.uira => iface_field.uira}  |  1 +
+ prototype/tests/bad/iface_final_super_iface.uira   |  5 ++
+ prototype/tests/bad/iface_missing_override.uira    |  7 +++
+ prototype/tests/bad/iface_modifier.uira            |  4 ++
+ prototype/tests/bad/iface_name_clash.uira          |  5 ++
+ prototype/tests/bad/iface_not_implemented.uira     |  5 ++
+ prototype/tests/bad/iface_nullable_call.uira       |  7 +++
+ prototype/tests/bad/iface_object_method.uira       |  4 ++
+ prototype/tests/bad/iface_private_impl.uira        |  7 +++
+ prototype/tests/bad/iface_second_is_class.uira     |  5 ++
+ prototype/tests/bad/iface_unknown.uira             |  2 +
+ prototype/tests/bad/iface_unknown_method.uira      |  7 +++
+ prototype/tests/bad/iface_unknown_second.uira      |  3 ++
+ prototype/tests/bad/iface_wrong_signature.uira     |  7 +++
+ prototype/tests/bad/iface_wrong_type.uira          |  8 +++
+ prototype/tests/java/ClassCaller.java              | 12 +++++
+ prototype/tests/java/CompilerTest.java             | 21 +++++++-
+ prototype/tests/java/IrVerifierTest.java           |  9 ++++
+ prototype/tests/multi/ok/classes/app/main.uira     | 10 ++++
+ prototype/tests/multi/ok/classes/zoo/animals.uira  | 11 ++++
+ prototype/tests/run/interfaces/expected.out        | 10 ++++
+ prototype/tests/run/interfaces/main.uira           | 62 ++++++++++++++++++++++
+ tests/m1/ok/classes/main.uira                      |  6 +--
+ tests/m1/passing.txt                               |  1 +
+ 41 files changed, 378 insertions(+), 36 deletions(-)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg --files -g AGENTS.md -g '*interface*' -g '*Interface*' -g '*Checker*' -g '*Verifier*' -g '*Emitter*'" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+prototype/tests/java/IrVerifierTest.java
+experiments/bytecode/CfaEmitter.java
+experiments/bytecode/AsmEmitter.java
+prototype/src/uirac/Emitter.java
+prototype/src/uirac/Checker.java
+prototype/src/uirac/IrVerifier.java
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD' in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+diff --git a/changelog/0.0.14.md b/changelog/0.0.14.md
+new file mode 100644
+index 0000000..7b78960
+--- /dev/null
++++ b/changelog/0.0.14.md
+@@ -0,0 +1,24 @@
++# Changelog: version 0.0.14
++
++> M1, PR 9b: interfaces. Completes the classes work of PR 9.
++> [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH
++
++## Language
++
++- `interface Named { fn name() -> String }`: only abstract methods, all public. `class Dog : Animal, Named, Scored { ... }`: the first name after
++  `:` may be a class (it must be `open`), the others are interfaces (U0231 for a class in another position). A class that implements an
++  interface method writes `override` (U0225, U0226, U0229 as for classes) and must implement every method of every interface it names, unless a
++  superclass does (U0232). A value of a class goes where its interface is expected; calling the interface's methods dispatches to the class.
++  An interface cannot be built (U0233).
++- Not yet: default methods with a body, fields or `init` in an interface, an interface extending interfaces, implementing a Java interface (all U0901).
++- The corpus case `classes` now runs.
++
++## ABI (ADR 0002)
++
++- An interface is a `public abstract interface` with `public abstract` methods that carry the nullness markers on results and parameters. A class lists
++  its interfaces; Java can implement a Uira interface and Uira code calls the Java object through it (`invokeinterface`).
++
++## Compiler (prototype)
++
++- IR: `ClassDef` gains `ifaces` and `iface`. The verifier and the frame computation get the interface relation (`Module.interfacesOf`).
++- Provisional decision, for the owner to confirm: implementing an interface method needs `override`.
+diff --git a/docs/language/error-codes.md b/docs/language/error-codes.md
+index a21216b..5da9a3e 100644
+--- a/docs/language/error-codes.md
++++ b/docs/language/error-codes.md
+@@ -1,6 +1,6 @@
+ # Error codes
+ 
+-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
++**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+ never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
+ 
+ | Range | Area |
+@@ -43,6 +43,9 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
+ | U0304 | A member is read from a `?T` (it can be null) |
+ | U0305 | Comparing a `T` with `null`: it can never be null |
+ | U0404 | A Java class cannot be read, or is not on the classpath |
++| U0233 | An interface is built like a class (`I()`) |
++| U0232 | A class does not implement a method of an interface it names |
++| U0231 | A class names a class after the first position of its supertypes (only interfaces may follow) |
+ | U0230 | A class extends itself, directly or through others |
+ | U0229 | An `override` has another signature than the method it overrides |
+ | U0228 | A private field or method used outside its class |
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index c58dfa6..1ddac7e 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -26,8 +26,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
+ | 6 | Control flow and definite assignment | done: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x: T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
+ | 7 | Records | done: `record P(x: Int, ...)`, `P(1, 2)` without `new`, `p.x`, structural `==`, `toString` as Java's, real Java records (pattern matching, reflection, nullness markers, a null guard in the constructor). No `Map` key use yet (needs generics), no `copy`/destructuring |
+ | 8 | Sealed enums with data and exhaustive `match` | done: `enum` with payloads, `Shape.Circle(2)` / `Shape.Empty`, `match` as an expression with exhaustiveness (U0212), sealed classes Java can `switch` over exhaustively. Patterns are one level (binders or `_`); `if`-expressions, arrays and `for x in xs` of the corpus case are later |
+-| 9a | Classes, constructors and methods | in review: final by default, `open`, `init`, fields, methods, `override`, definite initialization, visibility, Java calls |
+-| 9b | Interfaces | `interface`, classes implementing them; the corpus case `classes` |
++| 9a | Classes, constructors and methods | done: final by default, `open`, `init`, fields, methods, `override`, definite initialization, visibility, Java calls |
++| 9b | Interfaces | in review: `interface` with abstract methods, `class C : Base, I1, I2`, Java interop both ways; the corpus case `classes` passes. Default methods, interface inheritance and Java interfaces come later |
+ | 10 | Annotation foundation | resolution, targets, retention, parameter and type-use emission, record propagation |
+ | 11 | CLI and the M1 gate | multi-file compile and run, deterministic diagnostics, Java 21 verification |
+ 
+diff --git a/prototype/src/uirac/Checker.java b/prototype/src/uirac/Checker.java
+index dc2d9b5..dcc63d2 100644
+--- a/prototype/src/uirac/Checker.java
++++ b/prototype/src/uirac/Checker.java
+@@ -164,9 +164,18 @@ public final class Checker {
+     /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
+     private void prepareClass(Syntax.ClassDecl cd) {
+         Module.ClassSym cs = module.classSymOf(cd);
++        for (Syntax.Ref r : cd.ifaces()) {                                   // every name after the first must be an interface
++            String ic = classes.get(r.name());
++            Module.ClassSym is = ic == null ? null : module.classByClass(ic);
++            if (ic == null) report(Diag.at("U0201", r.pos(), "unknown type `" + r.name() + "`", "import it with `import some.package." + r.name() + "`"));
++            else if (is == null) report(Diag.at("U0901", r.pos(), "implementing a Java interface or a non-class (`" + r.name() + "`) is not supported yet"));
++            else if (!is.iface) report(Diag.at("U0231", r.pos(), "`" + r.name() + "` is a class: a class extends one superclass, and it comes first, before the interfaces"));
++            else if (!cs.ifaces.contains(is)) cs.ifaces.add(is);
++        }
+         if (cd.superName() != null) {
+             String sc = classes.get(cd.superName());
+             if (sc == null) report(Diag.at("U0201", cd.superPos(), "unknown type `" + cd.superName() + "`", "import it with `import some.package." + cd.superName() + "`"));
++            else if (module.classByClass(sc) != null && module.classByClass(sc).iface) { if (!cs.ifaces.contains(module.classByClass(sc))) cs.ifaces.add(0, module.classByClass(sc)); }
+             else {
+                 Module.ClassSym sup = module.classByClass(sc);
+                 if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
+@@ -583,12 +592,28 @@ public final class Checker {
+         StringBuilder d = new StringBuilder("(");
+         for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
+         if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+-        return new Ir.Call("virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
++        return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
+     }
+ 
+     /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
++    private static boolean sameSignature(Module.MethodSym a, Module.MethodSym b) {
++        if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
++        for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
++        return true;
++    }
++
+     private Ir.ClassDef checkClass(Module.ClassSym cs) {
+         curClass = cs;
++        if (cs.iface) {
++            Set<String> sigs = new HashSet<>();
++            List<Ir.Fn> ms = new ArrayList<>();
++            for (Module.MethodSym m : cs.methods) {
++                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
++                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
++            }
++            curClass = null;
++            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
++        }
+         Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+         for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+             for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+@@ -614,11 +639,17 @@ public final class Checker {
+         for (Module.MethodSym m : cs.methods) {
+             Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+             Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
++            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+             if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+             else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+-            else if (over != null && (!over.params.equals(m.params.stream().map(p -> new Ir.Param(over.params.get(m.params.indexOf(p)).name(), p.ty())).toList()) || !over.ret.equals(m.ret)))
++            else if (over != null && !sameSignature(over, m))
+                 report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+         }
++        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
++            for (Module.MethodSym im : i.methods) {
++                Module.MethodSym impl = cs.method(im.name, im.params.size());
++                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
++            }
+         List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+         List<Ir.Fn> ctors = new ArrayList<>();
+         if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+@@ -626,7 +657,7 @@ public final class Checker {
+         List<Ir.Fn> methods = new ArrayList<>();
+         for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+         curClass = null;
+-        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods);
++        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, cs.ifaces.stream().map(i -> i.cls).toList(), false);
+     }
+ 
+     private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
+@@ -833,6 +864,7 @@ public final class Checker {
+             return callMethod(c, curClass, thisLocal(env), args, bad, env, true);
+         if (c.recv() == null && !isDeclared(c.name()) && classes.get(c.name()) != null && module.classByClass(classes.get(c.name())) != null) {
+             Module.ClassSym cs = module.classByClass(classes.get(c.name()));
++            if (cs.iface) { report(Diag.at("U0233", c.pos(), "`" + cs.ast.name() + "` is an interface and cannot be built", "build a class that implements it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+             Module.CtorSym k = cs.ctors.isEmpty() && args.isEmpty() ? null : cs.ctor(args.size());
+             if (cs.ctors.isEmpty() ? !args.isEmpty() : k == null) {
+                 String have = cs.ctors.isEmpty() ? "no parameters" : String.join(" or ", cs.ctors.stream().map(x -> x.params.size() + "").toList()) + " parameters";
+diff --git a/prototype/src/uirac/Compiler.java b/prototype/src/uirac/Compiler.java
+index bd8d1d4..20ad508 100644
+--- a/prototype/src/uirac/Compiler.java
++++ b/prototype/src/uirac/Compiler.java
+@@ -5,7 +5,7 @@ import java.util.*;
+ /** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+ public final class Compiler {
+     public record Source(String name, String text) {}
+-    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf) {}
++    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
+ 
+     private Compiler() {}
+ 
+@@ -56,11 +56,11 @@ public final class Compiler {
+         // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
+         if (diags.isEmpty())
+             for (Ir.File f : files)
+-                for (String p : IrVerifier.verify(f, module.superOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
++                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+         diags.addAll(java.diags);
+         List<String> order = sources.stream().map(Source::name).toList();
+         diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
+                 .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
+-        return new Result(files, diags, module.superOf());
++        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
+     }
+ }
+diff --git a/prototype/src/uirac/Emitter.java b/prototype/src/uirac/Emitter.java
+index d9e7ac6..b849cc6 100644
+--- a/prototype/src/uirac/Emitter.java
++++ b/prototype/src/uirac/Emitter.java
+@@ -26,10 +26,12 @@ public final class Emitter {
+     private static ClassFile CF = ClassFile.of();
+ 
+     /** Every class of a file: its file class, its records, enums and classes, by internal name. `superOf` is the hierarchy of the whole program. */
+-    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) {
++    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) { return emitAll(f, superOf, Set.of()); }
++
++    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf, Set<String> interfaces) {
+         Map<ClassDesc, ClassDesc> supers = new HashMap<>();
+         for (var e : superOf.entrySet()) supers.put(ClassDesc.ofInternalName(e.getKey()), ClassDesc.ofInternalName(e.getValue()));
+-        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(List.of(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
++        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(interfaces.stream().map(ClassDesc::ofInternalName).toList(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
+         return emitAll(f);
+     }
+ 
+@@ -54,8 +56,23 @@ public final class Emitter {
+      */
+     private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
+         ClassDesc self = ClassDesc.ofInternalName(cd.cls()), sup = ClassDesc.ofInternalName(cd.superCls());
++        if (cd.iface()) return CF.build(self, cb -> {
++            cb.withVersion(65, 0);
++            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
++            cb.withSuperclass(sup);
++            for (Ir.Fn m : cd.methods()) {
++                List<Ir.Param> ps = m.params().subList(1, m.params().size());
++                cb.withMethod(m.name(), MethodTypeDesc.of(desc(m.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new)), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> {
++                    List<TypeAnnotation> marks = new ArrayList<>();
++                    if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
++                    for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
++                    if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
++                });
++            }
++        });
+         return CF.build(self, cb -> {
+             cb.withVersion(65, 0);
++            cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
+             if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+             cb.withSuperclass(sup);
+             for (Ir.FieldDef fd : cd.fields()) {
+diff --git a/prototype/src/uirac/Ir.java b/prototype/src/uirac/Ir.java
+index f578818..458e814 100644
+--- a/prototype/src/uirac/Ir.java
++++ b/prototype/src/uirac/Ir.java
+@@ -56,7 +56,9 @@ public final class Ir {
+     public record EnumDef(String cls, List<VariantDef> variants) {}
+     public record VariantDef(String name, String cls, List<Param> comps) {}
+     /** A class: `ctors` are functions named `<init>` and `methods` are instance methods; slot 0 of each is `this`, its first parameter. */
+-    public record ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) {}
++    public record ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods, List<String> ifaces, boolean iface) {
++        public ClassDef(String cls, String superCls, boolean open, List<FieldDef> fields, List<Fn> ctors, List<Fn> methods) { this(cls, superCls, open, fields, ctors, methods, List.of(), false); }
++    }
+     /** A private field; `pub` makes the compiler write a public getter (and a setter for a `var`). */
+     public record FieldDef(String name, Ty ty, boolean pub, boolean mutable) {}
+     public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records, List<EnumDef> enums, List<ClassDef> classes) {
+@@ -71,7 +73,7 @@ public final class Ir {
+         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
+         for (EnumDef e : f.enums) for (VariantDef v : e.variants) b.append("variant ").append(v.cls).append("(").append(String.join(", ", v.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
+         for (ClassDef c : f.classes) {
+-            b.append(c.open ? "open class " : "class ").append(c.cls).append(" : ").append(c.superCls).append("\n");
++            b.append(c.iface ? "interface " : c.open ? "open class " : "class ").append(c.cls).append(" : ").append(c.superCls).append(c.ifaces.isEmpty() ? "" : " implements " + String.join(", ", c.ifaces)).append("\n");
+             for (FieldDef fd : c.fields) b.append("  ").append(fd.pub ? "pub " : "").append(fd.mutable ? "var " : "let ").append(fd.name).append(": ").append(fd.ty.show()).append("\n");
+             for (Fn m : c.ctors) { b.append("  init(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(")\n"); stmts(b, m.body, 2); }
+             for (Fn m : c.methods) { b.append("  fn ").append(m.name).append("(").append(String.join(", ", m.params.stream().map(x -> x.name + ": " + x.ty.show()).toList())).append(") -> ").append(m.ret.show()).append("\n"); stmts(b, m.body, 2); }
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index 753fcd6..2761de5 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -14,16 +14,20 @@ public final class IrVerifier {
+     private String where = "";
+ 
+     private final Map<String, String> superOf;        // the direct superclass of every class of the program
++    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
+ 
+-    private IrVerifier(Map<String, String> superOf) { this.superOf = superOf; }
++    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
+ 
+     public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+ 
+     /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+-    public static List<String> verify(Ir.File f, Map<String, String> superOf) {
+-        IrVerifier v = new IrVerifier(superOf);
++    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
++
++    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
++        IrVerifier v = new IrVerifier(superOf, ifaceOf);
+         for (Ir.Fn fn : f.fns()) v.function(f, fn);
+         for (Ir.ClassDef c : f.classes()) {
++            if (c.iface()) { for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m); continue; }
+             for (Ir.Fn k : c.ctors()) {
+                 v.function(f, k);
+                 if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+@@ -33,10 +37,19 @@ public final class IrVerifier {
+         return v.problems;
+     }
+ 
++    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
++        where = c.cls() + "." + m.name();
++        if (!m.body().isEmpty()) bad("an interface method has a body");
++        if (m.params().isEmpty() || !m.params().get(0).name().equals("this")) bad("an interface method has no receiver");
++        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
++        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
++        if (!c.fields().isEmpty() || !c.ctors().isEmpty()) bad("an interface has fields or constructors");
++    }
++
+     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+     private boolean sub(String a, String b) {
+         if (b.equals("java/lang/Object")) return true;
+-        for (String c = a; c != null; c = superOf.get(c)) if (c.equals(b)) return true;
++        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+         return false;
+     }
+ 
+diff --git a/prototype/src/uirac/Main.java b/prototype/src/uirac/Main.java
+index 5611045..647de1d 100644
+--- a/prototype/src/uirac/Main.java
++++ b/prototype/src/uirac/Main.java
+@@ -46,7 +46,7 @@ public final class Main {
+             if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
+             for (Ir.File ir : r.files()) {
+                 if (printIr) System.out.print(Ir.print(ir));
+-                for (var cls : Emitter.emitAll(ir, r.superOf()).entrySet()) {
++                for (var cls : Emitter.emitAll(ir, r.superOf(), r.interfaces()).entrySet()) {
+                     Path target = out.resolve(cls.getKey() + ".class");
+                     Files.createDirectories(target.getParent());
+                     Files.write(target, cls.getValue());
+diff --git a/prototype/src/uirac/Module.java b/prototype/src/uirac/Module.java
+index 96f3031..5bb8aa1 100644
+--- a/prototype/src/uirac/Module.java
++++ b/prototype/src/uirac/Module.java
+@@ -67,11 +67,12 @@ public final class Module {
+         boolean isPrivate() { return vis.equals("private"); }
+     }
+     public static final class ClassSym {
+-        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open;
++        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open, iface;
+         ClassSym superSym;
++        final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
+         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
+         ClassSym(Unit unit, Syntax.ClassDecl ast) {
+-            this.unit = unit; this.ast = ast; this.open = ast.open();
++            this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
+             this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+             for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
+             for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
+@@ -88,7 +89,9 @@ public final class Module {
+             return null;
+         }
+         CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
+-        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) if (c == o) return true; return false; }
++        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
++        /** Every interface this class implements, its superclasses' included. */
++        List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
+     }
+ 
+     private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
+@@ -115,6 +118,14 @@ public final class Module {
+         return m;
+     }
+ 
++    /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
++    Map<String, List<String>> interfacesOf() {
++        Map<String, List<String>> m = new HashMap<>();
++        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty()) m.put(c.cls, c.ifaces.stream().map(i -> i.cls).toList());
++        return m;
++    }
++    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) if (c.iface) s.add(c.cls); return s; }
++
+     private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
+     private final Map<String, EnumSym> enumsByClass = new HashMap<>();
+     private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
+diff --git a/prototype/src/uirac/Parser.java b/prototype/src/uirac/Parser.java
+index 00e7982..d4f00b4 100644
+--- a/prototype/src/uirac/Parser.java
++++ b/prototype/src/uirac/Parser.java
+@@ -183,21 +183,23 @@ public final class Parser {
+         while (!peek().kind.equals("eof")) {
+             if (is("record")) records.add(record());
+             else if (is("enum")) enums.add(enumDecl());
+-            else if (is("class") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+-            else if (is("interface")) throw new ParseError(Diag.at("U0901", peek().pos, "`interface` is not supported yet", "it comes right after classes (M1 plan, PR 9b)"));
++            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+             else fns.add(fn());
+         }
+         return new File(pkg, imports, fns, records, enums, classes);
+     }
+ 
+     private ClassDecl classDecl() {
+-        boolean open = accept("open");
+-        Tok kw = expect("class");
++        boolean iface = is("interface");
++        boolean open = !iface && accept("open");
++        Tok kw = iface ? expect("interface") : expect("class");
+         Tok name = ident();
+         String superName = null; Pos superPos = null;
++        List<Ref> ifaces = new ArrayList<>();
+         if (accept(":")) {
++            if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
+             Tok s = ident(); superName = s.text; superPos = s.pos;
+-            if (is(",")) throw new ParseError(Diag.at("U0901", peek().pos, "a class implementing interfaces is not supported yet", "interfaces come right after classes (M1 plan, PR 9b)"));
++            while (accept(",")) { Tok n = ident(); ifaces.add(new Ref(n.pos, n.text)); }
+         }
+         expect("{");
+         List<FieldDecl> fields = new ArrayList<>();
+@@ -211,6 +213,8 @@ public final class Parser {
+                 String m = toks.get(i++).text;
+                 if (m.equals("override")) override = true; else vis = m;
+             }
++            if (iface && !is("fn")) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`fn name(...) -> T`): fields and `init` are not supported in interfaces"));
++            if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
+             if (is("var") || is("let")) {
+                 boolean mutable = toks.get(i++).text.equals("var");
+                 Tok fname = ident();
+@@ -232,11 +236,12 @@ public final class Parser {
+                 while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                 expect(")");
+                 TypeRef ret = accept("->") ? type() : null;
+-                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, block()));
++                if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
++                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()));
+             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+         }
+         expect("}");
+-        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods);
++        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
+     }
+ 
+     private EnumDecl enumDecl() {
+diff --git a/prototype/src/uirac/Syntax.java b/prototype/src/uirac/Syntax.java
+index b04d155..7b6890e 100644
+--- a/prototype/src/uirac/Syntax.java
++++ b/prototype/src/uirac/Syntax.java
+@@ -60,7 +60,9 @@ public final class Syntax {
+     public record EnumDecl(Pos pos, String name, List<Variant> variants) {}
+     public record Variant(Pos pos, String name, List<Param> comps) {}
+     /** `class Dog : Animal { ... }`: final unless `open`; `pub` fields get accessors; `init` declares constructors. */
+-    public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods) {}
++    public record Ref(Pos pos, String name) {}
++    /** A class or an interface (`iface`). `superName` is the first name after `:` (a class or an interface, the checker tells), `ifaces` the others. A method of an interface has no body (`null`). */
++    public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods, boolean iface, List<Ref> ifaces) {}
+     public record FieldDecl(Pos pos, boolean pub, boolean mutable, String name, TypeRef type, Expr init) {}
+     public record InitDecl(Pos pos, List<Param> params, List<Stmt> body) {}
+     public record MethodDecl(Pos pos, String vis, boolean override, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
+diff --git a/prototype/tests/bad/class_implements.uira b/prototype/tests/bad/class_implements.uira
+deleted file mode 100644
+index e1aa382..0000000
+--- a/prototype/tests/bad/class_implements.uira
++++ /dev/null
+@@ -1,2 +0,0 @@
+-package bad
+-class A : B, C {}
+diff --git a/prototype/tests/bad/iface_arg_type.uira b/prototype/tests/bad/iface_arg_type.uira
+new file mode 100644
+index 0000000..c2ade0f
+--- /dev/null
++++ b/prototype/tests/bad/iface_arg_type.uira
+@@ -0,0 +1,10 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++fn f(i: I) -> Int {
++    return i.m()
++}
++fn g() -> Int {
++    return f(1)
++}
+diff --git a/prototype/tests/bad/iface_build.uira b/prototype/tests/bad/iface_build.uira
+new file mode 100644
+index 0000000..bed57e3
+--- /dev/null
++++ b/prototype/tests/bad/iface_build.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++fn f() -> I {
++    return I()
++}
+diff --git a/prototype/tests/bad/iface_default_method.uira b/prototype/tests/bad/iface_default_method.uira
+new file mode 100644
+index 0000000..4935bb3
+--- /dev/null
++++ b/prototype/tests/bad/iface_default_method.uira
+@@ -0,0 +1,4 @@
++package bad
++interface I {
++    fn m() -> Int { return 1 }
++}
+diff --git a/prototype/tests/bad/iface_extends.uira b/prototype/tests/bad/iface_extends.uira
+new file mode 100644
+index 0000000..32a6840
+--- /dev/null
++++ b/prototype/tests/bad/iface_extends.uira
+@@ -0,0 +1,5 @@
++package bad
++interface A {
++}
++interface B : A {
++}
+diff --git a/prototype/tests/bad/class_interface_kw.uira b/prototype/tests/bad/iface_field.uira
+similarity index 65%
+rename from prototype/tests/bad/class_interface_kw.uira
+rename to prototype/tests/bad/iface_field.uira
+index 8eb719d..e7448a4 100644
+--- a/prototype/tests/bad/class_interface_kw.uira
++++ b/prototype/tests/bad/iface_field.uira
+@@ -1,3 +1,4 @@
+ package bad
+ interface I {
++    var x: Int
+ }
+diff --git a/prototype/tests/bad/iface_final_super_iface.uira b/prototype/tests/bad/iface_final_super_iface.uira
+new file mode 100644
+index 0000000..7e33e6b
+--- /dev/null
++++ b/prototype/tests/bad/iface_final_super_iface.uira
+@@ -0,0 +1,5 @@
++package bad
++interface I {
++}
++class A : I {}
++class B : A {}
+diff --git a/prototype/tests/bad/iface_missing_override.uira b/prototype/tests/bad/iface_missing_override.uira
+new file mode 100644
+index 0000000..704ab88
+--- /dev/null
++++ b/prototype/tests/bad/iface_missing_override.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++class C : I {
++    fn m() -> Int { return 1 }
++}
+diff --git a/prototype/tests/bad/iface_modifier.uira b/prototype/tests/bad/iface_modifier.uira
+new file mode 100644
+index 0000000..a09304d
+--- /dev/null
++++ b/prototype/tests/bad/iface_modifier.uira
+@@ -0,0 +1,4 @@
++package bad
++interface I {
++    private fn m()
++}
+diff --git a/prototype/tests/bad/iface_name_clash.uira b/prototype/tests/bad/iface_name_clash.uira
+new file mode 100644
+index 0000000..407c753
+--- /dev/null
++++ b/prototype/tests/bad/iface_name_clash.uira
+@@ -0,0 +1,5 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++fn I() {}
+diff --git a/prototype/tests/bad/iface_not_implemented.uira b/prototype/tests/bad/iface_not_implemented.uira
+new file mode 100644
+index 0000000..2317537
+--- /dev/null
++++ b/prototype/tests/bad/iface_not_implemented.uira
+@@ -0,0 +1,5 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++class C : I {}
+diff --git a/prototype/tests/bad/iface_nullable_call.uira b/prototype/tests/bad/iface_nullable_call.uira
+new file mode 100644
+index 0000000..75469db
+--- /dev/null
++++ b/prototype/tests/bad/iface_nullable_call.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++fn f(i: ?I) -> Int {
++    return i.m()
++}
+diff --git a/prototype/tests/bad/iface_object_method.uira b/prototype/tests/bad/iface_object_method.uira
+new file mode 100644
+index 0000000..fa3c23e
+--- /dev/null
++++ b/prototype/tests/bad/iface_object_method.uira
+@@ -0,0 +1,4 @@
++package bad
++interface I {
++    fn toString() -> String
++}
+diff --git a/prototype/tests/bad/iface_private_impl.uira b/prototype/tests/bad/iface_private_impl.uira
+new file mode 100644
+index 0000000..1fa4776
+--- /dev/null
++++ b/prototype/tests/bad/iface_private_impl.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++class C : I {
++    private override fn m() -> Int { return 1 }
++}
+diff --git a/prototype/tests/bad/iface_second_is_class.uira b/prototype/tests/bad/iface_second_is_class.uira
+new file mode 100644
+index 0000000..e17d463
+--- /dev/null
++++ b/prototype/tests/bad/iface_second_is_class.uira
+@@ -0,0 +1,5 @@
++package bad
++interface I {
++}
++class A {}
++class C : I, A {}
+diff --git a/prototype/tests/bad/iface_unknown.uira b/prototype/tests/bad/iface_unknown.uira
+new file mode 100644
+index 0000000..065529d
+--- /dev/null
++++ b/prototype/tests/bad/iface_unknown.uira
+@@ -0,0 +1,2 @@
++package bad
++class C : Nope {}
+diff --git a/prototype/tests/bad/iface_unknown_method.uira b/prototype/tests/bad/iface_unknown_method.uira
+new file mode 100644
+index 0000000..5e21f6f
+--- /dev/null
++++ b/prototype/tests/bad/iface_unknown_method.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++fn f(i: I) {
++    i.z()
++}
+diff --git a/prototype/tests/bad/iface_unknown_second.uira b/prototype/tests/bad/iface_unknown_second.uira
+new file mode 100644
+index 0000000..a616259
+--- /dev/null
++++ b/prototype/tests/bad/iface_unknown_second.uira
+@@ -0,0 +1,3 @@
++package bad
++open class A {}
++class C : A, Nope {}
+diff --git a/prototype/tests/bad/iface_wrong_signature.uira b/prototype/tests/bad/iface_wrong_signature.uira
+new file mode 100644
+index 0000000..2b6a99a
+--- /dev/null
++++ b/prototype/tests/bad/iface_wrong_signature.uira
+@@ -0,0 +1,7 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++class C : I {
++    override fn m() -> String { return "x" }
++}
+diff --git a/prototype/tests/bad/iface_wrong_type.uira b/prototype/tests/bad/iface_wrong_type.uira
+new file mode 100644
+index 0000000..2bfe5c9
+--- /dev/null
++++ b/prototype/tests/bad/iface_wrong_type.uira
+@@ -0,0 +1,8 @@
++package bad
++interface I {
++    fn m() -> Int
++}
++class C {}
++fn f() -> I {
++    return C()
++}
+diff --git a/prototype/tests/java/ClassCaller.java b/prototype/tests/java/ClassCaller.java
+index c1915d2..a15958b 100644
+--- a/prototype/tests/java/ClassCaller.java
++++ b/prototype/tests/java/ClassCaller.java
+@@ -35,6 +35,18 @@ public final class ClassCaller {
+         catch (uira.rt.BoundaryViolation e) { that(e.getMessage().contains("<init>(name)"), "the constructor rejects null: " + e.getMessage()); }
+         try { d.setNick(null); that(true, "a nullable setter takes null"); } catch (RuntimeException e) { that(false, "nullable setter threw " + e); }
+         try { zoo.Animal.class.getMethod("describe").invoke(null); } catch (NullPointerException e) { that(true, "an instance method is not static"); }
++        that(zoo.Named.class.isInterface() && java.lang.reflect.Modifier.isAbstract(zoo.Named.class.getModifiers()), "an interface is a Java interface");
++        that(zoo.Pet.class.getInterfaces().length == 1 && zoo.Pet.class.getInterfaces()[0] == zoo.Named.class, "a class lists its interfaces");
++        that(app.MainFile.titleOf(app.MainFile.pet()).equals("Pet"), "a Uira function calls an interface method");
++        zoo.Named javaNamed = new zoo.Named() {
++            public String title() { return "from Java"; }
++            public String rename(String to) { return to; }
++        };
++        that(app.MainFile.titleOf(javaNamed).equals("from Java"), "a Java class implements a Uira interface and Uira calls it");
++        try { zoo.Named.class.getMethod("title").invoke(javaNamed); that(true, "reflection reaches an interface method"); } catch (ReflectiveOperationException e) { that(false, "invoke " + e); }
++        that(zoo.Named.class.getMethod("title").getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface method result");
++        that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.Nullable"), "@Nullable on a nullable result");
++        that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedParameterTypes()[0].getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface parameter");
+         System.out.println("ClassCaller: " + passed + "/" + (passed + failed) + " checks passed");
+         if (failed > 0) System.exit(1);
+     }
+diff --git a/prototype/tests/java/CompilerTest.java b/prototype/tests/java/CompilerTest.java
+index 9d3ec76..1e7019c 100644
+--- a/prototype/tests/java/CompilerTest.java
++++ b/prototype/tests/java/CompilerTest.java
+@@ -171,6 +171,25 @@ public final class CompilerTest {
+         rejects("class_accessor_object_method", "U0207", 4);
+         rejects("class_this_param", "U0206", 3);
+         rejects("class_override_private_super", "U0226", 6);
++        rejects("iface_not_implemented", "U0232", 5);
++        rejects("iface_missing_override", "U0225", 6);
++        rejects("iface_wrong_signature", "U0229", 6);
++        rejects("iface_build", "U0233", 6);
++        rejects("iface_second_is_class", "U0231", 5);
++        rejects("iface_unknown", "U0201", 2);
++        rejects("iface_unknown_second", "U0201", 3);
++        rejects("iface_field", "U0901", 3);
++        rejects("iface_default_method", "U0901", 3);
++        rejects("iface_extends", "U0901", 4);
++        rejects("iface_modifier", "U0901", 3);
++        rejects("iface_wrong_type", "U0202", 7);
++        rejects("iface_unknown_method", "U0203", 6);
++        rejects("iface_nullable_call", "U0304", 6);
++        rejects("iface_arg_type", "U0202", 9);
++        rejects("iface_private_impl", "U0229", 6);
++        rejects("iface_name_clash", "U0207", 5);
++        rejects("iface_object_method", "U0207", 3);
++        rejects("iface_final_super_iface", "U0218", 5);
+         rejects("class_extend_final", "U0218", 3);
+         rejects("class_extend_unknown", "U0201", 2);
+         rejects("class_extend_record", "U0218", 3);
+@@ -202,8 +221,6 @@ public final class CompilerTest {
+         rejects("class_fn_clash", "U0207", 3);
+         rejects("class_class_clash", "U0501", 2);
+         rejects("class_return_in_init", "U0901", 4);
+-        rejects("class_interface_kw", "U0901", 2);
+-        rejects("class_implements", "U0901", 2);
+         rejects("class_unit_field", "U0202", 3);
+         rejects("class_field_type", "U0202", 3);
+         rejects("class_nullable_receiver", "U0304", 6);
+diff --git a/prototype/tests/java/IrVerifierTest.java b/prototype/tests/java/IrVerifierTest.java
+index bb38590..0d84f1a 100644
+--- a/prototype/tests/java/IrVerifierTest.java
++++ b/prototype/tests/java/IrVerifierTest.java
+@@ -142,6 +142,15 @@ public final class IrVerifierTest {
+         Ir.File subUse = file(UNIT, List.of(p("b", cb), p("a", ca)), new Ir.Do(new Ir.Call("static", "t/TFile", "g", "(Lt/A;)V", null, List.of(new Ir.Local("b", 0, cb)), UNIT, false)));
+         that(IrVerifier.verify(subUse, Map.of("t/B", "t/A")).isEmpty(), "a subclass is accepted where its superclass is expected");
+         that(!IrVerifier.verify(subUse, Map.of()).isEmpty(), "and rejected when the hierarchy does not say so");
++        Ty ci = new Ty.Ref("t/I", false);
++        Ir.Fn imeth = new Ir.Fn("", "m", List.of(new Ir.Param("this", ci)), INT, List.of());
++        java.util.function.Function<Ir.Fn, Ir.File> ifaceFile = m -> new Ir.File("t", "TFile", List.of(), List.of(), List.of(), List.of(new Ir.ClassDef("t/I", "java/lang/Object", false, List.of(), List.of(), List.of(m), List.of(), true)));
++        that(IrVerifier.verify(ifaceFile.apply(imeth)).isEmpty(), "an interface with an abstract method");
++        rejects("an interface method with a body", "has a body", ifaceFile.apply(new Ir.Fn("", "m", List.of(new Ir.Param("this", ci)), INT, List.of(new Ir.Return(i(1))))));
++        rejects("an interface method without receiver", "no receiver", ifaceFile.apply(new Ir.Fn("", "m", List.of(), INT, List.of())));
++        Ir.File viaIface = file(UNIT, List.of(p("a", ca), p("i", ci)), new Ir.Do(new Ir.Call("interface", "t/I", "m", "()I", new Ir.Local("a", 0, ca), List.of(), INT, false)));
++        that(IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of("t/A", List.of("t/I"))).isEmpty(), "a class that names an interface is accepted where it is expected");
++        that(!IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of()).isEmpty(), "and rejected when the hierarchy does not name it");
+         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
+         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
+         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));
+diff --git a/prototype/tests/multi/ok/classes/app/main.uira b/prototype/tests/multi/ok/classes/app/main.uira
+index e2141b4..afbc694 100644
+--- a/prototype/tests/multi/ok/classes/app/main.uira
++++ b/prototype/tests/multi/ok/classes/app/main.uira
+@@ -2,6 +2,8 @@ package app
+ 
+ import zoo.Animal
+ import zoo.Dog
++import zoo.Named
++import zoo.Pet
+ 
+ pub fn dog() -> Dog {
+     return Dog("rex")
+@@ -11,6 +13,14 @@ pub fn describe(a: Animal) -> String {
+     return a.describe()
+ }
+ 
++pub fn titleOf(n: Named) -> String {
++    return n.title()
++}
++
++pub fn pet() -> Pet {
++    return Pet()
++}
++
+ fn main() {
+     println(describe(dog()))
+ }
+diff --git a/prototype/tests/multi/ok/classes/zoo/animals.uira b/prototype/tests/multi/ok/classes/zoo/animals.uira
+index d7bc772..038f80e 100644
+--- a/prototype/tests/multi/ok/classes/zoo/animals.uira
++++ b/prototype/tests/multi/ok/classes/zoo/animals.uira
+@@ -1,5 +1,10 @@
+ package zoo
+ 
++interface Named {
++    fn title() -> String
++    fn rename(to: String) -> ?String
++}
++
+ open class Animal {
+     pub var energy: Int = 0
+     pub let name: String
+@@ -16,3 +21,9 @@ class Dog : Animal {
+     init(name: String) { super(name, 10) }
+     override fn sound() -> String { return "woof" }
+ }
++
++class Pet : Animal, Named {
++    init() { super("pet", 1) }
++    override fn title() -> String { return "Pet" }
++    override fn rename(to: String) -> ?String { return null }
++}
+diff --git a/prototype/tests/run/interfaces/expected.out b/prototype/tests/run/interfaces/expected.out
+new file mode 100644
+index 0000000..2fa9131
+--- /dev/null
++++ b/prototype/tests/run/interfaces/expected.out
+@@ -0,0 +1,10 @@
++dog woof 10
++<dog>
++<plain>
++<plain>
++dog
++robot 7
++15
++true
++robot 1
++true
+diff --git a/prototype/tests/run/interfaces/main.uira b/prototype/tests/run/interfaces/main.uira
+new file mode 100644
+index 0000000..21c3cf2
+--- /dev/null
++++ b/prototype/tests/run/interfaces/main.uira
+@@ -0,0 +1,62 @@
++package interfaces
++
++interface Named {
++    fn name() -> String
++}
++
++interface Scored {
++    fn score(bonus: Int) -> Int
++    fn label() -> ?String
++}
++
++open class Animal {
++    pub var energy: Int = 0
++    init(energy: Int) { this.energy = energy }
++    fn sound() -> String { return "..." }
++}
++
++class Dog : Animal, Named, Scored {
++    init() { super(10) }
++    override fn name() -> String { return "dog" }
++    override fn sound() -> String { return "woof" }
++    override fn score(bonus: Int) -> Int { return energy + bonus }
++    override fn label() -> ?String { return null }
++}
++
++open class Plain : Named {
++    override fn name() -> String { return "plain" }
++}
++
++class Cat : Plain {
++    init() {}
++}
++
++class Robot : Named {
++    let id: Int
++    init(id: Int) { this.id = id }
++    override fn name() -> String { return "robot {id}" }
++}
++
++fn describe(n: Named) -> String { return "<{n.name()}>" }
++
++fn pick(flag: Bool) -> Named {
++    if flag { return Dog() }
++    return Robot(7)
++}
++
++fn main() {
++    let d = Dog()
++    println("{d.name()} {d.sound()} {d.energy}")
++    println(describe(d))
++    println(describe(Plain()))
++    println(describe(Cat()))
++    println(pick(true).name())
++    println(pick(false).name())
++    let s: Scored = d
++    println(s.score(5))
++    println(s.label() == null)
++    var n: Named = Plain()
++    n = Robot(1)
++    println(n.name())
++    println(n == n)
++}
+diff --git a/tests/m1/ok/classes/main.uira b/tests/m1/ok/classes/main.uira
+index ae61aae..5cb4956 100644
+--- a/tests/m1/ok/classes/main.uira
++++ b/tests/m1/ok/classes/main.uira
+@@ -1,5 +1,5 @@
+ // case: classes. Final by default, `open` to extend, interface implementation, explicit constructor, mutable fields, methods.
+-// syntax: the constructor declaration `init(...)` is proposed; PR 9 freezes it.
++// syntax: `init(...)` and `override` are provisional decisions of PR 9 (see the matrix), awaiting the owner.
+ package classes
+ 
+ interface Named {
+@@ -15,8 +15,8 @@ open class Animal {
+ 
+ class Dog : Animal, Named {
+     init() { super(10) }
+-    fn name() -> String { return "dog" }
+-    fn sound() -> String { return "woof" }       // overriding needs `override` in a later PR; PR 9 decides
++    override fn name() -> String { return "dog" }
++    override fn sound() -> String { return "woof" }
+ }
+ 
+ fn main() {
+diff --git a/tests/m1/passing.txt b/tests/m1/passing.txt
+index 37837a8..c46e363 100644
+--- a/tests/m1/passing.txt
++++ b/tests/m1/passing.txt
+@@ -3,3 +3,4 @@ strings
+ panic_div_zero
+ panic_overflow
+ control_flow
++classes
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'git diff main...HEAD -- prototype/src/uirac/Module.java prototype/src/uirac/Parser.java prototype/src/uirac/IrVerifier.java prototype/src/uirac/Emitter.java' in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+diff --git a/prototype/src/uirac/Emitter.java b/prototype/src/uirac/Emitter.java
+index d9e7ac6..b849cc6 100644
+--- a/prototype/src/uirac/Emitter.java
++++ b/prototype/src/uirac/Emitter.java
+@@ -26,10 +26,12 @@ public final class Emitter {
+     private static ClassFile CF = ClassFile.of();
+ 
+     /** Every class of a file: its file class, its records, enums and classes, by internal name. `superOf` is the hierarchy of the whole program. */
+-    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) {
++    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) { return emitAll(f, superOf, Set.of()); }
++
++    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf, Set<String> interfaces) {
+         Map<ClassDesc, ClassDesc> supers = new HashMap<>();
+         for (var e : superOf.entrySet()) supers.put(ClassDesc.ofInternalName(e.getKey()), ClassDesc.ofInternalName(e.getValue()));
+-        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(List.of(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
++        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(interfaces.stream().map(ClassDesc::ofInternalName).toList(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
+         return emitAll(f);
+     }
+ 
+@@ -54,8 +56,23 @@ public final class Emitter {
+      */
+     private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
+         ClassDesc self = ClassDesc.ofInternalName(cd.cls()), sup = ClassDesc.ofInternalName(cd.superCls());
++        if (cd.iface()) return CF.build(self, cb -> {
++            cb.withVersion(65, 0);
++            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
++            cb.withSuperclass(sup);
++            for (Ir.Fn m : cd.methods()) {
++                List<Ir.Param> ps = m.params().subList(1, m.params().size());
++                cb.withMethod(m.name(), MethodTypeDesc.of(desc(m.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new)), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> {
++                    List<TypeAnnotation> marks = new ArrayList<>();
++                    if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
++                    for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
++                    if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
++                });
++            }
++        });
+         return CF.build(self, cb -> {
+             cb.withVersion(65, 0);
++            cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
+             if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+             cb.withSuperclass(sup);
+             for (Ir.FieldDef fd : cd.fields()) {
+diff --git a/prototype/src/uirac/IrVerifier.java b/prototype/src/uirac/IrVerifier.java
+index 753fcd6..2761de5 100644
+--- a/prototype/src/uirac/IrVerifier.java
++++ b/prototype/src/uirac/IrVerifier.java
+@@ -14,16 +14,20 @@ public final class IrVerifier {
+     private String where = "";
+ 
+     private final Map<String, String> superOf;        // the direct superclass of every class of the program
++    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
+ 
+-    private IrVerifier(Map<String, String> superOf) { this.superOf = superOf; }
++    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
+ 
+     public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+ 
+     /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+-    public static List<String> verify(Ir.File f, Map<String, String> superOf) {
+-        IrVerifier v = new IrVerifier(superOf);
++    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
++
++    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
++        IrVerifier v = new IrVerifier(superOf, ifaceOf);
+         for (Ir.Fn fn : f.fns()) v.function(f, fn);
+         for (Ir.ClassDef c : f.classes()) {
++            if (c.iface()) { for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m); continue; }
+             for (Ir.Fn k : c.ctors()) {
+                 v.function(f, k);
+                 if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+@@ -33,10 +37,19 @@ public final class IrVerifier {
+         return v.problems;
+     }
+ 
++    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
++        where = c.cls() + "." + m.name();
++        if (!m.body().isEmpty()) bad("an interface method has a body");
++        if (m.params().isEmpty() || !m.params().get(0).name().equals("this")) bad("an interface method has no receiver");
++        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
++        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
++        if (!c.fields().isEmpty() || !c.ctors().isEmpty()) bad("an interface has fields or constructors");
++    }
++
+     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+     private boolean sub(String a, String b) {
+         if (b.equals("java/lang/Object")) return true;
+-        for (String c = a; c != null; c = superOf.get(c)) if (c.equals(b)) return true;
++        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+         return false;
+     }
+ 
+diff --git a/prototype/src/uirac/Module.java b/prototype/src/uirac/Module.java
+index 96f3031..5bb8aa1 100644
+--- a/prototype/src/uirac/Module.java
++++ b/prototype/src/uirac/Module.java
+@@ -67,11 +67,12 @@ public final class Module {
+         boolean isPrivate() { return vis.equals("private"); }
+     }
+     public static final class ClassSym {
+-        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open;
++        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open, iface;
+         ClassSym superSym;
++        final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
+         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
+         ClassSym(Unit unit, Syntax.ClassDecl ast) {
+-            this.unit = unit; this.ast = ast; this.open = ast.open();
++            this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
+             this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+             for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
+             for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
+@@ -88,7 +89,9 @@ public final class Module {
+             return null;
+         }
+         CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
+-        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) if (c == o) return true; return false; }
++        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
++        /** Every interface this class implements, its superclasses' included. */
++        List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
+     }
+ 
+     private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
+@@ -115,6 +118,14 @@ public final class Module {
+         return m;
+     }
+ 
++    /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
++    Map<String, List<String>> interfacesOf() {
++        Map<String, List<String>> m = new HashMap<>();
++        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty()) m.put(c.cls, c.ifaces.stream().map(i -> i.cls).toList());
++        return m;
++    }
++    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) if (c.iface) s.add(c.cls); return s; }
++
+     private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
+     private final Map<String, EnumSym> enumsByClass = new HashMap<>();
+     private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
+diff --git a/prototype/src/uirac/Parser.java b/prototype/src/uirac/Parser.java
+index 00e7982..d4f00b4 100644
+--- a/prototype/src/uirac/Parser.java
++++ b/prototype/src/uirac/Parser.java
+@@ -183,21 +183,23 @@ public final class Parser {
+         while (!peek().kind.equals("eof")) {
+             if (is("record")) records.add(record());
+             else if (is("enum")) enums.add(enumDecl());
+-            else if (is("class") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+-            else if (is("interface")) throw new ParseError(Diag.at("U0901", peek().pos, "`interface` is not supported yet", "it comes right after classes (M1 plan, PR 9b)"));
++            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+             else fns.add(fn());
+         }
+         return new File(pkg, imports, fns, records, enums, classes);
+     }
+ 
+     private ClassDecl classDecl() {
+-        boolean open = accept("open");
+-        Tok kw = expect("class");
++        boolean iface = is("interface");
++        boolean open = !iface && accept("open");
++        Tok kw = iface ? expect("interface") : expect("class");
+         Tok name = ident();
+         String superName = null; Pos superPos = null;
++        List<Ref> ifaces = new ArrayList<>();
+         if (accept(":")) {
++            if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
+             Tok s = ident(); superName = s.text; superPos = s.pos;
+-            if (is(",")) throw new ParseError(Diag.at("U0901", peek().pos, "a class implementing interfaces is not supported yet", "interfaces come right after classes (M1 plan, PR 9b)"));
++            while (accept(",")) { Tok n = ident(); ifaces.add(new Ref(n.pos, n.text)); }
+         }
+         expect("{");
+         List<FieldDecl> fields = new ArrayList<>();
+@@ -211,6 +213,8 @@ public final class Parser {
+                 String m = toks.get(i++).text;
+                 if (m.equals("override")) override = true; else vis = m;
+             }
++            if (iface && !is("fn")) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`fn name(...) -> T`): fields and `init` are not supported in interfaces"));
++            if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
+             if (is("var") || is("let")) {
+                 boolean mutable = toks.get(i++).text.equals("var");
+                 Tok fname = ident();
+@@ -232,11 +236,12 @@ public final class Parser {
+                 while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
+                 expect(")");
+                 TypeRef ret = accept("->") ? type() : null;
+-                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, block()));
++                if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
++                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()));
+             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+         }
+         expect("}");
+-        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods);
++        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
+     }
+ 
+     private EnumDecl enumDecl() {
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '1,260p' prototype/src/uirac/Module.java; sed -n '1,240p' prototype/src/uirac/Checker.java; ls -la prototype; java -version" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+
+/**
+ * Everything the compiler knows about the program being compiled, across files: the units, the top-level functions of each package, and
+ * their signatures. A module is one compilation (ADR 0004): `pub` and module-internal functions are visible to every file of it,
+ * `private` ones only to their own file.
+ */
+public final class Module {
+    /** A source file after parsing. `className` is the file class of ADR 0002: `orders.uira` is `OrdersFile`. */
+    public record Unit(String fileName, Syntax.File ast, String className) {
+        public String pkg() { return ast.pkg(); }
+        public String internalName() { return ast.pkg().replace('.', '/') + "/" + className; }
+    }
+
+    /** A top-level function: where it is, what it is called, who may see it, and its signature (filled in by the checker). */
+    public static final class FnSym {
+        final Unit unit;
+        final Syntax.Fn ast;
+        Ir.Fn sig;
+        FnSym(Unit unit, Syntax.Fn ast) { this.unit = unit; this.ast = ast; }
+        boolean isPrivate() { return ast.vis().equals("private"); }
+    }
+
+    /** A record: its class and its components (resolved by the checker of its file). */
+    public static final class RecordSym {
+        final Unit unit;
+        final Syntax.RecordDecl ast;
+        final String cls;
+        List<Ir.Param> comps = List.of();
+        RecordSym(Unit unit, Syntax.RecordDecl ast) { this.unit = unit; this.ast = ast; this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name(); }
+    }
+
+    /** An enum and its variants (components resolved by the checker of its file). */
+    public static final class VariantSym {
+        final Syntax.Variant ast;
+        final String name, cls;
+        List<Ir.Param> comps = List.of();
+        VariantSym(Syntax.Variant ast, String enumCls) { this.ast = ast; this.name = ast.name(); this.cls = enumCls + "$" + ast.name(); }
+    }
+    public static final class EnumSym {
+        final Unit unit;
+        final Syntax.EnumDecl ast;
+        final String cls;
+        final List<VariantSym> variants = new ArrayList<>();
+        EnumSym(Unit unit, Syntax.EnumDecl ast) {
+            this.unit = unit; this.ast = ast;
+            this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+            for (Syntax.Variant v : ast.variants()) variants.add(new VariantSym(v, cls));
+        }
+        VariantSym variant(String name) { for (VariantSym v : variants) if (v.name.equals(name)) return v; return null; }
+    }
+
+    /** A class: its fields, constructors and methods, resolved by the checker of its file (`superSym` too). */
+    public static final class FieldSym {
+        final Syntax.FieldDecl ast; final String name; final boolean pub, mutable; ClassSym owner; Ty ty = Ty.Prim.ERROR;
+        FieldSym(Syntax.FieldDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.pub = ast.pub(); this.mutable = ast.mutable(); this.owner = owner; }
+    }
+    public static final class CtorSym {
+        final Syntax.InitDecl ast; List<Ir.Param> params = List.of();
+        CtorSym(Syntax.InitDecl ast) { this.ast = ast; }
+    }
+    public static final class MethodSym {
+        final Syntax.MethodDecl ast; final String name, vis; final boolean override; List<Ir.Param> params = List.of(); Ty ret = Ty.Prim.UNIT; ClassSym owner;
+        MethodSym(Syntax.MethodDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.vis = ast.vis(); this.override = ast.override(); this.owner = owner; }
+        boolean isPrivate() { return vis.equals("private"); }
+    }
+    public static final class ClassSym {
+        final Unit unit; final Syntax.ClassDecl ast; final String cls; final boolean open, iface;
+        ClassSym superSym;
+        final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
+        final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
+        ClassSym(Unit unit, Syntax.ClassDecl ast) {
+            this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
+            this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+            for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
+            for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
+            for (Syntax.MethodDecl m : ast.methods()) methods.add(new MethodSym(m, this));
+        }
+        String superCls() { return superSym == null ? "java/lang/Object" : superSym.cls; }
+        FieldSym ownField(String name) { for (FieldSym f : fields) if (f.name.equals(name)) return f; return null; }
+        /** The field `name` of this class or of the nearest superclass declaring it. */
+        FieldSym field(String name) { for (ClassSym c = this; c != null; c = c.superSym) { FieldSym f = c.ownField(name); if (f != null) return f; } return null; }
+        MethodSym ownMethod(String name, int arity) { for (MethodSym m : methods) if (m.name.equals(name) && m.params.size() == arity) return m; return null; }
+        /** The method `name/arity` of this class or of the nearest superclass declaring it (private ones of a superclass are not inherited). */
+        MethodSym method(String name, int arity) {
+            for (ClassSym c = this; c != null; c = c.superSym) { MethodSym m = c.ownMethod(name, arity); if (m != null && (c == this || !m.isPrivate())) return m; }
+            return null;
+        }
+        CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
+        boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
+        /** Every interface this class implements, its superclasses' included. */
+        List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
+    }
+
+    private final Map<String, Map<String, ClassSym>> classesByPackage = new HashMap<>();
+    private final Map<String, ClassSym> classesByClass = new HashMap<>();
+    private final Map<Syntax.ClassDecl, ClassSym> classSymOf = new IdentityHashMap<>();
+    ClassSym classOf(String pkg, String name) { var m = classesByPackage.get(pkg); return m == null ? null : m.get(name); }
+    ClassSym classByClass(String cls) { return classesByClass.get(cls); }
+    ClassSym classSymOf(Syntax.ClassDecl c) { return classSymOf.get(c); }
+    Collection<ClassSym> classesOf(String pkg) { var m = classesByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
+    /** Is class `a` the same as `b`, a subclass of it, or is `b` `Object`? Only the classes of the program are known; others are only equal to themselves. */
+    boolean isSubclass(String a, String b) {
+        if (a.equals(b) || b.equals("java/lang/Object")) return true;
+        ClassSym c = classesByClass.get(a);
+        return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
+    }
+
+    /** The direct superclass of every class the program declares: what the verifier and the frame computation need. */
+    Map<String, String> superOf() {
+        Map<String, String> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) m.put(c.cls, c.superCls());
+        for (EnumSym e : enumsByClass.values()) { m.put(e.cls, "java/lang/Object"); for (VariantSym v : e.variants) m.put(v.cls, e.cls); }
+        for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
+        return m;
+    }
+
+    /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
+    Map<String, List<String>> interfacesOf() {
+        Map<String, List<String>> m = new HashMap<>();
+        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty()) m.put(c.cls, c.ifaces.stream().map(i -> i.cls).toList());
+        return m;
+    }
+    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) if (c.iface) s.add(c.cls); return s; }
+
+    private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
+    private final Map<String, EnumSym> enumsByClass = new HashMap<>();
+    private final Map<Syntax.EnumDecl, EnumSym> enumSymOf = new IdentityHashMap<>();
+    EnumSym enumOf(String pkg, String name) { var m = enumsByPackage.get(pkg); return m == null ? null : m.get(name); }
+    EnumSym enumByClass(String cls) { return enumsByClass.get(cls); }
+    EnumSym enumSymOf(Syntax.EnumDecl e) { return enumSymOf.get(e); }
+    Collection<EnumSym> enumsOf(String pkg) { var m = enumsByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
+    private final Map<String, Map<String, RecordSym>> recordsByPackage = new HashMap<>();
+    private final Map<String, RecordSym> recordsByClass = new HashMap<>();
+    private final Map<Syntax.RecordDecl, RecordSym> recordSymOf = new IdentityHashMap<>();
+    RecordSym recordOf(String pkg, String name) { var m = recordsByPackage.get(pkg); return m == null ? null : m.get(name); }
+    RecordSym recordByClass(String cls) { return recordsByClass.get(cls); }
+    RecordSym recordSymOf(Syntax.RecordDecl r) { return recordSymOf.get(r); }
+    Collection<RecordSym> recordsOf(String pkg) { var m = recordsByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
+    final List<Unit> units = new ArrayList<>();
+    /** The visible functions of each package: module-internal and `pub` ones. A `private` function is not in here (it is file-local). */
+    private final Map<String, Map<String, FnSym>> byPackage = new HashMap<>();
+    private final Map<String, Map<String, List<FnSym>>> privates = new HashMap<>();
+    private final Map<Syntax.Fn, FnSym> symOf = new IdentityHashMap<>();
+    final List<Diag> diags = new ArrayList<>();
+
+    /** Separators are normalized so the same project gives the same classes on every operating system. */
+    static String baseName(String fileName) {
+        String f = fileName.replace('\\', '/');
+        String base = f.substring(f.lastIndexOf('/') + 1);
+        return base.contains(".") ? base.substring(0, base.lastIndexOf('.')) : base;
+    }
+
+    /** `order_items` is `OrderItemsFile` (ADR 0002). Returns null when the file name cannot make a Java class name. */
+    static String fileClassName(String fileName) {
+        String base = baseName(fileName);
+        StringBuilder b = new StringBuilder();
+        boolean up = true;
+        for (char c : base.toCharArray()) {
+            if (c == '_' || c == '-') { up = true; continue; }
+            if (!(b.length() == 0 ? Character.isJavaIdentifierStart(c) : Character.isJavaIdentifierPart(c))) return null;   // `x.y.uira`, `3d.uira`, spaces
+            b.append(up ? Character.toUpperCase(c) : c);
+            up = false;
+        }
+        return b.length() == 0 ? null : b + "File";
+    }
+
+    /** Adds a parsed file; reports a file name that cannot be a class (U0503) and two files that would become the same class (U0501). */
+    void add(String fileName, Syntax.File ast) {
+        String cls = fileClassName(fileName);
+        if (cls == null) {
+            diags.add(new Diag("U0503", 1, 1, "`" + fileName + "` cannot be turned into a class name: use letters, digits, `_` and `-`, and not a leading digit",
+                    "rename the file", fileName));
+            return;
+        }
+        Unit u = new Unit(fileName, ast, cls);
+        for (Unit o : units)
+            if (o.pkg().equals(u.pkg()) && o.className().equals(u.className()))
+                diags.add(new Diag("U0501", 1, 1, "`" + fileName + "` and `" + o.fileName() + "` are both the class `" + u.pkg() + "." + u.className() + "`",
+                        "rename one of the files", fileName));
+        units.add(u);
+    }
+
+    /**
+     * Declares every top-level function. Rules: a name is declared once per file (U0207); a visible name is declared once per package
+     * (U0207, whatever the order of the files); a `private` name is file-local, so it may repeat in other files, and in its own file it
+     * hides the visible one of the same name.
+     */
+    void declare() {
+        // Records first: a record's constructor shares the namespace of the functions of its package.
+        for (Unit u : units) {
+            Map<String, RecordSym> m = recordsByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                RecordSym s = new RecordSym(u, r);
+                recordSymOf.put(r, s);
+                RecordSym old = m.get(r.name());
+                if (old != null) { diags.add(Diag.at("U0207", r.pos(), "`" + r.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName())); continue; }
+                m.put(r.name(), s);
+                recordsByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
+            Map<String, EnumSym> m = enumsByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                EnumSym s = new EnumSym(u, e);
+                enumSymOf.put(e, s);
+                EnumSym old = m.get(e.name());
+                RecordSym rec = recordOf(u.pkg(), e.name());
+                if (old != null || rec != null) {
+                    diags.add(Diag.at("U0207", e.pos(), "`" + e.name() + "` is already declared in package `" + u.pkg() + "`").withFile(u.fileName()));
+                    continue;
+                }
+                m.put(e.name(), s);
+                enumsByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
+            Map<String, ClassSym> m = classesByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.ClassDecl c : u.ast().classes()) {
+                ClassSym s = new ClassSym(u, c);
+                classSymOf.put(c, s);
+                if (m.containsKey(c.name()) || recordOf(u.pkg(), c.name()) != null || enumOf(u.pkg(), c.name()) != null) {
+                    diags.add(Diag.at("U0207", c.pos(), "`" + c.name() + "` is already declared in package `" + u.pkg() + "`").withFile(u.fileName()));
+                    continue;
+                }
+                m.put(c.name(), s);
+                classesByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
+            for (Syntax.Fn fn : u.ast().fns()) {
+                ClassSym cl = classOf(u.pkg(), fn.name());
+                if (cl != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as a class in package `" + u.pkg() + "`").withFile(u.fileName()));
+                EnumSym en = enumOf(u.pkg(), fn.name());
+                if (en != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as an enum in package `" + u.pkg() + "`").withFile(u.fileName()));
+                RecordSym r = recordOf(u.pkg(), fn.name());
+                if (r != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as a record in package `" + u.pkg() + "`").withFile(u.fileName()));
+            }
+        }
+        for (Unit u : units) {
+            Map<String, FnSym> visible = byPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            Set<String> inFile = new HashSet<>();
+            for (Syntax.Fn fn : u.ast().fns()) {
+                FnSym s = new FnSym(u, fn);
+                symOf.put(fn, s);
+                if (!inFile.add(fn.name())) {
+                    diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared in this file").withFile(u.fileName()));
+                    continue;
+                }
+                if (s.isPrivate()) { privates.computeIfAbsent(u.pkg(), k -> new HashMap<>()).computeIfAbsent(fn.name(), k -> new ArrayList<>()).add(s); continue; }
+                FnSym old = visible.get(fn.name());
+                if (old != null) {
+                    diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName()));
+                    continue;
+                }
+package uirac;
+
+import java.util.*;
+import uirac.Syntax.*;
+
+/**
+ * Names, types and nullness. The rules checked here are the ones the round trip must prove (ADR 0001):
+ * a `?T` is never used as a `T`, a member is never read from a `?T`, and the result of a Java call is `?T` unless a stub says
+ * otherwise. `if x == null { return ... }` narrows `x` to `T` afterwards (flow typing, local variables only).
+ */
+public final class Checker {
+    private final JavaIndex java;
+    private final List<Diag> diags = new ArrayList<>();
+    private final Map<String, String> classes = new HashMap<>();          // simple name -> internal name
+    private final Module module;
+    private final Module.Unit unit;
+    private final Map<String, Module.FnSym> imported = new HashMap<>();   // Uira functions brought in by `import`
+    private String pkg, fileClass;
+
+    /** The variables in scope with their current type (narrowing replaces the entry) and slot. */
+    private static final class Env {
+        final Map<String, Ty> types = new HashMap<>();
+        final Map<String, Integer> slots = new HashMap<>();
+        final Map<String, Ty> declared = new HashMap<>();   // the type a name was declared with; `types` may hold a narrower one
+        final Set<String> mutable = new HashSet<>();        // the `var`s
+        final Set<String> uninit = new HashSet<>();         // `var x: T` not yet assigned on every path to here
+        int next;
+        Env copy() {
+            Env e = new Env();
+            e.types.putAll(types); e.slots.putAll(slots); e.declared.putAll(declared); e.mutable.addAll(mutable); e.uninit.addAll(uninit); e.next = next;
+            return e;
+        }
+    }
+
+    private Module.ClassSym curClass;          // the class whose members are being checked, or null
+    private boolean inInit;                    // checking the body of an `init`
+    private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
+    private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
+    private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
+    private int hidden;                                           // numbers the hidden variables of `for`
+
+    /** The names a block assigns, anywhere inside it. */
+    private static Set<String> assignedNames(List<Stmt> ss) {
+        Set<String> out = new HashSet<>();
+        for (Stmt s : ss) switch (s) {
+            case Assign a -> out.add(a.name());
+            case If i -> { out.addAll(assignedNames(i.then())); out.addAll(assignedNames(i.otherwise())); }
+            case While w -> out.addAll(assignedNames(w.body()));
+            case ForRange f -> out.addAll(assignedNames(f.body()));
+            case ForIn f -> out.addAll(assignedNames(f.body()));
+            default -> { }
+        }
+        return out;
+    }
+
+    /** Forgets a narrowing (`?T` known to be `T`) of a name that is assigned: the value may be null again. */
+    private static void forgetNarrowing(Env env, Set<String> names) {
+        for (String n : names) if (env.declared.containsKey(n)) env.types.put(n, env.declared.get(n));
+    }
+
+    public Checker(JavaIndex java, Module module, Module.Unit unit) {
+        this.java = java; this.module = module; this.unit = unit;
+        this.pkg = unit.pkg(); this.fileClass = unit.className();
+    }
+
+    public List<Diag> diags() { return diags; }
+
+    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x)) diags.add(x); }       // a field initializer is checked once per constructor
+
+    /**
+     * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,
+     * so a function can call one that is defined later in the file, in another file, or in another package.
+     */
+    public void prepare() {
+        Syntax.File f = unit.ast();
+        // java.lang is implicit, as in Java.
+        for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
+        for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
+        for (Module.ClassSym c : module.classesOf(pkg)) classes.put(c.ast.name(), c.cls);       // and its classes
+        for (Import imp : f.imports()) {
+            String name = imp.name(), simple = name.substring(name.lastIndexOf('.') + 1);
+            String owner = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "";
+            Module.FnSym sym = module.lookup(owner, simple);
+            Module.FnSym hidden = sym == null ? module.privateOf(owner, simple) : null;
+            Module.RecordSym rec = module.recordOf(owner, simple);
+            Module.EnumSym en = module.enumOf(owner, simple);
+            Module.ClassSym cl = module.classOf(owner, simple);
+            if (cl != null && sym == null) {                             // a class of the program being compiled
+                classes.put(simple, cl.cls);
+            } else if (rec != null && sym == null) {                            // a record of the program being compiled
+                classes.put(simple, rec.cls);
+            } else if (en != null && sym == null) {                      // an enum of the program being compiled
+                classes.put(simple, en.cls);
+            } else if (sym != null) {                                           // a function of the program being compiled
+                imported.put(simple, sym);
+            } else if (hidden != null) {
+                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
+            } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
+                classes.put(simple, name.replace('.', '/'));
+            } else {
+                report(Diag.at("U0208", imp.pos(), module.hasPackage(owner) ? "package `" + owner + "` has no function `" + simple + "`" : "nothing is called `" + name + "`: no package of this program and no class on the classpath"));
+            }
+        }
+        for (Syntax.RecordDecl r : f.records()) module.recordSymOf(r).comps = components(r.comps(), r.name());
+        for (Syntax.EnumDecl e : f.enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+            if (e.variants().isEmpty()) report(Diag.at("U0221", e.pos(), "enum `" + e.name() + "` has no variants", "an enum is a closed set of at least one variant"));
+            Set<String> seenVariants = new HashSet<>();
+            for (Module.VariantSym v : es.variants) {
+                if (!seenVariants.add(v.name)) report(Diag.at("U0206", v.ast.pos(), "`" + v.name + "` is already a variant of `" + e.name() + "`"));
+                v.comps = components(v.ast.comps(), e.name() + "." + v.name);
+            }
+        }
+        for (Syntax.ClassDecl cd : f.classes()) prepareClass(cd);
+        for (Fn fn : f.fns()) {
+            if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
+                report(Diag.at("U0219", fn.pos(), "`main` takes no parameters and returns nothing (the prototype)", "write `fn main() { ... }`"));
+            List<Ir.Param> ps = new ArrayList<>();
+            for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
+            Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
+            module.symOf(fn).sig = new Ir.Fn(fn.vis(), fn.name(), ps, ret, List.of());
+        }
+    }
+
+    /** Second pass: the bodies. Call after `prepare` on every file. */
+    public Ir.File check() {
+        List<Ir.Fn> out = new ArrayList<>();
+        for (Fn fn : unit.ast().fns()) {
+            Ir.Fn sig = module.symOf(fn).sig;
+            Env env = new Env();
+            if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+            List<Ir.Stmt> body = new ArrayList<>();
+            List<Stmt> stmts = fn.body();
+            // a `match` at the end of a function body is its value
+            if (sig.ret() != Ty.Prim.UNIT && !stmts.isEmpty() && stmts.get(stmts.size() - 1) instanceof Do d && d.expr() instanceof Match) {
+                stmts = new ArrayList<>(stmts);
+                stmts.set(stmts.size() - 1, new Return(d.pos(), d.expr()));
+            }
+            boolean terminates = block(stmts, env, sig.ret(), body);
+            if (!terminates && sig.ret() != Ty.Prim.UNIT) report(Diag.at("U0210", fn.pos(), "function `" + fn.name() + "` can end without returning a `" + sig.ret().show() + "`"));
+            out.add(new Ir.Fn(fn.vis(), fn.name(), sig.params(), sig.ret(), body));
+        }
+        List<Ir.RecordDef> records = new ArrayList<>();
+        for (Syntax.RecordDecl r : unit.ast().records()) {
+            Module.RecordSym rs = module.recordSymOf(r);
+            if (module.recordByClass(rs.cls) == rs) records.add(new Ir.RecordDef(rs.cls, rs.comps));      // a duplicate is reported, not emitted
+        }
+        List<Ir.EnumDef> enums = new ArrayList<>();
+        for (Syntax.EnumDecl e : unit.ast().enums()) {
+            Module.EnumSym es = module.enumSymOf(e);
+            if (module.enumByClass(es.cls) != es) continue;
+            enums.add(new Ir.EnumDef(es.cls, es.variants.stream().map(v -> new Ir.VariantDef(v.name, v.cls, v.comps)).toList()));
+        }
+        List<Ir.ClassDef> classDefs = new ArrayList<>();
+        for (Syntax.ClassDecl cd : unit.ast().classes()) {
+            Module.ClassSym cs = module.classSymOf(cd);
+            if (module.classByClass(cs.cls) == cs) classDefs.add(checkClass(cs));
+        }
+        return new Ir.File(pkg, fileClass, out, records, enums, classDefs);
+    }
+
+    /** Resolves what a class declares: its superclass and the types of its fields, constructors and methods. */
+    private void prepareClass(Syntax.ClassDecl cd) {
+        Module.ClassSym cs = module.classSymOf(cd);
+        for (Syntax.Ref r : cd.ifaces()) {                                   // every name after the first must be an interface
+            String ic = classes.get(r.name());
+            Module.ClassSym is = ic == null ? null : module.classByClass(ic);
+            if (ic == null) report(Diag.at("U0201", r.pos(), "unknown type `" + r.name() + "`", "import it with `import some.package." + r.name() + "`"));
+            else if (is == null) report(Diag.at("U0901", r.pos(), "implementing a Java interface or a non-class (`" + r.name() + "`) is not supported yet"));
+            else if (!is.iface) report(Diag.at("U0231", r.pos(), "`" + r.name() + "` is a class: a class extends one superclass, and it comes first, before the interfaces"));
+            else if (!cs.ifaces.contains(is)) cs.ifaces.add(is);
+        }
+        if (cd.superName() != null) {
+            String sc = classes.get(cd.superName());
+            if (sc == null) report(Diag.at("U0201", cd.superPos(), "unknown type `" + cd.superName() + "`", "import it with `import some.package." + cd.superName() + "`"));
+            else if (module.classByClass(sc) != null && module.classByClass(sc).iface) { if (!cs.ifaces.contains(module.classByClass(sc))) cs.ifaces.add(0, module.classByClass(sc)); }
+            else {
+                Module.ClassSym sup = module.classByClass(sc);
+                if (sup == null) report(Diag.at(module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "U0218" : "U0901", cd.superPos(),
+                        module.recordByClass(sc) != null || module.enumByClass(sc) != null ? "`" + cd.superName() + "` is a record or an enum and cannot be extended" : "extending a Java class (`" + cd.superName() + "`) is not supported yet"));
+                else if (!sup.open) report(Diag.at("U0218", cd.superPos(), "class `" + cd.superName() + "` is final", "declare it `open class " + cd.superName() + "` to extend it"));
+                else {
+                    boolean cycle = false;
+                    for (Module.ClassSym k = sup; k != null; k = k.superSym) if (k == cs) { cycle = true; break; }
+                    if (cycle) report(Diag.at("U0230", cd.superPos(), "class `" + cd.name() + "` would extend itself, directly or through others"));
+                    else cs.superSym = sup;
+                }
+            }
+        }
+        Set<String> names = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!names.add(f.name)) report(Diag.at("U0206", f.ast.pos(), "`" + f.name + "` is already a field of `" + cd.name() + "`"));
+            f.ty = type(f.ast.type());
+            if (f.ty == Ty.Prim.UNIT) { report(Diag.at("U0202", f.ast.pos(), "a field cannot be `Unit`")); f.ty = Ty.Prim.ERROR; }
+        }
+        Set<Integer> arities = new HashSet<>();
+        for (Module.CtorSym k : cs.ctors) {
+            k.params = params(k.ast.params());
+            if (!arities.add(k.params.size())) report(Diag.at("U0207", k.ast.pos(), "`" + cd.name() + "` already has an `init` with " + k.params.size() + " parameters"));
+        }
+        Set<String> sigs = new HashSet<>();
+        for (Module.MethodSym m : cs.methods) {
+            m.params = params(m.ast.params());
+            m.ret = m.ast.ret() == null ? Ty.Prim.UNIT : type(m.ast.ret());
+            if (!sigs.add(m.name + "/" + m.params.size())) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is already declared in `" + cd.name() + "` with " + m.params.size() + " parameters"));
+        }
+    }
+
+    private List<Ir.Param> params(List<Param> ps) {
+        List<Ir.Param> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Param p : ps) {
+            if (p.name().equals("this")) report(Diag.at("U0206", p.pos(), "`this` is reserved for the receiver and cannot be a parameter name"));
+            if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a parameter"));
+            Ty t = type(p.type());
+            if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a parameter cannot be `Unit`")); t = Ty.Prim.ERROR; }
+            out.add(new Ir.Param(p.name(), t));
+        }
+        return out;
+    }
+
+    /** The components of a record or of an enum variant: names Java allows, no duplicates, real types. */
+    private List<Ir.Param> components(List<Param> ps, String owner) {
+        List<Ir.Param> cs = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Param p : ps) {
+            if (FORBIDDEN_COMPONENTS.contains(p.name())) report(Diag.at("U0220", p.pos(), "`" + p.name() + "` cannot be a component of `" + owner + "`: Java reserves it", "pick another name"));
+            if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a component of `" + owner + "`"));
+            Ty t = type(p.type());
+            if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a component cannot be `Unit`")); t = Ty.Prim.ERROR; }
+            cs.add(new Ir.Param(p.name(), t));
+        }
+        return cs;
+    }
+
+    /** Names Java does not allow for a record component (JLS 8.10.1). */
+    private static final Set<String> FORBIDDEN_COMPONENTS = Set.of("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait");
+
+total 8
+drwxr-xr-x 1 hope hope   34 Dec  8 09:05 .
+drwxr-xr-x 1 hope hope  286 Dec  8 09:06 ..
+-rw-r--r-- 1 hope hope 4826 Dec  8 09:05 README.md
+drwxr-xr-x 1 hope hope   10 Dec  8 09:05 src
+drwxr-xr-x 1 hope hope   50 Dec  8 09:05 tests
+openjdk version "21.0.13.1" 2026-11-17
+OpenJDK Runtime Environment (build 21.0.13.1+2)
+OpenJDK 64-Bit Server VM (build 21.0.13.1+2, mixed mode, sharing)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "ls -la; rg --files -g '*.class' -g '*jar' -g '*test*sh'; sed -n '560,680p' prototype/src/uirac/Checker.java; rg -n 'interface|boundary|Boundary|checkcast|requireNonNull' prototype/src/uirac/Emitter.java; cat prototype/README.md" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+total 84
+drwxr-xr-x 1 hope hope   286 Dec  8 09:06 .
+drwxr-xr-x 1 hope hope  2702 Dec  8 09:05 ..
+drwxr-xr-x 1 hope hope    10 Dec  8 09:05 .claude
+-rw-r--r-- 1 hope hope    74 Dec  8 09:05 .git
+drwxr-xr-x 1 hope hope    94 Dec  8 09:05 .github
+-rw-r--r-- 1 hope hope    50 Dec  8 09:05 .gitignore
+-rw-r--r-- 1 hope hope 15483 Dec  8 09:05 CHARTER.md
+-rw-r--r-- 1 hope hope  1286 Dec  8 09:05 CLAUDE.md
+-rw-r--r-- 1 hope hope 35149 Dec  8 09:05 LICENSE
+-rw-r--r-- 1 hope hope  4868 Dec  8 09:05 Makefile
+-rw-r--r-- 1 hope hope  1520 Dec  8 09:05 NAMES.md
+-rw-r--r-- 1 hope hope  7076 Dec  8 09:05 README.md
+drwxr-xr-x 1 hope hope    78 Dec  8 09:09 build
+drwxr-xr-x 1 hope hope   256 Dec  8 09:10 changelog
+drwxr-xr-x 1 hope hope   176 Dec  8 09:05 docs
+drwxr-xr-x 1 hope hope    34 Dec  8 09:05 experiments
+drwxr-xr-x 1 hope hope    90 Dec  8 09:05 fixtures
+drwxr-xr-x 1 hope hope    34 Dec  8 09:05 prototype
+drwxr-xr-x 1 hope hope  1602 Dec  8 09:10 rounds
+drwxr-xr-x 1 hope hope    24 Dec  8 09:05 runtime
+drwxr-xr-x 1 hope hope     4 Dec  8 09:05 tests
+    }
+
+    /** `recv.f = value`: a `let` only in an `init` (once), a `var` anywhere in its class, or through the public setter from outside. */
+    private void assignField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Expr valueAst, boolean viaThis, Env env, List<Ir.Stmt> out) {
+        Ir.Expr v = expr(valueAst, env);
+        boolean own = curClass == f.owner;
+        boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name) && !maybeSet.contains(f.name) && loops.isEmpty();
+        if (own && viaThis && inInit && !f.mutable) maybeSet.add(f.name);
+        if (own && viaThis) env.uninit.remove("this." + f.name);       // even when this statement has an error: one mistake, one report
+        if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`")); return; }
+        if (!f.mutable) {
+            boolean first = wasUninit;
+            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is a `let` field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
+        }
+        assign(f.ty, v.ty(), valueAst.pos());
+        if (f.ty == Ty.Prim.ERROR || v.ty() == Ty.Prim.ERROR) return;
+        if (own) {
+            out.add(new Ir.SetField(recv, f.owner.cls, f.name, f.ty, v));
+        } else out.add(new Ir.Do(new Ir.Call("virtual", ((Ty.Ref) recv.ty()).cls(), accessor("set", f.name), "(" + descriptor(f.ty) + ")V", recv, List.of(v), Ty.Prim.UNIT, false)));
+    }
+
+    private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
+        Module.MethodSym m = cs.method(c.name(), args.size());
+        if (m == null) {
+            report(Diag.at("U0203", c.pos(), "class `" + cs.ast.name() + "` has no method `" + c.name() + "` with " + args.size() + " parameters"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        if (m.isPrivate() && curClass != m.owner) { report(Diag.at("U0228", c.pos(), "method `" + m.name + "` is private to `" + m.owner.ast.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (viaThis && thisUnsafe(env)) {
+            report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
+        StringBuilder d = new StringBuilder("(");
+        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
+        if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+        return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
+    }
+
+    /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
+    private static boolean sameSignature(Module.MethodSym a, Module.MethodSym b) {
+        if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
+        for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
+        return true;
+    }
+
+    private Ir.ClassDef checkClass(Module.ClassSym cs) {
+        curClass = cs;
+        if (cs.iface) {
+            Set<String> sigs = new HashSet<>();
+            List<Ir.Fn> ms = new ArrayList<>();
+            for (Module.MethodSym m : cs.methods) {
+                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
+            }
+            curClass = null;
+            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
+        }
+        Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+        for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+            for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+        }
+        Set<String> own = new HashSet<>();
+        for (Module.FieldSym f : cs.fields) {
+            if (!f.pub) continue;
+            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+                own.add(a);
+            }
+        }
+        for (Module.MethodSym m : cs.methods) {
+            String key = m.name + "/" + m.params.size();
+            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+        }
+        for (Module.MethodSym m : cs.methods) {
+            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+            if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+            else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+            else if (over != null && !sameSignature(over, m))
+                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+        }
+        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+            for (Module.MethodSym im : i.methods) {
+                Module.MethodSym impl = cs.method(im.name, im.params.size());
+                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+            }
+        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+        List<Ir.Fn> ctors = new ArrayList<>();
+        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+        List<Ir.Fn> methods = new ArrayList<>();
+        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+        curClass = null;
+        return new Ir.ClassDef(cs.cls, cs.superCls(), cs.open, fds, ctors, methods, cs.ifaces.stream().map(i -> i.cls).toList(), false);
+    }
+
+    private Env classEnv(Module.ClassSym cs, List<Ir.Param> params) {
+        Env env = new Env();
+        Ty self = new Ty.Ref(cs.cls, false);
+        env.types.put("this", self); env.declared.put("this", self); env.slots.put("this", 0); env.next = 1;
+        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+        return env;
+    }
+
+    private static List<Ir.Param> withThis(Module.ClassSym cs, List<Ir.Param> params) {
+        List<Ir.Param> all = new ArrayList<>();
+        all.add(new Ir.Param("this", new Ty.Ref(cs.cls, false)));
+        all.addAll(params);
+        return all;
+    }
+
+    private Ir.Fn checkMethod(Module.ClassSym cs, Module.MethodSym m) {
+        Env env = classEnv(cs, m.params);
+        List<Stmt> stmts = m.ast.body();
+19:    static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
+31:    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf, Set<String> interfaces) {
+34:        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(interfaces.stream().map(ClassDesc::ofInternalName).toList(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
+233:                c.aload(1).checkcast(self).astore(2);
+341:        if (t instanceof Ty.Ref r && !r.cls().equals(actual)) c.checkcast(ClassDesc.ofInternalName(r.cls()));
+510:                            c.aload(m.slot()).checkcast(v).invokevirtual(v, b.accessor(), MethodTypeDesc.of(desc(b.ty())));
+537:                    case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
+538:                    case "interface" -> c.invokeinterface(owner, call.name(), mt);
+# Prototype compiler (M0 task 5)
+
+The smallest compiler that does the whole round trip: `.uira` source, typed IR, a Java 21 class file, called from Java. It is a
+prototype: it proves the design and the choice of Java 25 ([ADR 0010](../docs/decisions/0010-compiler-language.md)), and it is **evolved** into the M1 compiler (its
+class-file code and tests stay; the single-file assumptions are replaced), see the roadmap. About 1000 lines in `src/uirac/`.
+
+```sh
+make roundtrip      # needs JDK 21 (default), JDK 25 (JAVA25=..., default ~/.local/jdks/25/bin), make
+```
+
+Run by hand: `java -cp build/roundtrip/compiler uirac.Main --jdk /usr/lib/jvm/java-21-openjdk --cp lib.jar --stub x.stub --ir -d out file.uira`
+(`--ir` prints the typed IR).
+
+## The subset
+
+`package`, `import`, `pub`/`private fn` with `Int`, `Bool`, `String`, `?String`, `Unit` and any imported Java class as a type; `let`, `if`/`else`,
+`return`; integer, string and boolean literals, `null`; `+ - < > <= >= == !=`; calls to functions of the same file, static Java
+methods (`Integer.parseInt(s)`) and instance Java methods (`s.length()`), the prelude `print`/`println` (Int, Bool, String) and `fn main()`. Everything else is not parsed or is U0901.
+
+## Several files
+
+`uirac ... -d out <file-or-folder>`: a folder is every `.uira` below it. The files are one **module** (ADR 0004): every top-level function is
+visible to every file of the module, except `private` ones (file-local). Resolution order for a bare name: this file, then the other files of the
+same package, then imports. `import pkg.name` brings a function of another package, or a Java class when no such function exists
+(U0208 when it is neither). A file `order_items.uira` becomes the class `OrderItemsFile` of its package (U0501 when two files collide).
+`private` is a private static method; everything else is public (module-internal is public until the compiler-only marker of ADR 0004 exists).
+All files are prepared (imports, signatures) before any body is checked, so forward and mutual references work in any file order. A file that
+does not parse is reported and the others are still checked. Files are processed in name order and diagnostics are sorted by file, line, column and code, so the result does not depend on the order the files are handed over in (tested by compiling every case in both orders). A `private` function hides a visible one of the same name only in its own file; a visible name is declared once per package.
+
+## The stages
+
+| Stage | File | What it does |
+|---|---|---|
+| Lexer and parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101, U0102 |
+| Module | `Module.java`, `Compiler.java` | The units, the top-level functions of each package, the order of passes; U0207, U0501 |
+| Java reader | `JavaIndex.java` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), jars and folders; applies stubs ([ADR 0008](../docs/decisions/0008-stubs.md) subset); U0401 to U0404 |
+| Checker | `Checker.java` | Names, types, nullness and flow narrowing; builds the typed IR |
+| Typed IR | `Ir.java` | Resolved slots, exact Java members, explicit `checked` calls; printed by `--ir` |
+| IR verifier | `IrVerifier.java` | Checks the invariants the emitter relies on (scopes, types, call shapes, returns); a violation is U0999, a compiler bug, never emitted bytes |
+| Emitter | `Emitter.java` | Class file version 65, frames by the library, `@Nullable`/`@NonNull` type annotations, `Boundary.nonNull` checks, `Math.addExact` |
+
+## Tests
+
+`tests/ok/greetings.uira` is compiled with two stubs, then `tests/java/Caller.java` (plain Java 21, `-Xverify:all`) calls it: 37 checks.
+`tests/multi/ok/calls` (5 files, 2 packages) is called by `tests/java/MultiCaller.java` (10 checks); the 15 folders in `tests/multi/bad` each have an `expect` file with every `CODE file:line` the compiler must print, exactly and the same on every run.
+`tests/java/IrVerifierTest.java` (34 checks) builds 30 invalid IRs by hand, each of which the verifier must reject, and 4 valid ones.
+`tests/java/CompilerTest.java` (68 checks) compiles the 16 programs in `tests/bad/`, each of which must produce exactly one error with a given
+code and line, and compares the typed IR with `tests/ok/greetings.ir` (`UIRA_BLESS=1 make roundtrip` to regenerate it, then read the diff).
+
+## Known shortcuts
+
+Stubs are read without library coordinates or versions, type paths, or override. Nullness annotations in Java classes are not read.
+`Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. No generics, records, enums, `Result`, lambdas, `long`, `double`
+or arrays. Overloads are resolved by exact argument shape only. `Boundary` and the annotations come from `fixtures/abi-ref`, the
+hand-written runtime of ADR 0002.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "sed -n '1,100p' prototype/src/uirac/Compiler.java; sed -n '1,160p' prototype/src/uirac/Main.java; rg -n 'subclass|isSubclass|assignable|boolean sub|case Ir.Call|case Ir.Match' prototype/src/uirac/{Checker,IrVerifier,Emitter}.java; ls /opt; ls /usr/lib/jvm" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+package uirac;
+
+import java.util.*;
+
+/** One compilation: every source file of the program, parsed, declared, resolved, checked. */
+public final class Compiler {
+    public record Source(String name, String text) {}
+    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
+
+    private Compiler() {}
+
+    /**
+     * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
+     * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
+     */
+    public static Result compile(List<Source> given, JavaIndex java) {
+        // The order the files are handed over in (a build tool, a file system) must not change what is reported or generated: sort by name.
+        List<Source> sources = new ArrayList<>(given);
+        sources.sort(Comparator.comparing(Source::name));
+        Module module = new Module();
+        List<Diag> diags = new ArrayList<>();
+        for (Source s : sources) {
+            try { module.add(s.name(), Parser.parse(s.text())); }
+            catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
+        }
+        module.declare();
+        diags.addAll(module.diags);
+        // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
+        for (Module.Unit u : module.units)
+            if (java.find(u.internalName()).isPresent())
+                diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
+                        "rename the file", u.fileName()));
+        for (Module.Unit u : module.units) {
+            for (Syntax.EnumDecl e : u.ast().enums()) {
+                Module.EnumSym es = module.enumSymOf(e);
+                if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
+                    diags.add(Diag.at("U0501", e.pos(), "enum `" + e.name() + "` would become the class `" + es.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.ClassDecl cd : u.ast().classes()) {
+                Module.ClassSym cs = module.classSymOf(cd);
+                if (java.find(cs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(cs.cls)))
+                    diags.add(Diag.at("U0501", cd.pos(), "class `" + cd.name() + "` would become the class `" + cs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                Module.RecordSym rs = module.recordSymOf(r);
+                if (java.find(rs.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(rs.cls)))
+                    diags.add(Diag.at("U0501", r.pos(), "record `" + r.name() + "` would become the class `" + rs.cls.replace('/', '.') + "`, which already exists").withFile(u.fileName()));
+            }
+        }
+        List<Checker> checkers = new ArrayList<>();
+        for (Module.Unit u : module.units) checkers.add(new Checker(java, module, u));
+        for (Checker c : checkers) c.prepare();          // imports and signatures of every file first
+        List<Ir.File> files = new ArrayList<>();
+        for (Checker c : checkers) files.add(c.check());
+        for (Checker c : checkers) diags.addAll(c.diags());
+        // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
+        if (diags.isEmpty())
+            for (Ir.File f : files)
+                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+        diags.addAll(java.diags);
+        List<String> order = sources.stream().map(Source::name).toList();
+        diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
+                .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
+        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
+    }
+}
+package uirac;
+
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * uirac [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT file.uira
+ *
+ * M0 prototype: the smallest compiler that reads Java the way ADR 0001 says and writes the ABI of ADR 0002.
+ * Exit code: 0 compiled, 1 diagnostics, 2 usage.
+ */
+public final class Main {
+    public static void main(String[] a) throws Exception {
+        Path jdk = null, out = null, src = null;
+        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        boolean ir = false;
+        for (int k = 0; k < a.length; k++) {
+            switch (a[k]) {
+                case "--jdk" -> jdk = Path.of(a[++k]);
+                case "--cp" -> cp.add(Path.of(a[++k]));
+                case "--stub" -> stubs.add(Path.of(a[++k]));
+                case "--ir" -> ir = true;
+                case "-d" -> out = Path.of(a[++k]);
+                default -> src = Path.of(a[k]);
+            }
+        }
+        if (src == null || out == null || jdk == null) { System.err.println("usage: uirac --jdk <target JDK home> [--cp jar]... [--stub file]... [--ir] -d <out> file.uira"); System.exit(2); }
+        System.exit(run(src, out, jdk, cp, stubs, ir));
+    }
+
+    /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
+    public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
+        List<Compiler.Source> sources = new ArrayList<>();
+        if (Files.isDirectory(src)) {
+            try (var walk = Files.walk(src)) {
+                for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
+                    sources.add(new Compiler.Source(src.relativize(p).toString().replace(java.io.File.separatorChar, '/'), Files.readString(p)));
+            }
+            if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return 1; }
+        } else sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk);
+            for (Path p : cp) java.addClasspath(p);
+            for (Path s : stubs) java.addStub(s);
+            Compiler.Result r = Compiler.compile(sources, java);
+            if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
+            for (Ir.File ir : r.files()) {
+                if (printIr) System.out.print(Ir.print(ir));
+                for (var cls : Emitter.emitAll(ir, r.superOf(), r.interfaces()).entrySet()) {
+                    Path target = out.resolve(cls.getKey() + ".class");
+                    Files.createDirectories(target.getParent());
+                    Files.write(target, cls.getValue());
+                }
+            }
+            return 0;
+        }
+    }
+}
+prototype/src/uirac/Emitter.java:499:            case Ir.Match m -> {
+prototype/src/uirac/Emitter.java:530:            case Ir.Call call -> {
+prototype/src/uirac/IrVerifier.java:49:    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+prototype/src/uirac/IrVerifier.java:50:    private boolean sub(String a, String b) {
+prototype/src/uirac/IrVerifier.java:255:            case Ir.Match m -> {
+prototype/src/uirac/IrVerifier.java:309:            case Ir.Call c -> {
+prototype/src/uirac/Checker.java:442:            if (!module.isSubclass(f.cls(), t.cls())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
+prototype/src/uirac/Checker.java:532:    /** Can `this` of the class being constructed be used now? Not before `super(...)` returns, not while a field is unassigned, and not at all in an `open` class (a subclass has fields the superclass cannot see yet). */
+prototype/src/uirac/Checker.java:834:                        || lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && (a.cls().equals(c.cls()) || module.isSubclass(a.cls(), c.cls()) || module.isSubclass(c.cls(), a.cls()));
+prototype/src/uirac/Checker.java:990:        // the declaring class can be package-private while the public subclass is not.
+blockbench
+containerd
+jetbrains-toolbox
+linux-wallpaperengine
+rocm
+zen-browser-bin
+default
+default-runtime
+java-17-openjdk
+java-21-openjdk
+java-8-openjdk
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The implementation check appears to accept a method by name and arity without checking its signature against every interface contract. I’m checking concrete failure cases, along with interface joins and Java implementations returning null.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "ls -R build | head -65; ls /home/hope/.local/jdks/25/bin; sed -n '325,345p' prototype/src/uirac/Emitter.java; sed -n '525,550p' prototype/src/uirac/Emitter.java; sed -n '300,345p' prototype/src/uirac/IrVerifier.java; cat CLAUDE.md; sed -n '1,85p' prototype/tests/java/CompilerTest.java" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+build:
+fixtures
+fx-lib.jar
+roundtrip
+uira-ref.jar
+
+build/fixtures:
+CallUira.class
+Check.class
+Hazards$1Sub.class
+Hazards$Throwing.class
+Hazards.class
+JarConsumer.class
+StubReader$Contract.class
+StubReader$Diagnostic.class
+StubReader$Version.class
+StubReader.class
+StubTest.class
+fx
+shop
+uira
+
+build/fixtures/fx:
+Callbacks$Handler.class
+Callbacks.class
+Constructors$Bean.class
+Constructors.class
+Db.class
+Exceptions$AppException.class
+Exceptions.class
+Hostile$Box.class
+Hostile$Names.class
+Hostile$Persisted.class
+Hostile$Source.class
+Hostile.class
+Legacy.class
+NonNull.class
+NullReturns.class
+Nullable.class
+Service$Inner.class
+Service.class
+Wildcards.class
+
+build/fixtures/shop:
+Lookup$Found.class
+Lookup$Invalid.class
+Lookup$Missing.class
+Lookup.class
+Order.class
+OrdersFile.class
+Runes.class
+
+build/fixtures/uira:
+rt
+
+build/fixtures/uira/rt:
+Boundary.class
+BoundaryViolation.class
+Ints.class
+NonNull.class
+Nullable.class
+Panic.class
+Result$Err.class
+Result$Ok.class
+Result.class
+ls: write error: Broken pipe
+jar
+jarsigner
+java
+javac
+javadoc
+javap
+jcmd
+jconsole
+jdb
+jdeprscan
+jdeps
+jfr
+jhsdb
+jimage
+jinfo
+jlink
+jmap
+jmod
+jnativescan
+jpackage
+jps
+jrunscript
+jshell
+jstack
+jstat
+jstatd
+jwebserver
+keytool
+rmiregistry
+serialver
+        ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
+        return CF.build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(OBJECT);
+            for (Ir.Fn fn : f.fns()) function(cb, self, f, fn);
+        });
+    }
+
+    /** The overload of `print` / `StringBuilder.append` for a value: Int, Bool, String, or Object (its `toString`). */
+    private static ClassDesc printed(Ty t) {
+        return t == Ty.Prim.INT ? ConstantDescs.CD_int : t == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : t.equals(Ty.STRING.withNullable(false)) || t instanceof Ty.Ref r && r.cls().equals("java/lang/String") ? STRING : OBJECT;
+    }
+
+    /** A variant is typed as its enum: the cast keeps the stack-map frames from needing the class hierarchy of the program. */
+    private static void widen(CodeBuilder c, String actual, Ty t) {
+        if (t instanceof Ty.Ref r && !r.cls().equals(actual)) c.checkcast(ClassDesc.ofInternalName(r.cls()));
+    }
+
+    private static ClassDesc desc(Ty t) {
+        return switch (t) {
+                c.getstatic(SYSTEM, "out", PRINT_STREAM);
+                expr(c, self, p.arg());
+                ClassDesc arg = printed(p.arg().ty());
+                c.invokevirtual(PRINT_STREAM, p.newline() ? "println" : "print", MethodTypeDesc.of(ConstantDescs.CD_void, arg));
+            }
+            case Ir.Call call -> {
+                if (call.recv() != null) expr(c, self, call.recv());
+                for (Ir.Expr a : call.args()) expr(c, self, a);
+                ClassDesc owner = ClassDesc.ofInternalName(call.owner());
+                MethodTypeDesc mt = MethodTypeDesc.ofDescriptor(call.desc());
+                switch (call.kind()) {
+                    case "static" -> c.invokestatic(owner, call.name(), mt, false);
+                    case "static-interface" -> c.invokestatic(owner, call.name(), mt, true);
+                    case "interface" -> c.invokeinterface(owner, call.name(), mt);
+                    default -> c.invokevirtual(owner, call.name(), mt);
+                }
+                if (call.checked()) {          // a stub promised non-null; Java does not enforce it
+                    c.dup().loadConstant(call.owner().replace('/', '.') + "." + call.name());
+                    c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                }
+            }
+        }
+    }
+
+    /** Evaluates a Bool and jumps to `ifFalse` when it is false; falls through when true. */
+    private static void cond(CodeBuilder c, ClassDesc self, Ir.Expr e, Label ifFalse) {
+                    case "<", ">", "<=", ">=" -> { if (l != Ty.Prim.INT || r != Ty.Prim.INT || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` is not Int, Int -> Bool"); }
+                    case "==", "!=" -> {
+                        boolean ok = l == r && l != Ty.Prim.UNIT || l instanceof Ty.Ref && r == Ty.Prim.NULL || l == Ty.Prim.NULL && r instanceof Ty.Ref || l instanceof Ty.Ref a && r instanceof Ty.Ref c && (sub(a.cls(), c.cls()) || sub(c.cls(), a.cls()));
+                        if (!ok || b.ty() != Ty.Prim.BOOL) bad("`" + b.op() + "` compares " + l.show() + " with " + r.show());
+                    }
+                    default -> bad("unknown operator `" + b.op() + "`");
+                }
+                return b.ty();
+            }
+            case Ir.Call c -> {
+                boolean isStatic = c.kind().equals("static") || c.kind().equals("static-interface");
+                if (!List.of("static", "static-interface", "virtual", "interface").contains(c.kind())) bad("unknown call kind `" + c.kind() + "`");
+                if (isStatic == (c.recv() != null)) bad("`" + c.name() + "`: a " + c.kind() + " call " + (isStatic ? "has a receiver" : "has no receiver"));
+                if (c.recv() != null) {
+                    Ty r = expr(c.recv(), slots);
+                    if (!(r instanceof Ty.Ref rr) || rr.nullable()) bad("`" + c.name() + "` is called on " + r.show() + ", which can be null");
+                    else if (!sub(rr.cls(), c.owner())) bad("`" + c.name() + "` belongs to " + c.owner() + " but the receiver is " + rr.cls());
+                }
+                List<String> params = descriptorParams(c.desc());
+                if (params.size() != c.args().size()) bad("`" + c.name() + "` takes " + params.size() + " arguments, the call has " + c.args().size());
+                for (int k = 0; k < Math.min(params.size(), c.args().size()); k++) {
+                    Ty a = expr(c.args().get(k), slots);
+                    String p = params.get(k);
+                    boolean ok = switch (p.charAt(0)) {
+                        case 'I' -> a == Ty.Prim.INT;
+                        case 'Z' -> a == Ty.Prim.BOOL;
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || sub(ar.cls(), p.substring(1, p.length() - 1)));
+                        default -> false;
+                    };
+                    if (!ok) bad("argument " + k + " of `" + c.name() + "` is " + a.show() + " for " + p);
+                }
+                String r = c.desc().substring(c.desc().indexOf(')') + 1);
+                boolean ok = switch (r.charAt(0)) { case 'I' -> c.ty() == Ty.Prim.INT; case 'Z' -> c.ty() == Ty.Prim.BOOL; case 'V' -> c.ty() == Ty.Prim.UNIT; case 'L' -> c.ty() instanceof Ty.Ref rt2 && r.equals("L" + rt2.cls() + ";"); default -> false; };
+                if (!ok) bad("`" + c.name() + "` returns " + r + " but the call has type " + c.ty().show());
+                if (c.checked() && !(c.ty() instanceof Ty.Ref rt && !rt.nullable())) bad("`" + c.name() + "` is `checked` but its result is not a non-null reference");
+                return c.ty();
+            }
+        }
+    }
+
+    private static List<String> descriptorParams(String d) {
+        List<String> out = new ArrayList<>();
+        int k = 1;
+        while (k < d.length() && d.charAt(k) != ')') {
+            int s = k;
+            while (d.charAt(k) == '[') k++;
+# Uira
+
+A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
+`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
+
+## Rules
+
+- Never work on `main`. Each task gets a branch `<type>/<slug>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`),
+  a worktree `../uira-<slug>` and a pull request. Do not merge a pull request: the owner does.
+- Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
+- Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
+  owner in Portuguese.
+- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
+  M0 exists. Every error has a code and, when possible, a `help` line.
+- No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
+- Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
+- `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
+- JDK: Java 21 is at `/usr/lib/jvm/java-21-openjdk` (the default `java` here is 17).
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import uirac.*;
+
+/** Every error code the prototype produces has a program that produces it, and nothing else. Runs on JDK 25. */
+public final class CompilerTest {
+    static int passed, failed;
+    static Path jdk21, tests;
+
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    /** Compiles `file`; returns the exit code and what the compiler printed to stderr. */
+    static Map.Entry<Integer, String> compile(String file, String... stubs) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try {
+            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21,
+                    List.of(Path.of(System.getProperty("lib"))), Arrays.stream(stubs).map(tests::resolve).toList(), false);
+        } finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
+    /** What the order of the files must not change: the diagnostics (as a set) and the IR of each file class. */
+    static String analyse(List<Compiler.Source> sources) throws Exception {
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk21);
+            java.addClasspath(Path.of(System.getProperty("lib")));
+            Compiler.Result r = Compiler.compile(sources, java);
+            TreeSet<String> d = new TreeSet<>();
+            for (Diag x : r.diags()) d.add(x.code() + " " + x.file() + ":" + x.line());
+            TreeMap<String, String> ir = new TreeMap<>();
+            for (Ir.File f : r.files()) ir.put(f.pkg() + "." + f.className(), Ir.print(f));
+            return d + " " + ir;
+        }
+    }
+
+    static Map.Entry<Integer, String> compileDir(Path dir) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))), List.of(), false); }
+        finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
+    static void rejects(String file, String code, int line, String... stubs) throws Exception {
+        var r = compile("bad/" + file + ".uira", stubs);
+        String errs = r.getValue();
+        long count = errs.lines().filter(l -> l.contains(": error[")).count();
+        that(r.getKey() == 1 && errs.contains("error[" + code + "]") && errs.contains(file + ".uira:" + line + ":") && count == 1,
+                file + ": exactly one error, " + code + " at line " + line + ", got:\n" + errs);
+    }
+
+    public static void main(String[] a) throws Exception {
+        jdk21 = Path.of(a[0]);
+        tests = Path.of(a[1]);
+
+        var ok = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/lib.stub");
+        that(ok.getKey() == 0 && ok.getValue().isEmpty(), "greetings.uira compiles with its stubs: " + ok.getValue());
+
+        // Without the stubs, the same program is rejected where a Java result is used as non-null.
+        var bare = compile("ok/greetings.uira");
+        that(bare.getKey() == 1 && bare.getValue().contains("error[U0304]") && bare.getValue().contains("error[U0301]"),
+                "without stubs every Java result is ?T: the same file fails with U0304 and U0301:\n" + bare.getValue());
+
+        rejects("nullable_receiver", "U0304", 3);
+        rejects("nullable_as_nonnull", "U0301", 3);
+        rejects("nullable_argument", "U0301", 3);
+        rejects("no_stub_chain", "U0304", 3);
+        rejects("null_into_nonnull", "U0301", 3);
+        rejects("type_mismatch", "U0202", 3);
+        rejects("missing_return", "U0210", 2);
+        rejects("unknown_name", "U0201", 3);
+        rejects("unknown_method", "U0203", 3);
+        rejects("always_false", "U0305", 3);
+        rejects("narrowing_lost", "U0304", 4);
+        rejects("int_overflow_literal", "U0102", 3);
+        rejects("syntax", "U0101", 2);
+        rejects("unsupported", "U0901", 2);
+        rejects("unreachable", "U0211", 4);
+        rejects("call_main", "U0219", 3);
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "python3 - <<'PY'
+import os,subprocess
+src=r\"\"\"
+import java.util.*; import java.nio.file.*; import java.net.*; import java.io.*; import javax.tools.*;
+class Review {
+ static Map<String,byte[]> bytes=new HashMap<>();
+ static class Loader extends ClassLoader { Map<String,byte[]> m; Loader(Map<String,byte[]> m,ClassLoader p){super(p);this.m=m;} protected Class<?> findClass(String n)throws ClassNotFoundException {byte[] b=m.get(n.replace('.','/')); if(b==null)throw new ClassNotFoundException(n);return defineClass(n,b,0,b.length);} }
+ public static void main(String[] args)throws Exception{
+ var jc=ToolProvider.getSystemJavaCompiler(); var fm=jc.getStandardFileManager(null,null,null);
+ var out=new ForwardingJavaFileManager<StandardJavaFileManager>(fm){public JavaFileObject getJavaFileForOutput(Location l,String n,JavaFileObject.Kind k,FileObject s){return new SimpleJavaFileObject(URI.create(\"mem:///\"+n.replace('.','/')+k.extension),k){public OutputStream openOutputStream(){return new ByteArrayOutputStream(){public void close(){bytes.put(n.replace('.','/'),toByteArray());}};}};}};
+ var paths=Files.walk(Path.of(\"prototype/src\")).filter(p->p.toString().endsWith(\".java\")).toList();
+ if("'!jc.getTask(null,out,null,List.of("-proc:none"),null,fm.getJavaFileObjectsFromPaths(paths)).call())return;
+ var loader=new Loader(bytes,Review.class.getClassLoader());
+ var ji=loader.loadClass("uirac.JavaIndex"); var j=ji.getConstructor().newInstance();ji.getMethod("addJdk",Path.class).invoke(j,Path.of("/usr/lib/jvm/java-21-openjdk"));
+ var source=loader.loadClass("uirac.Compiler$Source"); var compiler=loader.loadClass("uirac.Compiler");
+ var emit=loader.loadClass("uirac.Emitter");var ir=loader.loadClass("uirac.Ir$File");
+ String[][] cases={
+ {"inherited","interface I { fn m() -> Int } open class B { fn m() -> String { return '"\\\"x\\\" } } class C : B, I {} fn run() -> Int { let i: I = C() return i.m() }\"},
+ {\"conflict\",\"interface I { fn m() -> Int } interface J { fn m() -> String } class C : I, J { override fn m() -> Int { return 1 } } fn run() -> String { let j: J = C() return j.m() }\"},
+ {\"nullsig\",\"interface I { fn m() -> String } open class B { fn m() -> ?String { return null } } class C : B, I {} fn run() -> String { let i: I = C() return i.m() }\"},
+ {\"duplicate\",\"interface I {} interface I {}\"},
+ {\"twice\",\"interface I {} class C : I, I {}\"},
+ {\"self\",\"open class C : C {}\"},
+ {\"join\",\"interface I { fn m() -> Int } class A : I { override fn m() -> Int { return 1 } } class B : I { override fn m() -> Int { return 2 } } fn get(i: I) -> Int { return i.m() } fn run() -> Int { var i: I = A() if true { i = B() } return get(i) }\"},
+ {\"javaNull\",\"interface I { fn m() -> String } pub fn run(i: I) -> String { return i.m() }\"}
+ };
+ for(var c:cases){System.out.println(\"CASE \"+c[0]);try{
+ var r=compiler.getMethod(\"compile\",List.class,ji).invoke(null,List.of(source.getConstructor(String.class,String.class).newInstance(\"review.uira\",\"package review\\n\"+c[1])),j);
+ var rc=r.getClass();var ds=(List<?>)rc.getMethod(\"diags\").invoke(r);System.out.println(\"diags=\"+ds);if("'!ds.isEmpty())continue;
+ Map<String,byte[]> generated=new HashMap<>();for(Object f:(List<?>)rc.getMethod("files").invoke(r))generated.putAll((Map<String,byte[]>)emit.getMethod("emitAll",ir,Map.class,Set.class).invoke(null,f,rc.getMethod("superOf").invoke(r),rc.getMethod("interfaces").invoke(r)));
+ var gl=new Loader(generated,loader);for(String n:generated.keySet())gl.loadClass(n.replace('"'/','.')).getDeclaredMethods();
+ var main=gl.loadClass(\"review.ReviewFile\");
+ if(c[0].equals(\"javaNull\")){var it=gl.loadClass(\"review.I\");var proxy=java.lang.reflect.Proxy.newProxyInstance(gl,new Class[]{it},(p,m,a)->null);System.out.println(\"result=\"+main.getMethod(\"run\",it).invoke(null,proxy));}
+ else {try{System.out.println(\"result=\"+main.getMethod(\"run\").invoke(null));}catch(NoSuchMethodException e){System.out.println(\"loaded\");}}
+ }catch(Throwable e){while(e instanceof java.lang.reflect.InvocationTargetException)e=e.getCause();System.out.println(e);}}
+ }
+}
+\"\"\"
+fd=os.memfd_create(\"Review\")
+os.write(fd,src.encode())
+p=subprocess.run(['/home/hope/.local/jdks/25/bin/java','-XX:-UsePerfData','--class-path','build/uira-ref.jar','--source','25',f'/proc/self/fd/{fd}'],pass_fds=(fd,),capture_output=True,text=True,timeout=60)
+print(p.stdout);print(p.stderr)
+PY" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 2165ms:
+CASE inherited
+diags=[]
+java.lang.AbstractMethodError: Receiver class review.C does not define or inherit an implementation of the resolved method 'abstract int m()' of interface review.I.
+CASE conflict
+diags=[]
+java.lang.AbstractMethodError: Receiver class review.C does not define or inherit an implementation of the resolved method 'abstract java.lang.String m()' of interface review.J.
+CASE nullsig
+diags=[]
+result=null
+CASE duplicate
+diags=[Diag[code=U0207, line=2, col=16, message=`I` is already declared in package `review`, help=null, file=review.uira]]
+CASE twice
+diags=[]
+loaded
+CASE self
+diags=[Diag[code=U0230, line=2, col=16, message=class `C` would extend itself, directly or through others, help=null, file=review.uira]]
+CASE join
+diags=[]
+result=2
+CASE javaNull
+diags=[]
+result=null
+
+/proc/self/fd/3:28: warning: [unchecked] unchecked cast
+ Map<String,byte[]> generated=new HashMap<>();for(Object f:(List<?>)rc.getMethod("files").invoke(r))generated.putAll((Map<String,byte[]>)emit.getMethod("emitAll",ir,Map.class,Set.class).invoke(null,f,rc.getMethod("superOf").invoke(r),rc.getMethod("interfaces").invoke(r)));
+                                                                                                                                                                                                ^
+  required: Map<String,byte[]>
+  found:    Object
+1 warning
+
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "rg -n 'boundary|Boundary|Java.*null|non-null|override' docs/decisions/0002* docs/decisions/0008* CHARTER.md | head -65; nl -ba prototype/src/uirac/Checker.java | sed -n '588,658p'; nl -ba prototype/src/uirac/IrVerifier.java | sed -n '20,55p'; sed -n '375,440p' prototype/src/uirac/Emitter.java; git status --short; git branch --show-current" in /home/hope/Documents/projects/uira-interfaces
+ succeeded in 0ms:
+CHARTER.md:14:**Promise (one sentence):** non-null means non-null, recoverable failures are values, and Java libraries remain
+CHARTER.md:16:and stack trace, and boundary checks still run.)
+CHARTER.md:22:types promise at the Java boundary, and that absence and recoverable failures are in the types, not in conventions.
+CHARTER.md:37:- **Errors found at compile time** where statically detectable (boundary checks deliberately fail at run time), and a language that does not change meaning between tools.
+CHARTER.md:44:  makes the *boundary* safe and short.
+CHARTER.md:47:Principles of Uira, in the same spirit: smaller than Java, no hidden null, recoverable failures as explicit values, one preferred way,
+CHARTER.md:48:every Java boundary visible in the types.
+CHARTER.md:53:guarantees survive and the friction is explicit, visible in the code at the boundary.
+CHARTER.md:57:### Null and the Java boundary (F1)
+CHARTER.md:60:- Java return types of reference types: unannotated means `?T`. The nullness of type arguments, arrays and type
+CHARTER.md:66:  contract panics there and never puts null into `T`. Initialization rules keep an uninitialized non-null field from
+CHARTER.md:67:  being observed (a constructor must set every non-null field before `self` escapes).
+CHARTER.md:68:- Parameters: `T` for non-null and unknown parameters; `?T` is accepted only where the Java parameter is declared
+CHARTER.md:90:- Builders produce read-only results without claiming deep immutability. Boundary element checks stay necessary.
+CHARTER.md:104:- `String` keeps Java's UTF-16 storage (no conversion crossing the boundary). Iteration and `.chars()` give `Rune`,
+CHARTER.md:178:owner names); (2) build adversarial Java fixtures (null returns and elements, callbacks, wildcard capture, exception
+CHARTER.md:186:| M0 | The first milestone: an interop experiment; pick the compiler's language | A Java -> language -> Java fixture covering signatures, nullness, callbacks, exceptions and generics |
+CHARTER.md:188:| M2 | Boundary guarantees | Adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads |
+docs/decisions/0008-stubs.md:9:[ADR 0001](0001-boundary-guarantees.md): an unannotated Java return is `?T`. The JDK and most libraries are unannotated, so
+docs/decisions/0008-stubs.md:39:- A contract is `target [path] nullable|nonnull [override]`. The target is `return`, `param N` (from 0) or `type` (a field).
+docs/decisions/0008-stubs.md:76:  `override`: the library has to be fixed. The reading order of the stubs never changes the result.
+docs/decisions/0008-stubs.md:77:- A stub against a Java annotation: **U0401**, unless the stub says `override`: the annotation of a library can be wrong, and
+docs/decisions/0002-jvm-target-and-abi.md:19:  `Boundary` checks, nullness marker annotations, helpers for `Rune` and checked arithmetic. It has no other
+docs/decisions/0002-jvm-target-and-abi.md:53:  checks it (`Boundary.nonNull`) before using it, since Java callers can pass null.
+docs/decisions/0002-jvm-target-and-abi.md:60:  rejects null for non-null components, component-wise `equals` and `hashCode`, and a generated `toString` that
+docs/decisions/0002-jvm-target-and-abi.md:73:  named module). A Java `switch` covering every variant is exhaustive; it does not handle `null`, which stays
+docs/decisions/0002-jvm-target-and-abi.md:89:### Panics and the boundary
+docs/decisions/0002-jvm-target-and-abi.md:90:- `uira.rt.Panic extends RuntimeException`; `Boundary.nonNull(value, where)` throws `BoundaryViolation extends Panic` with
+   588	        if (viaThis && thisUnsafe(env)) {
+   589	            report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP));
+   590	            return new Ir.Lit(0, Ty.Prim.ERROR);
+   591	        }
+   592	        StringBuilder d = new StringBuilder("(");
+   593	        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
+   594	        if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+   595	        return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, false);
+   596	    }
+   597	
+   598	    /** A class: constructors (an implicit one when none is declared), methods, and the rules that tie it to its superclass. */
+   599	    private static boolean sameSignature(Module.MethodSym a, Module.MethodSym b) {
+   600	        if (!a.ret.equals(b.ret) || a.params.size() != b.params.size()) return false;
+   601	        for (int k = 0; k < a.params.size(); k++) if (!a.params.get(k).ty().equals(b.params.get(k).ty())) return false;
+   602	        return true;
+   603	    }
+   604	
+   605	    private Ir.ClassDef checkClass(Module.ClassSym cs) {
+   606	        curClass = cs;
+   607	        if (cs.iface) {
+   608	            Set<String> sigs = new HashSet<>();
+   609	            List<Ir.Fn> ms = new ArrayList<>();
+   610	            for (Module.MethodSym m : cs.methods) {
+   611	                if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+   612	                ms.add(new Ir.Fn("", m.name, withThis(cs, m.params), m.ret, List.of()));
+   613	            }
+   614	            curClass = null;
+   615	            return new Ir.ClassDef(cs.cls, "java/lang/Object", false, List.of(), List.of(), ms, List.of(), true);
+   616	        }
+   617	        Set<String> taken = new HashSet<>();            // name/arity of what the generated accessors and `java.lang.Object` already use in this hierarchy
+   618	        for (Module.ClassSym k = cs.superSym; k != null; k = k.superSym) {
+   619	            for (Module.MethodSym m : k.methods) taken.add(m.name + "/" + m.params.size());
+   620	            for (Module.FieldSym f : k.fields) if (f.pub) { taken.add(accessorName(f) + "/0"); if (f.mutable) taken.add(accessorName("set", f) + "/1"); }
+   621	        }
+   622	        Set<String> own = new HashSet<>();
+   623	        for (Module.FieldSym f : cs.fields) {
+   624	            if (!f.pub) continue;
+   625	            if (OBJECT_METHODS.contains(accessorName(f))) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + accessorName(f) + "` of `" + f.name + "` is a method of `java.lang.Object`", "rename the field"));
+   626	            for (String a : f.mutable ? List.of(accessorName(f) + "/0", accessorName("set", f) + "/1") : List.of(accessorName(f) + "/0")) {
+   627	                if (taken.contains(a) || !own.add(a)) report(Diag.at("U0207", f.ast.pos(), "the accessor `" + a.substring(0, a.indexOf('/')) + "` of `" + f.name + "` clashes with another method or accessor", "rename the field or the method"));
+   628	                own.add(a);
+   629	            }
+   630	        }
+   631	        for (Module.MethodSym m : cs.methods) {
+   632	            String key = m.name + "/" + m.params.size();
+   633	            if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
+   634	            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+   635	            else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
+   636	                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+   637	            if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
+   638	        }
+   639	        for (Module.MethodSym m : cs.methods) {
+   640	            Module.MethodSym found = cs.superSym == null ? null : cs.superSym.method(m.name, m.params.size());
+   641	            Module.MethodSym over = found != null && found.isPrivate() ? null : found;                 // a private method is not inherited, so nothing is overridden
+   642	            if (over == null) for (Module.ClassSym i : cs.ifaces) { Module.MethodSym im = i.ownMethod(m.name, m.params.size()); if (im != null) { over = im; break; } }
+   643	            if (over != null && !m.override) report(Diag.at("U0225", m.ast.pos(), "`" + m.name + "` overrides `" + over.owner.ast.name() + "." + m.name + "`", "write `override fn " + m.name + "`"));
+   644	            else if (over == null && m.override) report(Diag.at("U0226", m.ast.pos(), "`override` but no superclass method `" + m.name + "` with " + m.params.size() + " parameters"));
+   645	            else if (over != null && !sameSignature(over, m))
+   646	                report(Diag.at("U0229", m.ast.pos(), "`" + m.name + "` has another signature than `" + over.owner.ast.name() + "." + m.name + "`", "an override keeps the parameter and return types"));
+   647	        }
+   648	        for (Module.ClassSym i : cs.ifaces)                                    // every method of an interface needs a body here or in a superclass
+   649	            for (Module.MethodSym im : i.methods) {
+   650	                Module.MethodSym impl = cs.method(im.name, im.params.size());
+   651	                if (impl == null) report(Diag.at("U0232", cs.ast.pos(), "class `" + cs.ast.name() + "` does not implement `" + i.ast.name() + "." + im.name + "`", "add `override fn " + im.name + "(...)`"));
+   652	            }
+   653	        List<Ir.FieldDef> fds = cs.fields.stream().map(f -> new Ir.FieldDef(f.name, f.ty, f.pub, f.mutable)).toList();
+   654	        List<Ir.Fn> ctors = new ArrayList<>();
+   655	        if (cs.ctors.isEmpty()) ctors.add(checkInit(cs, null));
+   656	        else for (Module.CtorSym k : cs.ctors) ctors.add(checkInit(cs, k));
+   657	        List<Ir.Fn> methods = new ArrayList<>();
+   658	        for (Module.MethodSym m : cs.methods) methods.add(checkMethod(cs, m));
+    20	
+    21	    public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
+    22	
+    23	    /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
+    24	    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
+    25	
+    26	    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
+    27	        IrVerifier v = new IrVerifier(superOf, ifaceOf);
+    28	        for (Ir.Fn fn : f.fns()) v.function(f, fn);
+    29	        for (Ir.ClassDef c : f.classes()) {
+    30	            if (c.iface()) { for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m); continue; }
+    31	            for (Ir.Fn k : c.ctors()) {
+    32	                v.function(f, k);
+    33	                if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
+    34	            }
+    35	            for (Ir.Fn m : c.methods()) v.function(f, m);
+    36	        }
+    37	        return v.problems;
+    38	    }
+    39	
+    40	    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
+    41	        where = c.cls() + "." + m.name();
+    42	        if (!m.body().isEmpty()) bad("an interface method has a body");
+    43	        if (m.params().isEmpty() || !m.params().get(0).name().equals("this")) bad("an interface method has no receiver");
+    44	        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+    45	        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
+    46	        if (!c.fields().isEmpty() || !c.ctors().isEmpty()) bad("an interface has fields or constructors");
+    47	    }
+    48	
+    49	    /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
+    50	    private boolean sub(String a, String b) {
+    51	        if (b.equals("java/lang/Object")) return true;
+    52	        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
+    53	        return false;
+    54	    }
+    55	
+                if (isMain && fn.body().isEmpty()) { c.return_(); return; }       // the library refuses an empty try block
+                if (isMain) {
+                    c.trying(t -> { t.nop(); for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s, loops); },   // nop: a body of only `var x: T` emits nothing, and the library refuses an empty try block
+                            h -> h.catchingAll(k -> k.invokestatic(PANIC, "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ClassDesc.of("java.lang.Throwable"))).return_()));
+                    c.return_();
+                    return;
+                }
+                for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s, loops);
+                if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
+            });
+        });
+    }
+
+    private static void stmt(CodeBuilder c, ClassDesc self, Ir.File f, Ir.Fn fn, Ir.Stmt s, Deque<Label[]> loops) {
+        switch (s) {
+            case Ir.SetField sf -> { expr(c, self, sf.recv()); expr(c, self, sf.value()); c.putfield(ClassDesc.ofInternalName(sf.owner()), sf.name(), desc(sf.ty())); }
+            case Ir.SuperInit si -> {
+                c.aload(0);
+                for (Ir.Expr a : si.args()) expr(c, self, a);
+                c.invokespecial(ClassDesc.ofInternalName(si.cls()), "<init>", MethodTypeDesc.ofDescriptor(si.desc()));
+            }
+            case Ir.Let l -> { if (l.init() != null) { expr(c, self, l.init()); store(c, l.ty(), l.slot()); } }
+            case Ir.Assign a -> { expr(c, self, a.value()); store(c, a.ty(), a.slot()); }
+            case Ir.Break b -> c.goto_(loops.peek()[1]);
+            case Ir.Continue k -> c.goto_(loops.peek()[0]);
+            case Ir.While w -> {
+                Label top = c.newLabel(), cont = c.newLabel(), end = c.newLabel();
+                c.labelBinding(top);
+                boolean forever = w.cond() instanceof Ir.Lit l && Boolean.TRUE.equals(l.value());
+                if (!forever) cond(c, self, w.cond(), end);
+                loops.push(new Label[] { cont, end });
+                for (Ir.Stmt t : w.body()) stmt(c, self, f, fn, t, loops);
+                loops.pop();
+                c.labelBinding(cont);
+                for (Ir.Stmt t : w.step()) stmt(c, self, f, fn, t, loops);
+                c.goto_(top);
+                c.labelBinding(end);
+            }
+            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
+            case Ir.Return r -> {
+                if (r.value() == null) { c.return_(); return; }
+                expr(c, self, r.value());
+                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else c.ireturn();
+            }
+            case Ir.If i -> {
+                Label otherwise = c.newLabel(), end = c.newLabel();
+                cond(c, self, i.cond(), otherwise);
+                for (Ir.Stmt t : i.then()) stmt(c, self, f, fn, t, loops);
+                if (!i.otherwise().isEmpty()) {
+                    if (!terminates(i.then())) c.goto_(end);
+                    c.labelBinding(otherwise);
+                    for (Ir.Stmt t : i.otherwise()) stmt(c, self, f, fn, t, loops);
+                    c.labelBinding(end);
+                } else c.labelBinding(otherwise);
+            }
+        }
+    }
+
+    /** True when control cannot reach the end of the block: it ends in `return`, or in an `if` whose two branches both terminate. */
+    private static boolean terminates(List<Ir.Stmt> ss) {
+        if (ss.isEmpty()) return false;
+        return switch (ss.get(ss.size() - 1)) {
+            case Ir.Return r -> true;
+            case Ir.Break b -> true;
+            case Ir.Continue k -> true;
+            case Ir.If i -> !i.otherwise().isEmpty() && terminates(i.then()) && terminates(i.otherwise());
+?? rounds/24-codex.log
+?? rounds/24-codex.md
+?? rounds/24-prompt.md
+feat/interfaces
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**BLOCKING**
+
+1. **Interface conformance checks only name/arity, allowing incompatible implementations.** [Checker.java:648](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/Checker.java:648)
+
+   The implementation loop checks only `impl != null`; the override loop checks against just one superclass/interface method. Confirmed with freshly compiled sources:
+   
+   - `I.m() -> Int`, superclass `B.m() -> String`, and `class C : B, I {}` compile without diagnostics. Calling `m` through `I` throws `AbstractMethodError`.
+   - `I.m() -> Int`, `J.m() -> String`, and `C : I, J` implementing only the `Int` version also compile. Calling through `J` throws `AbstractMethodError`.
+   - An inherited `m() -> ?String` satisfies `I.m() -> String`, allowing null into a non-null result.
+
+   Validate the implementation’s full signature, including nullability, against **every** interface obligation, including inherited implementations.
+
+2. **Java implementations can return null through non-null interface methods without a boundary check.** [Checker.java:595](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/Checker.java:595)
+
+   Interface calls always set `checked=false`. Confirmed using a Java proxy implementing:
+   ```uira
+   interface I { fn m() -> String }
+   pub fn run(i: I) -> String { return i.m() }
+   ```
+   When the Java implementation returns null, `run` returns null without `BoundaryViolation`. Non-null reference results from interface dispatch need boundary validation.
+
+**NON-BLOCKING**
+
+- **Interface IR validation misses class-level invariants for empty interfaces.** [IrVerifier.java:30](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/IrVerifier.java:30) checks fields/constructors only inside the per-method validator. An interface with zero methods therefore bypasses those checks. Move those checks outside the method loop. Receiver validation also checks the name `this` without requiring its type to match the interface.
+
+Validation used an in-memory build and class loader; no files were written. Duplicate interface declarations produced U0207; repeated implementation (`C : I, I`) loaded successfully; self-extension produced U0230. A branch join between two implementations passed JVM verification and interface dispatch on JDK 25. No crash, hang, or invalid-bytecode failure was reproduced in those probes; Java 21 execution was not tested.
+hook: Stop
+hook: Stop Completed
+tokens used
+47,705
+**BLOCKING**
+
+1. **Interface conformance checks only name/arity, allowing incompatible implementations.** [Checker.java:648](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/Checker.java:648)
+
+   The implementation loop checks only `impl != null`; the override loop checks against just one superclass/interface method. Confirmed with freshly compiled sources:
+   
+   - `I.m() -> Int`, superclass `B.m() -> String`, and `class C : B, I {}` compile without diagnostics. Calling `m` through `I` throws `AbstractMethodError`.
+   - `I.m() -> Int`, `J.m() -> String`, and `C : I, J` implementing only the `Int` version also compile. Calling through `J` throws `AbstractMethodError`.
+   - An inherited `m() -> ?String` satisfies `I.m() -> String`, allowing null into a non-null result.
+
+   Validate the implementation’s full signature, including nullability, against **every** interface obligation, including inherited implementations.
+
+2. **Java implementations can return null through non-null interface methods without a boundary check.** [Checker.java:595](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/Checker.java:595)
+
+   Interface calls always set `checked=false`. Confirmed using a Java proxy implementing:
+   ```uira
+   interface I { fn m() -> String }
+   pub fn run(i: I) -> String { return i.m() }
+   ```
+   When the Java implementation returns null, `run` returns null without `BoundaryViolation`. Non-null reference results from interface dispatch need boundary validation.
+
+**NON-BLOCKING**
+
+- **Interface IR validation misses class-level invariants for empty interfaces.** [IrVerifier.java:30](/home/hope/Documents/projects/uira-interfaces/prototype/src/uirac/IrVerifier.java:30) checks fields/constructors only inside the per-method validator. An interface with zero methods therefore bypasses those checks. Move those checks outside the method loop. Receiver validation also checks the name `this` without requiring its type to match the interface.
+
+Validation used an in-memory build and class loader; no files were written. Duplicate interface declarations produced U0207; repeated implementation (`C : I, I`) loaded successfully; self-extension produced U0230. A branch join between two implementations passed JVM verification and interface dispatch on JDK 25. No crash, hang, or invalid-bytecode failure was reproduced in those probes; Java 21 execution was not tested.

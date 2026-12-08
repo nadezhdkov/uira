@@ -35,6 +35,24 @@ public final class ClassCaller {
         catch (uira.rt.BoundaryViolation e) { that(e.getMessage().contains("<init>(name)"), "the constructor rejects null: " + e.getMessage()); }
         try { d.setNick(null); that(true, "a nullable setter takes null"); } catch (RuntimeException e) { that(false, "nullable setter threw " + e); }
         try { zoo.Animal.class.getMethod("describe").invoke(null); } catch (NullPointerException e) { that(true, "an instance method is not static"); }
+        that(zoo.Named.class.isInterface() && java.lang.reflect.Modifier.isAbstract(zoo.Named.class.getModifiers()), "an interface is a Java interface");
+        that(zoo.Pet.class.getInterfaces().length == 1 && zoo.Pet.class.getInterfaces()[0] == zoo.Named.class, "a class lists its interfaces");
+        that(app.MainFile.titleOf(app.MainFile.pet()).equals("Pet"), "a Uira function calls an interface method");
+        zoo.Named javaNamed = new zoo.Named() {
+            public String title() { return "from Java"; }
+            public String rename(String to) { return to; }
+        };
+        that(app.MainFile.titleOf(javaNamed).equals("from Java"), "a Java class implements a Uira interface and Uira calls it");
+        try { zoo.Named.class.getMethod("title").invoke(javaNamed); that(true, "reflection reaches an interface method"); } catch (ReflectiveOperationException e) { that(false, "invoke " + e); }
+        that(zoo.Named.class.getMethod("title").getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface method result");
+        that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedReturnType().getAnnotations()[0].annotationType().getName().equals("uira.rt.Nullable"), "@Nullable on a nullable result");
+        that(zoo.Named.class.getMethod("rename", String.class).getAnnotatedParameterTypes()[0].getAnnotations()[0].annotationType().getName().equals("uira.rt.NonNull"), "@NonNull on an interface parameter");
+        zoo.Named bad = new zoo.Named() {
+            public String title() { return null; }
+            public String rename(String to) { return null; }
+        };
+        try { app.MainFile.titleOf(bad); that(false, "null from a Java implementation"); }
+        catch (uira.rt.BoundaryViolation e) { that(true, "a Java implementation returning null is caught at the interface call"); }
         System.out.println("ClassCaller: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);
     }

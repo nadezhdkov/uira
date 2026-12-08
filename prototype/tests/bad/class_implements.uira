@@ -1,2 +1,0 @@
-package bad
-class A : B, C {}

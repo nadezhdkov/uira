@@ -183,21 +183,23 @@ public final class Parser {
         while (!peek().kind.equals("eof")) {
             if (is("record")) records.add(record());
             else if (is("enum")) enums.add(enumDecl());
-            else if (is("class") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
-            else if (is("interface")) throw new ParseError(Diag.at("U0901", peek().pos, "`interface` is not supported yet", "it comes right after classes (M1 plan, PR 9b)"));
+            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
             else fns.add(fn());
         }
         return new File(pkg, imports, fns, records, enums, classes);
     }
 
     private ClassDecl classDecl() {
-        boolean open = accept("open");
-        Tok kw = expect("class");
+        boolean iface = is("interface");
+        boolean open = !iface && accept("open");
+        Tok kw = iface ? expect("interface") : expect("class");
         Tok name = ident();
         String superName = null; Pos superPos = null;
+        List<Ref> ifaces = new ArrayList<>();
         if (accept(":")) {
+            if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
             Tok s = ident(); superName = s.text; superPos = s.pos;
-            if (is(",")) throw new ParseError(Diag.at("U0901", peek().pos, "a class implementing interfaces is not supported yet", "interfaces come right after classes (M1 plan, PR 9b)"));
+            while (accept(",")) { Tok n = ident(); ifaces.add(new Ref(n.pos, n.text)); }
         }
         expect("{");
         List<FieldDecl> fields = new ArrayList<>();
@@ -211,6 +213,8 @@ public final class Parser {
                 String m = toks.get(i++).text;
                 if (m.equals("override")) override = true; else vis = m;
             }
+            if (iface && !is("fn")) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`fn name(...) -> T`): fields and `init` are not supported in interfaces"));
+            if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
             if (is("var") || is("let")) {
                 boolean mutable = toks.get(i++).text.equals("var");
                 Tok fname = ident();
@@ -232,11 +236,12 @@ public final class Parser {
                 while (!is(")")) { Tok pn = ident(); expect(":"); ps.add(new Param(pn.pos, pn.text, type())); if (!accept(",")) break; }
                 expect(")");
                 TypeRef ret = accept("->") ? type() : null;
-                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, block()));
+                if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
+                methods.add(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()));
             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
         }
         expect("}");
-        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods);
+        return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
     }
 
     private EnumDecl enumDecl() {

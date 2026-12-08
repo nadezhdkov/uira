@@ -26,10 +26,12 @@ public final class Emitter {
     private static ClassFile CF = ClassFile.of();
 
     /** Every class of a file: its file class, its records, enums and classes, by internal name. `superOf` is the hierarchy of the whole program. */
-    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) {
+    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf) { return emitAll(f, superOf, Set.of()); }
+
+    public static Map<String, byte[]> emitAll(Ir.File f, Map<String, String> superOf, Set<String> interfaces) {
         Map<ClassDesc, ClassDesc> supers = new HashMap<>();
         for (var e : superOf.entrySet()) supers.put(ClassDesc.ofInternalName(e.getKey()), ClassDesc.ofInternalName(e.getValue()));
-        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(List.of(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
+        CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.of(interfaces.stream().map(ClassDesc::ofInternalName).toList(), supers).orElse(ClassHierarchyResolver.defaultResolver())));
         return emitAll(f);
     }
 
@@ -54,8 +56,23 @@ public final class Emitter {
      */
     private static byte[] emitClass(Ir.ClassDef cd, Ir.File f) {
         ClassDesc self = ClassDesc.ofInternalName(cd.cls()), sup = ClassDesc.ofInternalName(cd.superCls());
+        if (cd.iface()) return CF.build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
+            cb.withSuperclass(sup);
+            for (Ir.Fn m : cd.methods()) {
+                List<Ir.Param> ps = m.params().subList(1, m.params().size());
+                cb.withMethod(m.name(), MethodTypeDesc.of(desc(m.ret()), ps.stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new)), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> {
+                    List<TypeAnnotation> marks = new ArrayList<>();
+                    if (m.ret() instanceof Ty.Ref) marks.add(mark(m.ret(), TargetInfo.ofMethodReturn()));
+                    for (int k = 0; k < ps.size(); k++) if (ps.get(k).ty() instanceof Ty.Ref) marks.add(mark(ps.get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+                    if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+                });
+            }
+        });
         return CF.build(self, cb -> {
             cb.withVersion(65, 0);
+            cb.withInterfaceSymbols(cd.ifaces().stream().map(ClassDesc::ofInternalName).toList());
             if (cd.open()) cb.withFlags(AccessFlag.PUBLIC, AccessFlag.SUPER); else cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(sup);
             for (Ir.FieldDef fd : cd.fields()) {

@@ -1,0 +1,10 @@
+package bad
+interface I {
+    fn m() -> Int
+}
+fn f(i: I) -> Int {
+    return i.m()
+}
+fn g() -> Int {
+    return f(1)
+}

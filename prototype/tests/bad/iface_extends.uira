@@ -1,0 +1,5 @@
+package bad
+interface A {
+}
+interface B : A {
+}

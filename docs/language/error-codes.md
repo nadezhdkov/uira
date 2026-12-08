@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0301, U0304, U0305, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -43,6 +43,9 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0304 | A member is read from a `?T` (it can be null) |
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0404 | A Java class cannot be read, or is not on the classpath |
+| U0233 | An interface is built like a class (`I()`) |
+| U0232 | A class does not implement a method of an interface it names |
+| U0231 | A class names a class after the first position of its supertypes (only interfaces may follow) |
 | U0230 | A class extends itself, directly or through others |
 | U0229 | An `override` has another signature than the method it overrides |
 | U0228 | A private field or method used outside its class |

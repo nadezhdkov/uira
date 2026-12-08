@@ -26,8 +26,8 @@ checks; parser changes carry truncation tests (cut every program at every charac
 | 6 | Control flow and definite assignment | done: `var`, assignment, `while`, `for i in a..b`, `break`, `continue`, `var x: T` assigned later with definite assignment; narrowing is forgotten when a name is assigned |
 | 7 | Records | done: `record P(x: Int, ...)`, `P(1, 2)` without `new`, `p.x`, structural `==`, `toString` as Java's, real Java records (pattern matching, reflection, nullness markers, a null guard in the constructor). No `Map` key use yet (needs generics), no `copy`/destructuring |
 | 8 | Sealed enums with data and exhaustive `match` | done: `enum` with payloads, `Shape.Circle(2)` / `Shape.Empty`, `match` as an expression with exhaustiveness (U0212), sealed classes Java can `switch` over exhaustively. Patterns are one level (binders or `_`); `if`-expressions, arrays and `for x in xs` of the corpus case are later |
-| 9a | Classes, constructors and methods | in review: final by default, `open`, `init`, fields, methods, `override`, definite initialization, visibility, Java calls |
-| 9b | Interfaces | `interface`, classes implementing them; the corpus case `classes` |
+| 9a | Classes, constructors and methods | done: final by default, `open`, `init`, fields, methods, `override`, definite initialization, visibility, Java calls |
+| 9b | Interfaces | in review: `interface` with abstract methods, `class C : Base, I1, I2`, Java interop both ways; the corpus case `classes` passes. Default methods, interface inheritance and Java interfaces come later |
 | 10 | Annotation foundation | resolution, targets, retention, parameter and type-use emission, record propagation |
 | 11 | CLI and the M1 gate | multi-file compile and run, deterministic diagnostics, Java 21 verification |
 

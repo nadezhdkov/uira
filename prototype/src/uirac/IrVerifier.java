@@ -14,16 +14,25 @@ public final class IrVerifier {
     private String where = "";
 
     private final Map<String, String> superOf;        // the direct superclass of every class of the program
+    private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
 
-    private IrVerifier(Map<String, String> superOf) { this.superOf = superOf; }
+    private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
 
     public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
 
     /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
-    public static List<String> verify(Ir.File f, Map<String, String> superOf) {
-        IrVerifier v = new IrVerifier(superOf);
+    public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
+
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
+        IrVerifier v = new IrVerifier(superOf, ifaceOf);
         for (Ir.Fn fn : f.fns()) v.function(f, fn);
         for (Ir.ClassDef c : f.classes()) {
+            if (c.iface()) {
+                v.where = c.cls();
+                if (!c.fields().isEmpty() || !c.ctors().isEmpty()) v.bad("an interface has fields or constructors");
+                for (Ir.Fn m : c.methods()) v.interfaceMethod(c, m);
+                continue;
+            }
             for (Ir.Fn k : c.ctors()) {
                 v.function(f, k);
                 if (k.body().isEmpty() || !(k.body().get(0) instanceof Ir.SuperInit si) || !si.cls().equals(c.superCls())) v.problems.add(c.cls() + ".<init>: the first statement is not `super(...)` of " + c.superCls());
@@ -33,10 +42,18 @@ public final class IrVerifier {
         return v.problems;
     }
 
+    private void interfaceMethod(Ir.ClassDef c, Ir.Fn m) {
+        where = c.cls() + "." + m.name();
+        if (!m.body().isEmpty()) bad("an interface method has a body");
+        if (m.params().isEmpty() || !m.params().get(0).name().equals("this") || !m.params().get(0).ty().equals(new Ty.Ref(c.cls(), false))) bad("an interface method has no receiver of the interface type");
+        for (Ir.Param p : m.params()) if (p.ty() == Ty.Prim.UNIT || p.ty() == Ty.Prim.NULL || p.ty() == Ty.Prim.ERROR) bad("parameter `" + p.name() + "` has type " + p.ty().show());
+        if (m.ret() == Ty.Prim.NULL || m.ret() == Ty.Prim.ERROR) bad("return type " + m.ret().show());
+    }
+
     /** Is `a` the class `b`, a subclass of it, or is `b` Object? */
     private boolean sub(String a, String b) {
         if (b.equals("java/lang/Object")) return true;
-        for (String c = a; c != null; c = superOf.get(c)) if (c.equals(b)) return true;
+        for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
         return false;
     }
 

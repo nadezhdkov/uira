@@ -1,0 +1,8 @@
+package bad
+interface I {
+    fn m() -> Int
+}
+class C {}
+fn f() -> I {
+    return C()
+}

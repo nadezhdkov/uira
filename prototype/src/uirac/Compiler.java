@@ -5,7 +5,7 @@ import java.util.*;
 /** One compilation: every source file of the program, parsed, declared, resolved, checked. */
 public final class Compiler {
     public record Source(String name, String text) {}
-    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf) {}
+    public record Result(List<Ir.File> files, List<Diag> diags, Map<String, String> superOf, Map<String, List<String>> ifaces, Set<String> interfaces) {}
 
     private Compiler() {}
 
@@ -56,11 +56,11 @@ public final class Compiler {
         // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
         if (diags.isEmpty())
             for (Ir.File f : files)
-                for (String p : IrVerifier.verify(f, module.superOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
+                for (String p : IrVerifier.verify(f, module.superOf(), module.interfacesOf())) diags.add(new Diag("U0999", 0, 0, "internal compiler error: invalid IR: " + p, "this is a bug in uirac, please report it"));
         diags.addAll(java.diags);
         List<String> order = sources.stream().map(Source::name).toList();
         diags.sort(Comparator.comparingInt((Diag d) -> d.file() == null ? -1 : order.indexOf(d.file()))
                 .thenComparingInt(Diag::line).thenComparingInt(Diag::col).thenComparing(Diag::code));
-        return new Result(files, diags, module.superOf());
+        return new Result(files, diags, module.superOf(), module.interfacesOf(), module.interfaceNames());
     }
 }

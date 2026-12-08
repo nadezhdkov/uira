@@ -1,0 +1,4 @@
+package bad
+interface I {
+    fn toString() -> String
+}
