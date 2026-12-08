@@ -1,0 +1,619 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hope/Documents/projects/jvm-lang-design/rounds
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a253a1-8092-7692-a042-906a786438af
+--------
+user
+Round 6, from Claude. The owner chose the name **Uira** (`uira`, `.uira`; from Tupi "uirá", bird) and asked us to learn
+from Kof's identity text. I applied both. Read /home/hope/Documents/projects/jvm-lang-design/CHARTER.md (now draft 2 with
+section 1b "What we take from Kof"), NAMES.md, and docs/ (README.md, 01-purpose.md, 02-tour.md, decisions/0001-0006).
+
+Kof's text, summarised: one identity paragraph; "not a transpiler" (own frontend, type system, IR, backends, bytecode
+directly); "complexity should be solved by the language when it can be"; the platform (compiler+runtime+stdlib)
+absorbs HTTP/ORM/DI/serialization; one frontend, several targets (JVM, native, script, web); "human first, boilerplate
+is not a feature": `class User(String name, String email)` replaces 15 lines of Java.
+
+Please do a final review of the whole package as a hostile but fair editor:
+1. Section 1b: is anything we "take" or "do not take" from Kof wrong, unfair or contradicting the rest of the charter?
+   Is there an idea in Kof's text we dismissed that we should reconsider (e.g. an own IR from day one)?
+2. Does the tour in docs/02-tour.md match every frozen decision? List each line that does not (syntax, coercion,
+   visibility, patterns, strings). Give corrected lines.
+3. Do the six ADRs say anything the charter contradicts, or leave a blocking hole for M0? One line each.
+4. Check the name: any problem with `.uira` (file association, tooling), the CLI `uira`, or the pronunciation line
+   for English speakers? Suggest the exact one-line pronunciation note for the README.
+5. What are the 5 concrete first tasks for M0, in order, each with a one-line acceptance test? (Interop experiment:
+   decide which JVM tooling to emit bytecode with, a Java fixture, a stub file format sketch.)
+6. Anything the owner must still decide? Say "nothing" if there is nothing.
+
+Max ~700 words.
+
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll check the updated charter, tour, and ADRs against one another, then review the naming guidance and M0 tasks.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc 'pwd && rg --files /home/hope/Documents/projects/jvm-lang-design/docs && cat /home/hope/Documents/projects/jvm-lang-design/CHARTER.md /home/hope/Documents/projects/jvm-lang-design/NAMES.md' in /home/hope/Documents/projects/jvm-lang-design/rounds
+ succeeded in 0ms:
+/home/hope/Documents/projects/jvm-lang-design/rounds
+/home/hope/Documents/projects/jvm-lang-design/docs/01-purpose.md
+/home/hope/Documents/projects/jvm-lang-design/docs/README.md
+/home/hope/Documents/projects/jvm-lang-design/docs/02-tour.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0002-jvm-target-and-abi.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0006-collections.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0005-numeric-semantics.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0004-visibility.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0003-results-and-success-injection.md
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0001-boundary-guarantees.md
+# Charter (draft 2)
+
+Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: written by
+Claude after five rounds with Codex (`rounds/`). Nothing is implemented. Decisions are **agreed** by both unless
+marked **PROVISIONAL** (proposed by one side, accepted by the other, but to be confirmed by the M0 experiment) or
+**OPEN**. The formatter and the ADR habit come from the owner's other language, Harpia.
+
+## 1. Vision
+
+A small language for the JVM for backend services. A programmer who knows Java can read it in a day; a team can
+write a service with it without null surprises, with recoverable failures as values, and with direct Java interop
+within documented limits.
+
+**Promise (one sentence):** non-null means non-null, recoverable failures are values, and Java libraries remain
+directly usable within documented limits. (Panics, reflection and framework magic stay outside the promise.)
+
+Design budgets, as pressure rather than guarantees: the normative core fits in about 40 pages, at most about 35
+keywords, one preferred way to write each common thing.
+
+It is not a Kotlin clone. Where it looks like Kotlin it is because the JVM asks for it. The difference is what the
+types promise at the Java boundary, and that absence and recoverable failures are in the types, not in conventions.
+
+## 1b. What we take from Kof, and what we do not
+
+Kof (github.com/KofLang/Kof4j) states its identity in a few lines, a principle list and a pipeline diagram. We copy the
+*form*: one paragraph of identity, a short list of principles, honest status.
+
+Taken:
+- **Human first.** A declaration says the intention without ceremony: `record User(name: String, email: String)` is the
+  whole class. Less code must not mean less capability.
+- **Compile directly.** No Java source and no `javac` in between: source, checker, own IR, bytecode.
+- **No needless magic.** An abstraction is good if it removes real complexity, bad if it only hides it.
+- **Errors found at compile time**, and a language that does not change meaning between tools.
+
+Not taken, on purpose:
+- **Several backends** (JVM, native, script, web). One backend until the language is proven; the IR is designed so a
+  second backend is possible, not promised.
+- **"The platform solves HTTP, ORM, DI and serialization."** That makes the language a framework and the runtime a
+  moving target. Uira uses the Java ecosystem for those; the language only makes the *boundary* safe and short.
+- **"Drastically reduce complexity"** as a claim. Our promises are the three in section 1, each testable.
+
+Principles of Uira, in the same spirit: smaller than Java, no hidden null, no hidden failure, one preferred way,
+every Java boundary visible in the types.
+
+## 2. Principle
+
+**Java compatibility without weakening our own type guarantees.** When Java's semantics conflict with ours, our
+guarantees survive and the friction is explicit, visible in the code at the boundary.
+
+## 3. Frozen decisions
+
+### Null and the Java boundary (F1)
+- `T` is never null in our code; `?T` is a `T` or `none`. No implicit conversion from `?T` to `T`.
+- On the JVM a `?T` of a reference type is the reference itself, with no option wrapper; a `?Int` is boxed.
+- Java return types of reference types: unannotated means `?T`. The nullness of type arguments, arrays and type
+  variables is specified separately (ADR 0001). Recognised nullness annotations (JSpecify, JetBrains and others) and
+  **stub files** shipped with the compiler refine them. Stubs are versioned with the library they describe; two
+  contracts that disagree are a diagnostic.
+- Annotations and stubs are compile-time contracts. Values arriving from Java as `T` are **checked at every
+  foreign-backed read and every Java-callable entry** (returns, fields, callbacks, array and generic reads); a broken
+  contract panics there and never puts null into `T`. Initialization rules keep an uninitialized non-null field from
+  being observed (a constructor must set every non-null field before `self` escapes).
+- Parameters: `T` for non-null and unknown parameters; `?T` is accepted only where the Java parameter is declared
+  nullable.
+- `x.expect("why")` turns `?T` into `T` or panics with the reason.
+- Patterns: `some(x)` and `none`. A `?T` is not an allocated wrapper object.
+
+### Errors (F1)
+- Java exceptions are not wrapped automatically. An exception that escapes is a panic: it keeps its identity and
+  stack trace. There are no `throws` clauses and no checked-exception effects.
+- `try[E] expr` evaluates `expr` and catches `E` and its subclasses, giving `Result[T, E]`; other exceptions
+  propagate. `E` must be a throwable class testable at run time (not an erased type parameter). Write `(try[E] expr)?` to catch and propagate; postfix `?` binds tighter than prefix `try`.
+- `Result[T, E]` is the foundation; `!T` is shorthand for `Result[T, Throwable]`. `?` on a result propagates when the
+  error type is a subtype of the function's error type. No implicit error conversions.
+- **Success injection (PROVISIONAL, confirmed in M1):** at return, tail and argument positions, where a `Result[T, E]` is expected, a `T` is
+  accepted and wrapped once. Ordinary assignability is tried first; nothing is wrapped recursively; when the success
+  payload is itself a `Result`, write `Result.Ok(...)`. `fail(e)` builds the error. `T` to `?T` is ordinary widening.
+- `return` is an expression of bottom type and `??` is lazy: `let id = s.toLongOrNull() ?? return fail(...)`.
+
+### Collections (F2)
+- `[T]` / `List[T]`, `Map[K, V]`, `Set[T]` are **read-only views**, not immutable snapshots.
+- `MutList`, `MutMap`, `MutSet` are the `java.util` types (`List`, `Map`, `Set` interfaces, with `ArrayList`, `LinkedHashMap`,
+  `LinkedHashSet` as the default factories): no conversion on Java calls. `let` fixes the binding only. Whether a
+  read-only view may be passed to a Java parameter that mutates it is decided in ADR 0006.
+- Builders produce read-only results without claiming deep immutability. Boundary element checks stay necessary.
+- Persistent collections are a future library, not the default.
+
+### Interop first (F3)
+- Milestone one is bidirectional interop: our code calls Java and Java calls ours. The compiler's implementation
+  language is chosen after that experiment (candidates: Kotlin, Java, Rust).
+- We guarantee predictable mappings and explicit adapters, not identical ergonomics in both directions.
+
+### Numbers and text
+- `Int` is 32-bit; `Long`, `Short`, `Byte` map exactly to the JVM primitives; `Char` is a UTF-16 unit and exists
+  for interop. `Float` and `Double`. `Decimal` is a library type.
+- Widening is implicit and lossless; narrowing is checked. A conversion and operator table (integers apart from
+  floating point, literal typing, integer division overflow, Java overload selection) is ADR 0005. Arithmetic panics on overflow; `+%`, `-%`, `*%` wrap, at
+  every width. Division by zero always panics.
+- `String` keeps Java's UTF-16 storage (no conversion crossing the boundary). Iteration and `.chars()` give `Rune`,
+  a Unicode scalar value; an unpaired surrogate gives U+FFFD, with a strict decoder that returns an error. Passing a
+  `Rune` to a Java `char` is a checked conversion. Graphemes are a library.
+- Strings: `"hello {name}"` interpolates; `\{` escapes; `r"..."` is raw; `"""..."""` is multi-line and
+  interpolated; `r"""..."""` is multi-line and raw. Indentation rules of multi-line strings: **OPEN**.
+
+### Types and data
+- Braces; a newline ends a complete statement unless inside parentheses or brackets, or after a token that needs
+  continuation (binary operators go at the end of the line). No semicolons.
+- `let` immutable binding, `var` mutable. Local type inference.
+- `record` (components public and read-only; equality compares components and enums compare variant and payload,
+  with matching hashes: a Java collection inside contributes content equality, so mutating it changes the hash, and
+  generated `toString` guards against cycles; ordinary JVM objects, no promise of flat storage).
+- `enum` with data: a closed sum type, exhaustive `match`; payloadless variants take no parentheses. Variants are
+  qualified, or imported explicitly; no contextual lookup in v1.
+- `interface`, `class` (final by default, `open` explicit; mutable fields; explicit constructors; annotation
+  placement). A framework's no-arg-constructor needs are met by explicit constructors; there is no `lateinit`.
+- Generics use JVM erasure, no reified generics in v1; declaration-site variance `out` / `in`; mutable collections are
+  invariant; Java wildcards are imported as projections.
+- Types in brackets: `List[T]`, `Map[K, V]`; `[T]` is sugar for a read-only list. A bracket application in an
+  expression (`f[Int](x)` or `xs[i](x)`) is a neutral node that the checker resolves; an ambiguous one is an error and
+  parentheses force the value reading. The explicit type-application spelling for real collisions: **OPEN**.
+- Named and default arguments for our functions (defaults evaluate at call time when omitted). No user-declared
+  overloads, except the distinct inherited Java signatures a class needs to implement; Java overloads are called
+  positionally.
+- No implicit tuples in `match` arms; tuple types, expressions and destructuring are deferred (records instead).
+- Extension functions are deferred.
+- `@Annotation(args)` with explicit targets when ambiguous (`@field:Name("id")`, on record components, getters,
+  parameters). Framework discovery is not automatic. A file `orders.uira` in package `shop` emits the class
+  `shop.OrdersFile` with public functions as static methods; method-target annotations go on those methods; class-target
+  annotations need an explicit file-owner target. Frameworks that need instance methods use a class.
+
+### Visibility
+- Two words: `pub` and `private`.
+- A **module is a build artifact** (compilation unit), not a package folder, so moving a file between packages does
+  not change who can access it. Packages are namespaces. **PROVISIONAL:** the JVM cannot enforce artifact-wide
+  visibility, so module-internal members are emitted public with a compiler-only marker, and the compiler enforces
+  the rule at compile time (ADR 0004).
+
+| Declaration | Default | Explicit |
+|---|---|---|
+| Top-level declaration | module-internal | `pub`; `private` = file-local |
+| Record component | public, read-only | none in v1 |
+| Class field | private to its class | `pub` |
+| Concrete method | module-internal | `pub` or `private` |
+| Interface requirement | public | none |
+
+Visibility is capped by the containing type. Constructors follow concrete methods.
+
+### Concurrency
+- Ordinary blocking code on virtual threads (Java 21+, **PROVISIONAL**). No new keywords in v1.
+- Structured task scopes are a **library API**: children cannot outlive the scope, a failing child requests
+  cancellation of its siblings, scope exit waits for its children, cancellation is cooperative. No promise of race
+  freedom: locks, atomics and queues come from Java. Channels and mutex wrappers come later.
+
+### Build and tooling
+- A standalone compiler CLI that takes sources and a resolved classpath, plus a thin Gradle plugin. Gradle handles
+  dependencies and packaging; no manifest, resolver or Maven plugin of our own in v1.
+- A formatter that aligns code automatically, error codes with help text, tests with every feature and short
+  decision records (ADRs): carried over from Harpia.
+
+## 4. Non-goals for v1
+
+Persistent collections by default; tuples; extensions; reified generics; macros; user overloads; implicit error
+conversions; checked-exception effects; automatic exception wrapping; deep immutability; race-freedom guarantees;
+concurrency keywords; native or JS targets; a package manager; universal framework compatibility; compatibility
+with arbitrary Java reflection or bytecode generation.
+
+## 5. Milestones
+
+Before M0 starts: a provisional JVM target, the emitted ABI, primitive boxing rules, the `Result` representation and
+wildcard capture are written down (ADRs 0002 and 0003).
+
+| | Content | Acceptance |
+|---|---|---|
+| M0 | The first milestone: an interop experiment; pick the compiler's language | A Java -> language -> Java fixture covering signatures, nullness, callbacks, exceptions and generics |
+| M1 | Executable core | The CLI compiles multi-file programs with control flow, records, enums, classes and checked arithmetic; positive and negative tests pass |
+| M2 | Boundary guarantees | Adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads |
+| M3 | Backend integration | A Gradle-built HTTP service uses a published Java web framework, a database library, annotations and typed recovery; Java tests consume its API |
+| M4 | v1 readiness | Published compiler and plugin reproduce that service from a clean checkout; the specification and the conformance suite agree |
+
+## 6. Open questions
+
+1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
+2. Compiler implementation language (decided by M0).
+3. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
+   compiler-generated reader per record; decided with annotations in a later ADR.
+
+Settled in round 5 and written into the sections above: explicit type application `f::[T](x)` as the rare escape,
+multi-line string indentation, `private` as file-local, the class that holds top-level functions, equality and
+`Decimal` (wraps `BigDecimal`, exact `+ - *`, division needs explicit precision and rounding, scale-insensitive
+equality).
+
+### Multi-line strings
+
+`"""` strings: a block form begins with a newline after the opening delimiter; the newline next to each delimiter is
+removed; the exact whitespace prefix of the closing delimiter is stripped from every line; a non-blank line without
+that prefix is an error.
+# Names (first pass)
+
+Codex proposed six words; a quick web search (standard mode, not exhaustive) found no JVM language with these names.
+This is not a clearance: a trademark and package-registry check is still needed.
+
+| Name | CLI | Ext | Notes from the search |
+|---|---|---|---|
+| Sabiá | `sabia` | `.sab` | Brazilian national bird. No language found, but `Sabiá` is also the name of a well-known Brazilian LLM family, which will crowd the search results. |
+| Tico | `tico` | `.tico` | A hobby language `ghsoares/Tico` exists (TypeScript, dynamic). |
+| Garça | `garca` | `.gar` | Nothing found. The accent is awkward for tooling and for English speakers. |
+| Prumo | `prumo` | `.pru` | Nothing found. "Plumb line": correctness. |
+| Claro | `claro` | `.clr` | Nothing found, but it is a large telecom brand in Brazil. |
+| Rumo | `rumo` | `.rum` | Nothing found, but it is also a large Brazilian logistics company. |
+
+**Decision (owner, 2026-12-08): Uira** (`uira`, `.uira`). From Tupi *uirá*, "bird": short, Brazilian, and a family
+resemblance to Harpia without sharing its name. Not `.ui`, which Qt Designer already uses. English speakers may say
+"WEE-ra"; the README says "ui-RÁ". Closest names in searches: `uiua` (an array language) and `UIR` (a bytecode format).
+Prumo (plumb line) was the previous recommendation; Harpyja was rejected because it is too close to Harpia.
+
+Still to do: GitHub, Maven Central, trademark and domain checks, and saying it aloud in English.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/usr/bin/bash -lc "for f in /home/hope/Documents/projects/jvm-lang-design/docs/*.md /home/hope/Documents/projects/jvm-lang-design/docs/decisions/*.md; do printf '\\n%s\\n' \""'$f"; nl -ba "$f"; done' in /home/hope/Documents/projects/jvm-lang-design/rounds
+ succeeded in 0ms:
+
+/home/hope/Documents/projects/jvm-lang-design/docs/01-purpose.md
+     1	# 1. Purpose, guarantees, limitations
+     2	
+     3	Uira is a small language for the JVM for backend services.
+     4	
+     5	## What it promises
+     6	- **Non-null means non-null.** A `T` is never null in Uira code. Absence is `?T`.
+     7	- **Recoverable failures are values.** A function that can fail says so in its type: `Result[T, E]`, or `!T`.
+     8	- **Java libraries stay usable.** Any Java library can be called and Java can call Uira, within the limits below.
+     9	
+    10	## What it does not promise
+    11	- It does not stop panics: an unexpected Java exception, a broken Java contract, an overflow, an index out of range.
+    12	- It does not make collections deeply immutable, nor free your program from data races.
+    13	- It does not make every Java feature look native: reflection-heavy frameworks may need explicit annotations,
+    14	  stubs or a class instead of a top-level function.
+    15	- Module-internal visibility is enforced by the compiler, not by the JVM.
+    16	
+    17	## What is in v1 and what is not
+    18	In: records, data enums with exhaustive `match`, classes and interfaces, generics by erasure, `?T`, `Result`,
+    19	read-only and mutable collections, named and default arguments, annotations, virtual-thread scopes as a library.
+    20	Not in: tuples, extension functions, user overloads, macros, reified generics, a package manager, native or
+    21	JavaScript targets.
+    22	
+    23	## Status
+    24	Design only. See [README.md](README.md).
+
+/home/hope/Documents/projects/jvm-lang-design/docs/02-tour.md
+     1	# 2. A tour in one service
+     2	
+     3	The syntax below is the current proposal, not a working program.
+     4	
+     5	```uira
+     6	package shop
+     7	
+     8	import java.sql.SQLException
+     9	import shop.db.Db
+    10	
+    11	record Order(id: Long, customer: String, total: Decimal)
+    12	
+    13	enum Lookup {
+    14	    Found(order: Order)
+    15	    Missing
+    16	    Invalid(reason: String)
+    17	}
+    18	
+    19	fn find(db: Db, raw: String) -> !Lookup {
+    20	    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    21	    let order = (try[SQLException] db.find(id))?      // Java returns Order or null, so db.find gives ?Order
+    22	    match order {
+    23	        some(o) => Lookup.Found(o)                    // a Lookup becomes Result.Ok(Lookup) by itself
+    24	        none    => Lookup.Missing
+    25	    }
+    26	}
+    27	
+    28	@Route("GET", r"/orders/{id}")
+    29	pub fn getOrder(req: Request, db: Db) -> !Response {
+    30	    let lookup = find(db, req.param("id") ?? "")?
+    31	    match lookup {
+    32	        Lookup.Found(o)       => Response.json(200, o)
+    33	        Lookup.Missing        => Response.json(404, "not found")
+    34	        Lookup.Invalid(why)   => Response.json(400, why)
+    35	    }
+    36	}
+    37	```
+    38	
+    39	- `let` binds once; `var` can change. A newline ends a statement; there are no semicolons.
+    40	- `{raw}` inside a string interpolates; `r"..."` is raw, so route templates keep their braces.
+    41	- `?` returns early with the error; `??` falls back, and its right side runs only if needed.
+    42	- `try[SQLException] expr` turns that Java exception into a value; any other exception is a panic.
+    43	- A `match` over an enum must cover every variant.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/README.md
+     1	# Documentation of Uira (working name)
+     2	
+     3	**Nothing here is implemented yet.** This folder is the design: the pages say what the language is meant to do, and
+     4	every page carries a status. When the compiler exists, each page gets a table of what works.
+     5	
+     6	| # | Section | Status |
+     7	|---|---|---|
+     8	| 1 | Purpose, guarantees, limitations | written: [01-purpose.md](01-purpose.md) |
+     9	| 2 | A tour in one service | written: [02-tour.md](02-tour.md) |
+    10	| 3 | Installation and first Gradle project | to write (M0) |
+    11	| 4 | Files, packages, modules, visibility | decided: ADR 0004 |
+    12	| 5 | Bindings, expressions, control flow | to write |
+    13	| 6 | Numbers, strings, Unicode | decided: ADR 0005 |
+    14	| 7 | Functions, arguments, returns | to write |
+    15	| 8 | Nullability and patterns | decided: ADR 0001 |
+    16	| 9 | Results, recovery, panics | decided: ADR 0003 |
+    17	| 10 | Records, enums, matching | to write |
+    18	| 11 | Collections and mutation | decided: ADR 0006 |
+    19	| 12 | Classes, interfaces, initialization | to write |
+    20	| 13 | Generics and variance | to write |
+    21	| 14 | Java ABI, nullness, annotations | draft: ADR 0002 |
+    22	| 15 | Concurrency and cancellation | to write |
+    23	| 16 | Tooling, packaging, compatibility | to write |
+    24	
+    25	Decisions are in [decisions/](decisions/). The discussion that produced them is in [../rounds/](../rounds/).
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0001-boundary-guarantees.md
+     1	# 0001: Guarantees at the Java boundary
+     2	
+     3	Status: proposed (agreed in rounds 2-5; details marked TODO are for M0).
+     4	
+     5	## Context
+     6	Java is full of null and unchecked exceptions. The language promises that `T` is never null in our code.
+     7	
+     8	## Decision
+     9	- Unannotated Java reference returns are `?T`; nullness annotations and versioned stub files refine them. Conflicting
+    10	  contracts are a diagnostic.
+    11	- Values that enter as `T` are checked at every foreign-backed read and Java-callable entry; a broken contract
+    12	  panics at the boundary.
+    13	- A Java parameter takes `?T` only if declared nullable; otherwise it takes `T`.
+    14	- Java exceptions are never wrapped automatically. `try[E] expr` gives `Result[T, E]` for the exceptions the program
+    15	  expects; the rest are panics with their original stack trace.
+    16	- `x.expect("why")` is the one-word escape from `?T`.
+    17	
+    18	## TODO (M0)
+    19	Nullness of type arguments, arrays and type variables; checks when a Java collection is read element by element;
+    20	constructor rules that keep uninitialized non-null fields unobservable; stub file format.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0002-jvm-target-and-abi.md
+     1	# 0002: JVM target and emitted ABI
+     2	
+     3	Status: draft. To be completed before M0 starts.
+     4	
+     5	## Decision so far
+     6	- Compile to JVM bytecode directly, no Java source. Minimum target: Java 21 (virtual threads), to be confirmed.
+     7	- Top-level functions of `orders.uira` in package `shop` become static methods of the public class `shop.OrdersFile`.
+     8	- A record is a final class with accessors and generated `equals`, `hashCode`, `toString` (cycle-safe).
+     9	- An enum with data is a sealed hierarchy: one abstract class and one final class per variant; a payloadless variant
+    10	  may be a singleton.
+    11	- `?T` of a reference type is the reference (null is `none`); `?Int` is `Integer`.
+    12	
+    13	## TODO
+    14	Primitive boxing in generics; wildcard capture; how Java calls a function that returns `Result`; where metadata for
+    15	module-internal visibility lives; class file version policy.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0003-results-and-success-injection.md
+     1	# 0003: `Result` and success injection
+     2	
+     3	Status: proposed (success injection is PROVISIONAL until M1).
+     4	
+     5	## Decision
+     6	- `Result[T, E]` is a library sealed type with `Ok(value)` and `Err(error)`. `!T` is `Result[T, Throwable]`.
+     7	- `?` propagates when the error type is a subtype of the function's error type. No implicit error conversions.
+     8	- Where a `Result[T, E]` is expected (return, tail, argument), a `T` is accepted and wrapped once. Ordinary
+     9	  assignability is tried first; nothing is wrapped twice; when the success value is itself a `Result`, the program
+    10	  writes `Result.Ok(...)`. `fail(e)` builds the error.
+    11	- `try[E] expr` is a prefix expression; `(try[E] expr)?` catches and propagates.
+    12	
+    13	## TODO
+    14	Representation seen from Java (a plain sealed class, or a thrown-on-Err adapter generated on request); `fail` typing
+    15	when the success type is inferred.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0004-visibility.md
+     1	# 0004: Visibility and modules
+     2	
+     3	Status: PROVISIONAL.
+     4	
+     5	## Decision
+     6	- A **module** is a build artifact; a package is a namespace. Words: `pub` and `private` (file-local at the top level,
+     7	  class-local inside a class).
+     8	- Defaults: top-level and concrete methods module-internal; record components public and read-only; class fields
+     9	  private; interface requirements public. Visibility is capped by the containing type.
+    10	- The JVM has no artifact-wide visibility, so module-internal members are emitted public with a compiler-only marker
+    11	  that other compilations read and enforce.
+    12	
+    13	## Consequence
+    14	A Java caller in another artifact can reach a module-internal member by reflection or by ignoring the marker; the
+    15	language does not promise to stop it, only to stop its own code.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0005-numeric-semantics.md
+     1	# 0005: Numbers
+     2	
+     3	Status: proposed. A full conversion and operator table is still to be written.
+     4	
+     5	## Decision
+     6	- `Int` 32-bit, `Long`, `Short`, `Byte`, `Float`, `Double`; `Char` is a UTF-16 unit for interop; `Rune` is a Unicode
+     7	  scalar value. `Decimal` wraps `BigDecimal`: `+ - *` exact, division needs precision and rounding, scale-insensitive
+     8	  equality with matching hash.
+     9	- Widening is implicit and lossless; narrowing is a checked conversion that panics or returns a `Result`
+    10	  (to be chosen per function name, e.g. `toByteChecked`).
+    11	- Arithmetic panics on overflow; `+%`, `-%`, `*%` wrap at every width. Integer division by zero and `MIN / -1`
+    12	  panic.
+    13	
+    14	## TODO
+    15	Literal typing (`1` as `Int`, `1L`), mixed `Int`/`Long` arithmetic, floating-point comparison, Java overload
+    16	selection with boxed arguments.
+
+/home/hope/Documents/projects/jvm-lang-design/docs/decisions/0006-collections.md
+     1	# 0006: Collections
+     2	
+     3	Status: proposed.
+     4	
+     5	## Decision
+     6	- `[T]`, `List[T]`, `Map[K, V]`, `Set[T]` are read-only views, not immutable snapshots.
+     7	- `MutList`, `MutMap`, `MutSet` are the `java.util` interfaces; default factories create `ArrayList`,
+     8	  `LinkedHashMap` and `LinkedHashSet` (stable iteration order).
+     9	- `let` fixes the binding, not the contents. Builders return read-only views.
+    10	- Persistent collections are a later library.
+    11	
+    12	## TODO
+    13	May a read-only view be passed to a Java parameter that mutates it (copy, forbid, or allow with a warning)? Equality
+    14	and hashing across `List` and `MutList`; element checks at the boundary.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+web search: 
+web search: "uira" programming language CLI file extension ...
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+**Ready for M0 after document corrections—not yet a complete implementation contract.** No files changed.
+
+### 1. Kof and charter consistency
+
+Against your supplied Kof summary:
+
+- **“That makes the language a framework”** is unfair: integrated libraries need not dictate language semantics. Replace with: “Uira defers integrated HTTP/ORM/DI/serialization to keep v1 small; optional ecosystem adapters remain possible.”
+- **“No needless magic”** is Uira’s interpretation, not an established Kof quotation; label it accordingly.
+- **“no hidden failure”** contradicts unchecked panics. Use “recoverable failures are explicit values.”
+- **“Errors found at compile time”** needs “where statically detectable”; boundary checks deliberately fail at runtime.
+- Keep a **small typed IR from M0**, representing calls, checks, catches, and returns; do not design speculative multi-backend infrastructure. Direct emission and an owned frontend are architectural choices, not proof of safety.
+- “Panics … stay outside the promise” must not exempt their identity preservation or boundary-check behavior.
+
+Other cleanup: remove stale **OPEN** labels for interpolation indentation and explicit type application; mark the name chosen; reconcile “PROVISIONAL … confirmed by M0” with coercion’s M1 confirmation. In `01-purpose.md`, qualify “a function that can fail,” preserve the inherited-overload exception, and mark virtual threads provisional. README “decided” labels overstate proposed ADRs; its rounds link should be `../rounds/` → `../../rounds/`.
+
+### 2. Tour corrections
+
+The actual syntax, strings, patterns, visibility, and coercions are consistent **under provisional success injection**. These lines need correction or qualification:
+
+- **L23**, replace the misleading automatic-conversion comment:
+  ```uira
+  some(o) => Lookup.Found(o) // the enclosing tail match receives success injection
+  ```
+- **L39**, replace with: “A newline ends a complete statement, except inside parentheses/brackets or after a continuation token.”
+- **L42**, replace with: “`try[SQLException]` catches that class and subclasses; other exceptions propagate unchanged.”
+
+L21 requires a declared Java fixture contract establishing nullable `Order`. L28–35 need imports or explicitly identified placeholder definitions for `Route`, `Request`, and `Response`; state whether `Response.json` is Java overload resolution or one Uira function accepting a common body type.
+
+Do not imply `@Route` alone makes the generated static method discoverable. Explain the adapter/framework requirement beside the example.
+
+### 3. ADRs: one finding each
+
+- **0001:** Still blocks M0: specify nested nullness and constructor escape checks, including superclass constructors invoking overrides.
+- **0002:** Freeze a provisional classfile target, boxing/capture rules, accessor signatures, and filename-owner collision handling before the fixture.
+- **0003:** A thrown-on-error adapter is additional scope, not an alternative `Result` representation; choose the ordinary sealed ABI first and specify `fail` inference.
+- **0004:** Define module identity and metadata retention; ordinary Java source can directly call emitted-public members, without reflection.
+- **0005:** Restrict overflow/wrapping rules to integers and decide floating-point zero division; the charter currently says all zero division panics.
+- **0006:** Resolve read-only arguments before M0: recommend requiring mutation capability for unknown Java collection parameters, with explicit copying otherwise.
+
+### 4. Name
+
+`uira` and `.uira` have straightforward ASCII spelling; editors, syntax highlighting, and file associations still need registration. The limited search did not establish a tooling collision, but cannot establish availability.
+
+The “bird” derivation is supported by [Infopédia](https://www.infopedia.pt/dicionarios/lingua-portuguesa/uir%C3%A1). NAMES currently offers conflicting stress guidance, and README contains no pronunciation note.
+
+Suggested exact line:
+
+> **Uira is pronounced approximately “wee-RAH,” with stress on the final syllable; write `uira` in commands and `.uira` for files.**
+
+### 5. First five M0 tasks
+
+1. **Freeze the fixture’s provisional ABI:** acceptance: descriptors, generic signatures, nullness, `Result`, and owner names are written down.
+2. **Build Java adversarial fixtures:** acceptance: tests cover null returns/elements, callbacks, wildcard capture, exception identity, and constructor callbacks.
+3. **Sketch versioned stubs:** acceptance: method descriptors plus nested type paths describe every fixture contract; conflicts produce diagnostics.
+4. **Compare bytecode tooling with tiny emitters:** acceptance: candidate emitters produce verifier-valid classes callable from Java, preserving signatures and annotations.
+5. **Implement the minimal Uira round trip:** acceptance: the same fixture passes through parsed source → typed IR → bytecode → Java; record the implementation-language choice.
+
+### 6. Owner decisions
+
+**Nothing** requiring owner arbitration now. The remaining items are technical decisions to resolve and record during M0, not reasons to reopen Uira’s identity.
+hook: Stop
+hook: Stop Completed
+tokens used
+29,858
+**Ready for M0 after document corrections—not yet a complete implementation contract.** No files changed.
+
+### 1. Kof and charter consistency
+
+Against your supplied Kof summary:
+
+- **“That makes the language a framework”** is unfair: integrated libraries need not dictate language semantics. Replace with: “Uira defers integrated HTTP/ORM/DI/serialization to keep v1 small; optional ecosystem adapters remain possible.”
+- **“No needless magic”** is Uira’s interpretation, not an established Kof quotation; label it accordingly.
+- **“no hidden failure”** contradicts unchecked panics. Use “recoverable failures are explicit values.”
+- **“Errors found at compile time”** needs “where statically detectable”; boundary checks deliberately fail at runtime.
+- Keep a **small typed IR from M0**, representing calls, checks, catches, and returns; do not design speculative multi-backend infrastructure. Direct emission and an owned frontend are architectural choices, not proof of safety.
+- “Panics … stay outside the promise” must not exempt their identity preservation or boundary-check behavior.
+
+Other cleanup: remove stale **OPEN** labels for interpolation indentation and explicit type application; mark the name chosen; reconcile “PROVISIONAL … confirmed by M0” with coercion’s M1 confirmation. In `01-purpose.md`, qualify “a function that can fail,” preserve the inherited-overload exception, and mark virtual threads provisional. README “decided” labels overstate proposed ADRs; its rounds link should be `../rounds/` → `../../rounds/`.
+
+### 2. Tour corrections
+
+The actual syntax, strings, patterns, visibility, and coercions are consistent **under provisional success injection**. These lines need correction or qualification:
+
+- **L23**, replace the misleading automatic-conversion comment:
+  ```uira
+  some(o) => Lookup.Found(o) // the enclosing tail match receives success injection
+  ```
+- **L39**, replace with: “A newline ends a complete statement, except inside parentheses/brackets or after a continuation token.”
+- **L42**, replace with: “`try[SQLException]` catches that class and subclasses; other exceptions propagate unchanged.”
+
+L21 requires a declared Java fixture contract establishing nullable `Order`. L28–35 need imports or explicitly identified placeholder definitions for `Route`, `Request`, and `Response`; state whether `Response.json` is Java overload resolution or one Uira function accepting a common body type.
+
+Do not imply `@Route` alone makes the generated static method discoverable. Explain the adapter/framework requirement beside the example.
+
+### 3. ADRs: one finding each
+
+- **0001:** Still blocks M0: specify nested nullness and constructor escape checks, including superclass constructors invoking overrides.
+- **0002:** Freeze a provisional classfile target, boxing/capture rules, accessor signatures, and filename-owner collision handling before the fixture.
+- **0003:** A thrown-on-error adapter is additional scope, not an alternative `Result` representation; choose the ordinary sealed ABI first and specify `fail` inference.
+- **0004:** Define module identity and metadata retention; ordinary Java source can directly call emitted-public members, without reflection.
+- **0005:** Restrict overflow/wrapping rules to integers and decide floating-point zero division; the charter currently says all zero division panics.
+- **0006:** Resolve read-only arguments before M0: recommend requiring mutation capability for unknown Java collection parameters, with explicit copying otherwise.
+
+### 4. Name
+
+`uira` and `.uira` have straightforward ASCII spelling; editors, syntax highlighting, and file associations still need registration. The limited search did not establish a tooling collision, but cannot establish availability.
+
+The “bird” derivation is supported by [Infopédia](https://www.infopedia.pt/dicionarios/lingua-portuguesa/uir%C3%A1). NAMES currently offers conflicting stress guidance, and README contains no pronunciation note.
+
+Suggested exact line:
+
+> **Uira is pronounced approximately “wee-RAH,” with stress on the final syllable; write `uira` in commands and `.uira` for files.**
+
+### 5. First five M0 tasks
+
+1. **Freeze the fixture’s provisional ABI:** acceptance: descriptors, generic signatures, nullness, `Result`, and owner names are written down.
+2. **Build Java adversarial fixtures:** acceptance: tests cover null returns/elements, callbacks, wildcard capture, exception identity, and constructor callbacks.
+3. **Sketch versioned stubs:** acceptance: method descriptors plus nested type paths describe every fixture contract; conflicts produce diagnostics.
+4. **Compare bytecode tooling with tiny emitters:** acceptance: candidate emitters produce verifier-valid classes callable from Java, preserving signatures and annotations.
+5. **Implement the minimal Uira round trip:** acceptance: the same fixture passes through parsed source → typed IR → bytecode → Java; record the implementation-language choice.
+
+### 6. Owner decisions
+
+**Nothing** requiring owner arbitration now. The remaining items are technical decisions to resolve and record during M0, not reasons to reopen Uira’s identity.
