@@ -1,0 +1,6 @@
+# For a later major version: it must have no effect on 1.x.
+stubs 1
+library org.example:fx-lib [3.0,4.0)
+class fx.Legacy
+  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
+    return nullable

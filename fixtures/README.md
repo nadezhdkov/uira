@@ -10,6 +10,7 @@ the ABI is at least consistent; when the compiler exists, its output replaces `a
 | `abi-ref/uira/rt` | The runtime jar of ADR 0002: `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. |
 | `abi-ref/shop` | What the compiler must emit for `uira/orders.uira.txt`: a record, a sealed enum, a file class. |
 | `uira/` | The Uira source that `abi-ref/shop` stands for (not compiled yet). |
+| `stubs` | The stub format of ADR 0008: a prototype reader (`StubReader`), the stub of the fixture library (`fx.stub`), and the cases that must be rejected (`bad/`). `StubTest` runs them. |
 | `java-callers` | `CallUira` (Java -> Uira), `Hazards` (Uira -> Java: what generated code must do per call) and `JarConsumer` (reads the markers from jars only, through reflection). |
 
 ## Controls and acceptance checks

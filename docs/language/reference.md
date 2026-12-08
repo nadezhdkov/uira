@@ -16,7 +16,8 @@ example is in [docs/02-tour.md](../02-tour.md).
 | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
 | Classes, interfaces, `open` | [CHARTER](../../CHARTER.md) section 3 | proposed |
 | Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
-| Java interop: nullness, stubs, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | proposed |
+| Java interop: nullness, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | proposed |
+| Stubs: contracts for Java libraries | [ADR 0008](../decisions/0008-stubs.md) | proposed, prototype tested |
 | Annotations | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
 | Concurrency: scopes as a library | [CHARTER](../../CHARTER.md) section 3 | provisional |
 
