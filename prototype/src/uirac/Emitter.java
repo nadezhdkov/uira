@@ -2,6 +2,8 @@ package uirac;
 
 import java.lang.classfile.*;
 import java.lang.classfile.TypeAnnotation.*;
+import java.lang.classfile.attribute.RecordAttribute;
+import java.lang.classfile.attribute.RecordComponentInfo;
 import java.lang.classfile.attribute.RuntimeVisibleTypeAnnotationsAttribute;
 import java.lang.constant.*;
 import java.lang.reflect.AccessFlag;
@@ -15,6 +17,82 @@ public final class Emitter {
 
     private Emitter() {}
 
+    /** Every class of a file: its file class and one class per record, by internal name. */
+    public static Map<String, byte[]> emitAll(Ir.File f) {
+        Map<String, byte[]> out = new LinkedHashMap<>();
+        out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
+        for (Ir.RecordDef r : f.records()) out.put(r.cls(), emitRecord(r));
+        return out;
+    }
+
+    /**
+     * A record is a real Java record (ADR 0002): `final`, extends `java.lang.Record`, a `Record` attribute, private final fields, public accessors,
+     * the canonical constructor (which stops a Java caller from passing null to a non-null component), and `toString`/`equals`/`hashCode`
+     * from `ObjectMethods`, so `Point[x=1, y=2]` is what Java prints too. The nullness markers are copied to the component, the field,
+     * the accessor's return and the constructor's parameter (the compiler writes them itself: javac's propagation does not apply).
+     */
+    private static byte[] emitRecord(Ir.RecordDef r) {
+        ClassDesc self = ClassDesc.ofInternalName(r.cls());
+        ClassDesc objectMethods = ClassDesc.of("java.lang.runtime.ObjectMethods");
+        DirectMethodHandleDesc bootstrap = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, objectMethods, "bootstrap",
+                MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_MethodHandles_Lookup, ConstantDescs.CD_String, ClassDesc.of("java.lang.invoke.TypeDescriptor"),
+                        ConstantDescs.CD_Class, ConstantDescs.CD_String, ConstantDescs.CD_MethodHandle.arrayType()));
+        List<ConstantDesc> bsmArgs = new ArrayList<>();
+        bsmArgs.add(self);
+        bsmArgs.add(String.join(";", r.comps().stream().map(Ir.Param::name).toList()));
+        for (Ir.Param p : r.comps()) bsmArgs.add(MethodHandleDesc.ofField(DirectMethodHandleDesc.Kind.GETTER, self, p.name(), desc(p.ty())));
+        return ClassFile.of().build(self, cb -> {
+            cb.withVersion(65, 0);
+            cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
+            cb.withSuperclass(ClassDesc.of("java.lang.Record"));
+            List<RecordComponentInfo> infos = new ArrayList<>();
+            ClassDesc[] ps = r.comps().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
+            for (Ir.Param p : r.comps()) {
+                cb.withField(p.name(), desc(p.ty()), fb -> {
+                    fb.withFlags(AccessFlag.PRIVATE, AccessFlag.FINAL);
+                    if (p.ty() instanceof Ty.Ref) fb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())));
+                });
+                infos.add(p.ty() instanceof Ty.Ref ? RecordComponentInfo.of(p.name(), desc(p.ty()), RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofField())))
+                                                   : RecordComponentInfo.of(p.name(), desc(p.ty())));
+            }
+            cb.withMethod("<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ps), ClassFile.ACC_PUBLIC, mb -> {
+                List<TypeAnnotation> marks = new ArrayList<>();
+                for (int k = 0; k < r.comps().size(); k++) if (r.comps().get(k).ty() instanceof Ty.Ref) marks.add(mark(r.comps().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));
+                if (!marks.isEmpty()) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(marks));
+                mb.withCode(c -> {
+                    c.aload(0).invokespecial(ClassDesc.of("java.lang.Record"), "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+                    for (int k = 0; k < r.comps().size(); k++) {
+                        Ir.Param p = r.comps().get(k);
+                        if (p.ty() instanceof Ty.Ref rr && !rr.nullable()) {      // Java can pass null: stop it here
+                            c.aload(k + 1).loadConstant(r.cls().replace('/', '.') + "(" + p.name() + ")");
+                            c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
+                        }
+                        c.aload(0);
+                        if (p.ty() instanceof Ty.Ref) c.aload(k + 1); else c.iload(k + 1);
+                        c.putfield(self, p.name(), desc(p.ty()));
+                    }
+                    c.return_();
+                });
+            });
+            for (Ir.Param p : r.comps()) {
+                cb.withMethod(p.name(), MethodTypeDesc.of(desc(p.ty())), ClassFile.ACC_PUBLIC, mb -> {
+                    if (p.ty() instanceof Ty.Ref) mb.with(RuntimeVisibleTypeAnnotationsAttribute.of(mark(p.ty(), TargetInfo.ofMethodReturn())));
+                    mb.withCode(c -> {
+                        c.aload(0).getfield(self, p.name(), desc(p.ty()));
+                        if (p.ty() instanceof Ty.Ref) c.areturn(); else c.ireturn();
+                    });
+                });
+            }
+            cb.withMethodBody("toString", MethodTypeDesc.of(ConstantDescs.CD_String), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
+                    c -> c.aload(0).invokedynamic(DynamicCallSiteDesc.of(bootstrap, "toString", MethodTypeDesc.of(ConstantDescs.CD_String, self), bsmArgs.toArray(new ConstantDesc[0]))).areturn());
+            cb.withMethodBody("hashCode", MethodTypeDesc.of(ConstantDescs.CD_int), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
+                    c -> c.aload(0).invokedynamic(DynamicCallSiteDesc.of(bootstrap, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int, self), bsmArgs.toArray(new ConstantDesc[0]))).ireturn());
+            cb.withMethodBody("equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, OBJECT), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
+                    c -> c.aload(0).aload(1).invokedynamic(DynamicCallSiteDesc.of(bootstrap, "equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, self, OBJECT), bsmArgs.toArray(new ConstantDesc[0]))).ireturn());
+            cb.with(RecordAttribute.of(infos));
+        });
+    }
+
     public static byte[] emit(Ir.File f) {
         ClassDesc self = ClassDesc.ofInternalName(f.pkg().replace('.', '/') + "/" + f.className());
         return ClassFile.of().build(self, cb -> {
@@ -23,6 +101,11 @@ public final class Emitter {
             cb.withSuperclass(OBJECT);
             for (Ir.Fn fn : f.fns()) function(cb, self, f, fn);
         });
+    }
+
+    /** The overload of `print` / `StringBuilder.append` for a value: Int, Bool, String, or Object (its `toString`). */
+    private static ClassDesc printed(Ty t) {
+        return t == Ty.Prim.INT ? ConstantDescs.CD_int : t == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : t.equals(Ty.STRING.withNullable(false)) || t instanceof Ty.Ref r && r.cls().equals("java/lang/String") ? STRING : OBJECT;
     }
 
     private static ClassDesc desc(Ty t) {
@@ -156,15 +239,21 @@ public final class Emitter {
                 c.new_(sb).dup().invokespecial(sb, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
                 for (Ir.Expr part : cc.parts()) {
                     expr(c, self, part);
-                    ClassDesc a = part.ty() == Ty.Prim.INT ? ConstantDescs.CD_int : part.ty() == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : STRING;
+                    ClassDesc a = printed(part.ty());
                     c.invokevirtual(sb, "append", MethodTypeDesc.of(sb, a));
                 }
                 c.invokevirtual(sb, "toString", MethodTypeDesc.of(STRING));
             }
+            case Ir.New n -> {
+                ClassDesc cd = ClassDesc.ofInternalName(n.cls());
+                c.new_(cd).dup();
+                for (Ir.Expr a : n.args()) expr(c, self, a);
+                c.invokespecial(cd, "<init>", MethodTypeDesc.ofDescriptor(n.desc()));
+            }
             case Ir.Print p -> {
                 c.getstatic(SYSTEM, "out", PRINT_STREAM);
                 expr(c, self, p.arg());
-                ClassDesc arg = p.arg().ty() == Ty.Prim.INT ? ConstantDescs.CD_int : p.arg().ty() == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : STRING;
+                ClassDesc arg = printed(p.arg().ty());
                 c.invokevirtual(PRINT_STREAM, p.newline() ? "println" : "print", MethodTypeDesc.of(ConstantDescs.CD_void, arg));
             }
             case Ir.Call call -> {

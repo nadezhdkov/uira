@@ -18,7 +18,9 @@ public final class Ir {
      */
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
-    /** The built-in `print` / `println` (the one prelude of M1): writes an Int, a Bool or a String to standard output. Its type is Unit. */
+    /** `Point(1, 2)`: the canonical constructor of a record class. `desc` is the constructor descriptor. */
+    public record New(String cls, String desc, List<Expr> args, Ty ty) implements Expr {}
+    /** The built-in `print` / `println` (the one prelude of M1): writes an Int, a Bool, a String or an object to standard output. Its type is Unit. */
     public record Print(Expr arg, boolean newline) implements Expr { public Ty ty() { return Ty.Prim.UNIT; } }
 
     public sealed interface Stmt {}
@@ -35,12 +37,17 @@ public final class Ir {
 
     public record Param(String name, Ty ty) {}
     public record Fn(String vis, String name, List<Param> params, Ty ret, List<Stmt> body) {}
-    public record File(String pkg, String className, List<Fn> fns) {}
+    /** A Uira record: becomes a real Java record class `pkg/Name` (ADR 0002). */
+    public record RecordDef(String cls, List<Param> comps) {}
+    public record File(String pkg, String className, List<Fn> fns, List<RecordDef> records) {
+        public File(String pkg, String className, List<Fn> fns) { this(pkg, className, fns, List.of()); }
+    }
 
     // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
 
     public static String print(File f) {
         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
+        for (RecordDef r : f.records) b.append("record ").append(r.cls).append("(").append(String.join(", ", r.comps.stream().map(c -> c.name + ": " + c.ty.show()).toList())).append(")\n");
         for (Fn fn : f.fns) {
             b.append(fn.vis.equals("private") ? "private fn " : "fn ").append(fn.name).append("(");
             for (int k = 0; k < fn.params.size(); k++) b.append(k > 0 ? ", " : "").append(fn.params.get(k).name).append(": ").append(fn.params.get(k).ty.show());
@@ -78,6 +85,7 @@ public final class Ir {
         return switch (e) {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case New n -> "(new " + n.cls + n.desc + n.args.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Print p -> "(" + (p.newline ? "println" : "print") + " " + show(p.arg) + ")";
             case Concat c -> "(concat" + c.parts.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Bin b -> "(" + b.op + " " + show(b.left) + " " + show(b.right) + ")";

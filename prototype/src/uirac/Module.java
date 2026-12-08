@@ -23,6 +23,23 @@ public final class Module {
         boolean isPrivate() { return ast.vis().equals("private"); }
     }
 
+    /** A record: its class and its components (resolved by the checker of its file). */
+    public static final class RecordSym {
+        final Unit unit;
+        final Syntax.RecordDecl ast;
+        final String cls;
+        List<Ir.Param> comps = List.of();
+        RecordSym(Unit unit, Syntax.RecordDecl ast) { this.unit = unit; this.ast = ast; this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name(); }
+    }
+
+    private final Map<String, Map<String, RecordSym>> recordsByPackage = new HashMap<>();
+    private final Map<String, RecordSym> recordsByClass = new HashMap<>();
+    private final Map<Syntax.RecordDecl, RecordSym> recordSymOf = new IdentityHashMap<>();
+    RecordSym recordOf(String pkg, String name) { var m = recordsByPackage.get(pkg); return m == null ? null : m.get(name); }
+    RecordSym recordByClass(String cls) { return recordsByClass.get(cls); }
+    RecordSym recordSymOf(Syntax.RecordDecl r) { return recordSymOf.get(r); }
+    Collection<RecordSym> recordsOf(String pkg) { var m = recordsByPackage.get(pkg); return m == null ? List.of() : m.values(); }
+
     final List<Unit> units = new ArrayList<>();
     /** The visible functions of each package: module-internal and `pub` ones. A `private` function is not in here (it is file-local). */
     private final Map<String, Map<String, FnSym>> byPackage = new HashMap<>();
@@ -73,6 +90,24 @@ public final class Module {
      * hides the visible one of the same name.
      */
     void declare() {
+        // Records first: a record's constructor shares the namespace of the functions of its package.
+        for (Unit u : units) {
+            Map<String, RecordSym> m = recordsByPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
+            for (Syntax.RecordDecl r : u.ast().records()) {
+                RecordSym s = new RecordSym(u, r);
+                recordSymOf.put(r, s);
+                RecordSym old = m.get(r.name());
+                if (old != null) { diags.add(Diag.at("U0207", r.pos(), "`" + r.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName())); continue; }
+                m.put(r.name(), s);
+                recordsByClass.put(s.cls, s);
+            }
+        }
+        for (Unit u : units) {
+            for (Syntax.Fn fn : u.ast().fns()) {
+                RecordSym r = recordOf(u.pkg(), fn.name());
+                if (r != null) diags.add(Diag.at("U0207", fn.pos(), "`" + fn.name() + "` is already declared as a record in package `" + u.pkg() + "`").withFile(u.fileName()));
+            }
+        }
         for (Unit u : units) {
             Map<String, FnSym> visible = byPackage.computeIfAbsent(u.pkg(), k -> new LinkedHashMap<>());
             Set<String> inFile = new HashSet<>();

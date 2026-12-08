@@ -90,6 +90,17 @@ public final class IrVerifierTest {
         that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Let("i", 0, INT, i(0)),
                 new Ir.While(new Ir.Bin("<", new Ir.Local("i", 0, INT), i(3), BOOL), List.of(new Ir.Continue()),
                         List.of(new Ir.Assign("i", 0, INT, new Ir.Bin("+", new Ir.Local("i", 0, INT), i(1), INT)))))).isEmpty(), "a loop with continue and a step");
+        Ty pt = new Ty.Ref("t/P", false);
+        rejects("new with the wrong argument count", "takes 2 arguments", file(UNIT, List.of(),
+                new Ir.Do(new Ir.New("t/P", "(II)V", List.of(i(1)), pt))));
+        rejects("new with a String for an Int", "argument 0 of `new t/P`", file(UNIT, List.of(),
+                new Ir.Do(new Ir.New("t/P", "(I)V", List.of(new Ir.Lit("s", STR)), pt))));
+        rejects("new typed as another class", "has type", file(UNIT, List.of(),
+                new Ir.Do(new Ir.New("t/P", "(I)V", List.of(i(1)), STR))));
+        rejects("new typed nullable", "has type", file(UNIT, List.of(),
+                new Ir.Do(new Ir.New("t/P", "(I)V", List.of(i(1)), new Ty.Ref("t/P", true)))));
+        that(IrVerifier.verify(file(UNIT, List.of(), new Ir.Do(new Ir.Print(new Ir.New("t/P", "(I)V", List.of(i(1)), pt), true)))).isEmpty(),
+                "a record can be printed (through toString)");
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));

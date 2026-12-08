@@ -177,8 +177,25 @@ public final class Parser {
         List<Import> imports = new ArrayList<>();
         while (is("import")) { Pos p = peek().pos; i++; imports.add(new Import(p, qname())); }
         List<Fn> fns = new ArrayList<>();
-        while (!peek().kind.equals("eof")) fns.add(fn());
-        return new File(pkg, imports, fns);
+        List<RecordDecl> records = new ArrayList<>();
+        while (!peek().kind.equals("eof")) {
+            if (is("record")) records.add(record()); else fns.add(fn());
+        }
+        return new File(pkg, imports, fns, records);
+    }
+
+    private RecordDecl record() {
+        Tok kw = expect("record");
+        Tok name = ident();
+        expect("(");
+        List<Param> comps = new ArrayList<>();
+        while (!is(")")) {
+            Tok pn = ident(); expect(":");
+            comps.add(new Param(pn.pos, pn.text, type()));
+            if (!accept(",")) break;
+        }
+        expect(")");
+        return new RecordDecl(kw.pos, name.text, comps);
     }
 
     private Fn fn() {
@@ -254,7 +271,10 @@ public final class Parser {
             boolean value = !is("}") && peek().pos.line() == p.line();
             return new Return(p, value ? expr() : null);
         }
-        return new Do(p, expr());
+        Expr e = expr();
+        if (is("=") && e instanceof Member m)
+            throw new ParseError(Diag.at("U0214", peek().pos, "`" + m.name() + "` is a component of a record and cannot be assigned", "records are immutable: build a new one, `P(...)`"));
+        return new Do(p, e);
     }
 
     private Expr expr() {
@@ -323,8 +343,8 @@ public final class Parser {
             if (is(".") && peek().pos.line() == lastLine()) {
                 i++;
                 Tok n = ident();
-                expect("(");
-                e = new Call(n.pos, e, n.text, args());
+                if (is("(") && peek().pos.line() == lastLine()) { i++; e = new Call(n.pos, e, n.text, args()); }
+                else e = new Member(n.pos, e, n.text);
             } else if (is("(") && e instanceof Name nm && peek().pos.line() == lastLine()) {
                 i++;
                 e = new Call(nm.pos(), null, nm.name(), args());

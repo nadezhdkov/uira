@@ -167,16 +167,34 @@ public final class IrVerifier {
                     bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
                 return l.ty();
             }
+            case Ir.New n -> {
+                List<String> params = descriptorParams(n.desc());
+                if (!n.desc().endsWith(")V")) bad("a constructor descriptor `" + n.desc() + "` does not return void");
+                if (params.size() != n.args().size()) bad("`new " + n.cls() + "` takes " + params.size() + " arguments, the call has " + n.args().size());
+                for (int k = 0; k < Math.min(params.size(), n.args().size()); k++) {
+                    Ty a = expr(n.args().get(k), slots);
+                    String p = params.get(k);
+                    boolean ok = switch (p.charAt(0)) {
+                        case 'I' -> a == Ty.Prim.INT;
+                        case 'Z' -> a == Ty.Prim.BOOL;
+                        case 'L' -> a == Ty.Prim.NULL || a instanceof Ty.Ref ar && (p.equals("Ljava/lang/Object;") || p.equals("L" + ar.cls() + ";"));
+                        default -> false;
+                    };
+                    if (!ok) bad("argument " + k + " of `new " + n.cls() + "` is " + a.show() + " for " + p);
+                }
+                if (!(n.ty() instanceof Ty.Ref nr) || nr.nullable() || !nr.cls().equals(n.cls())) bad("`new " + n.cls() + "` has type " + n.ty().show());
+                return n.ty();
+            }
             case Ir.Print p -> {
                 Ty t = expr(p.arg(), slots);
-                if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("print of " + t.show());
+                if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("print of " + t.show());
                 return Ty.Prim.UNIT;
             }
             case Ir.Concat cc -> {
                 if (cc.parts().isEmpty()) bad("an empty concatenation");
                 for (Ir.Expr part : cc.parts()) {
                     Ty t = expr(part, slots);
-                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("a `{...}` part of type " + t.show());
+                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) bad("a `{...}` part of type " + t.show());
                 }
                 return Ty.STRING;
             }

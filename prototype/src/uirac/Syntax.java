@@ -11,6 +11,8 @@ public final class Syntax {
     public record Param(Pos pos, String name, TypeRef type) {}
 
     public sealed interface Expr { Pos pos(); }
+    /** `recv.name` (no parentheses): a component of a record. */
+    public record Member(Pos pos, Expr recv, String name) implements Expr {}
     /** `5`. The checker accepts 0..2147483648 and only `-` in front of it admits 2147483648. */
     public record IntLit(Pos pos, long value) implements Expr {}
     /** A string with `{expr}` parts: literal pieces and expressions, in order. */
@@ -43,5 +45,7 @@ public final class Syntax {
     /** `vis` is "pub", "private" or "" (module-internal, the default of ADR 0004). */
     public record Fn(Pos pos, String vis, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
     public record Import(Pos pos, String name) {}
-    public record File(String pkg, List<Import> imports, List<Fn> fns) {}
+    /** `record Point(x: Int, y: Int)`: immutable, structural equality, a real Java record in the class file. */
+    public record RecordDecl(Pos pos, String name, List<Param> comps) {}
+    public record File(String pkg, List<Import> imports, List<Fn> fns, List<RecordDecl> records) {}
 }
