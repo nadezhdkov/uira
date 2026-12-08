@@ -18,9 +18,15 @@ public final class RunTest {
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
 
     static void runCase(String label, Path dir) throws Exception {
+        Path[] made = new Path[1];
+        try { runCase(label, dir, made); } finally { if (made[0] != null) delete(made[0]); }
+    }
+
+    static void runCase(String label, Path dir, Path[] made) throws Exception {
         List<Path> stubs = new ArrayList<>();
         if (Files.exists(dir.resolve("stubs.txt"))) for (String l : Files.readAllLines(dir.resolve("stubs.txt"))) if (!l.isBlank()) stubs.add(tests.resolve(l.trim()));
         Path out = Files.createTempDirectory("uirarun");
+        made[0] = out;
         PrintStream oldErr = System.err;
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
@@ -57,6 +63,7 @@ public final class RunTest {
         System.setErr(new PrintStream(cerr, true));
         int code;
         try { code = Main.run(dir, out, jdk21, List.of(Path.of(lib)), List.of(), false); } finally { System.setErr(oldErr); }
+        try {
         List<String> got = new ArrayList<>();
         var m = java.util.regex.Pattern.compile("(?m)^(\\S+?):(\\d+):\\d+: error\\[(U\\d+)\\]").matcher(cerr.toString());
         while (m.find()) got.add(m.group(3) + " " + m.group(1) + ":" + m.group(2));
@@ -64,6 +71,11 @@ public final class RunTest {
         that(code == 1, label + ": exit code " + code + ", expected 1");
         that(got.equals(want), label + ": errors " + got + ", expected " + want + "\n" + cerr);
         try (var files = Files.list(out)) { that(files.findAny().isEmpty(), label + ": wrote class files although it has errors"); }
+        } finally { delete(out); }
+    }
+
+    static void delete(Path dir) throws IOException {
+        try (var walk = Files.walk(dir)) { for (Path p : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) Files.deleteIfExists(p); }
     }
 
     public static void main(String[] a) throws Exception {

@@ -41,7 +41,7 @@ clean: ## Remove build output
 JDK21 ?= /usr/lib/jvm/java-21-openjdk
 RT    := build/roundtrip
 
-m1: roundtrip ## The M1 gate: everything above, then the corpus status. Fails while any corpus case is pending
+m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and the corpus checks, then the corpus status. Fails while any corpus case is pending
 	@ok=$$(ls tests/m1/ok | wc -l); okpass=$$(grep -c . tests/m1/passing.txt); bad=$$(ls tests/m1/bad | wc -l); badpass=$$(grep -c . tests/m1/passing-bad.txt); \
 	echo "M1 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
 	pending=$$(for c in $$(ls tests/m1/ok); do grep -qx $$c tests/m1/passing.txt || printf '%s ' $$c; done); \
@@ -83,7 +83,11 @@ roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello
 	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch 2>/dev/null; test $$? -eq 1
 	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/panic_div_zero >/dev/null 2>&1; test $$? -eq 1
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@env -u UIRA_RT $(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --cp 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --bogus tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello -- x 2>/dev/null; test $$? -eq 2
 	mkdir -p $(RT)/annots
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar -d $(RT)/annots prototype/tests/multi/ok/annotations
 	$(JAVAC) --release 21 -cp $(RT)/annots:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/AnnotCaller.java

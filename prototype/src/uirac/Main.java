@@ -34,25 +34,52 @@ public final class Main {
         List<String> programArgs = new ArrayList<>();
         boolean ir = false;
         for (int k = 0; k < args.size(); k++) {
-            switch (args.get(k)) {
-                case "--jdk" -> jdk = Path.of(args.get(++k));
-                case "--rt" -> rt = Path.of(args.get(++k));
-                case "--cp" -> cp.add(Path.of(args.get(++k)));
-                case "--stub" -> stubs.add(Path.of(args.get(++k)));
+            String arg = args.get(k);
+            switch (arg) {
+                case "--jdk", "--rt", "--cp", "--stub", "-d" -> {
+                    if (k + 1 >= args.size()) usage("`" + arg + "` needs a value");
+                    Path value = Path.of(args.get(++k));
+                    switch (arg) {
+                        case "--jdk" -> jdk = value;
+                        case "--rt" -> rt = value;
+                        case "--cp" -> cp.add(value);
+                        case "--stub" -> stubs.add(value);
+                        default -> out = value;
+                    }
+                }
                 case "--ir" -> ir = true;
-                case "-d" -> out = Path.of(args.get(++k));
-                case "--" -> { programArgs.addAll(args.subList(k + 1, args.size())); k = args.size(); }
-                default -> src = Path.of(args.get(k));
+                case "--" -> {
+                    if (!command.equals("run")) usage("`--` (arguments for the program) only goes with `run`");
+                    programArgs.addAll(args.subList(k + 1, args.size()));
+                    k = args.size();
+                }
+                default -> {
+                    if (arg.startsWith("-")) usage("unknown option `" + arg + "`");
+                    if (src != null) usage("more than one source: `" + src + "` and `" + arg + "`");
+                    src = Path.of(arg);
+                }
             }
         }
+        if (out != null && !command.equals("build")) usage("`-d` only goes with `build`");
+        if (ir && !command.equals("build")) usage("`--ir` only goes with `build`");
+        if (rt != null && !command.equals("run")) usage("`--rt` only goes with `run`");
         if (jdk == null) { String env = System.getenv("UIRA_JDK") != null ? System.getenv("UIRA_JDK") : System.getenv("JAVA_HOME"); if (env != null) jdk = Path.of(env); }
         if (rt == null && System.getenv("UIRA_RT") != null) rt = Path.of(System.getenv("UIRA_RT"));
-        if (src == null || jdk == null || command.equals("build") && out == null || command.equals("run") && rt == null) { System.err.print(USAGE); System.exit(2); }
+        if (src == null) usage("no source given");
+        if (jdk == null) usage("no JDK: give `--jdk` or set UIRA_JDK or JAVA_HOME");
+        if (command.equals("build") && out == null) usage("`build` needs `-d OUT`");
+        if (command.equals("run") && rt == null) usage("`run` needs `--rt DIR` (the compiled uira.rt) or UIRA_RT");
         switch (command) {
             case "check" -> System.exit(build(src, null, jdk, cp, stubs, false).code());
             case "run" -> System.exit(runProgram(src, jdk, rt, cp, stubs, programArgs));
             default -> System.exit(run(src, out, jdk, cp, stubs, ir));
         }
+    }
+
+    private static void usage(String why) {
+        System.err.println("error: " + why);
+        System.err.print(USAGE);
+        System.exit(2);
     }
 
     /** What a build produced: the exit code and, when it compiled, the class that has `fn main` (dotted), or null. */
