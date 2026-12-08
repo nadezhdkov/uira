@@ -1,0 +1,7 @@
+package bad
+
+import demo.gen.Handlers
+
+fn f() {
+    Handlers.maybeIn({ s -> s })
+}

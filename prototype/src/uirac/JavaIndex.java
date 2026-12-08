@@ -171,9 +171,10 @@ public final class JavaIndex implements AutoCloseable {
 
     /**
      * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
-     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`).
+     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`) or mentions its interface's (`T get()`);
+     * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
      */
-    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc) {}
+    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars) {}
 
     /**
      * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
@@ -192,11 +193,11 @@ public final class JavaIndex implements AutoCloseable {
                 String key = name + desc;
                 if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
                 List<String> tps = typeParams(m.get());          // the class's own type parameters: any mention, nested ones too (`List<T> items()`), makes the method generic
-                boolean generic = mm.findAttribute(Attributes.signature()).map(a -> {
-                    MethodSignature ms = MethodSignature.parseFrom(a.signature().stringValue());
-                    return !ms.typeParameters().isEmpty() || !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)));
-                }).orElse(false);
-                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc));
+                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
+                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
+                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
+                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
+                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested));
             }
         }
         return out;
@@ -269,6 +270,12 @@ public final class JavaIndex implements AutoCloseable {
     private static List<String> typeParams(ClassModel cm) {
         return cm.findAttribute(Attributes.signature()).map(a -> ClassSignature.parseFrom(a.signature().stringValue()).typeParameters().stream().map(Signature.TypeParam::identifier).toList()).orElse(List.of());
     }
+
+    /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
+    public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
+
+    /** Does the signature build a type from the class's type parameters (`List<T>`, `T[]`), as opposed to being one (`T`) or not mentioning them? */
+    private static boolean nestedMention(Signature s, List<String> tps) { return !(s instanceof Signature.TypeVarSig) && mentions(s, tps); }
 
     /** Does the signature mention one of the class's type parameters anywhere inside it? */
     private static boolean mentions(Signature s, List<String> tps) {

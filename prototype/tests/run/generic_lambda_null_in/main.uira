@@ -1,0 +1,9 @@
+package generic_lambda_null_in
+
+import demo.gen.Handlers
+
+fn main() {
+    println("before")
+    println(Handlers.nullIn({ s -> s }))
+    println("after")
+}

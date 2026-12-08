@@ -1605,25 +1605,32 @@ public final class Checker {
         }
         String iname = w.cls().substring(w.cls().lastIndexOf('/') + 1);
         if (!java.isPublic(w.cls())) { report(Diag.at("U0203", l.pos(), "`" + iname + "` is not public: a class of another package cannot implement it")); return bad; }
-        if (!w.args().isEmpty()) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "`, a generic interface, is not supported yet")); return bad; }
+        int tcount = java.typeParamCount(w.cls());
+        if (tcount > 0 && w.args().size() != tcount) { report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: its type arguments are not all exact class types (a wildcard, `? super T`, or a type variable)", "write the call with a Java parameter of exact type arguments, or implement the interface in a class")); return bad; }
         Map<String, List<JavaIndex.IfaceMethod>> groups = new LinkedHashMap<>();       // one group per name and descriptor, over the whole interface hierarchy
         for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) groups.computeIfAbsent(im.name() + im.desc(), k -> new ArrayList<>()).add(im);
         List<List<JavaIndex.IfaceMethod>> needed = groups.values().stream().filter(this::mustImplement).toList();
         if (needed.size() != 1) { report(Diag.at("U0202", l.pos(), "`" + iname + "` is not a functional interface: it has " + needed.size() + " methods to implement, a lambda needs exactly one")); return bad; }
         List<JavaIndex.IfaceMethod> group = needed.get(0);
         JavaIndex.IfaceMethod sam = group.get(0);
-        if (group.stream().anyMatch(d -> d.methodGeneric() || d.method() == null || d.method().generic() || d.method().varargs())) {
-            report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` is generic, has varargs or uses a type the compiler cannot express"));
+        // A method that mentions the interface's type variables is read with the type arguments of the parameter, when it is declared by that very interface
+        // and uses a type variable only as a whole type (`T`), never inside another type (`List<T>`) and never with type parameters of its own.
+        boolean varsOk = group.size() == 1 && sam.declaring().equals(w.cls()) && tcount > 0 && !sam.ownTypeParams() && !sam.nestedVars();
+        if (group.stream().anyMatch(d -> d.method() == null || d.method().varargs() || d.methodGeneric() && !varsOk)) {
+            report(Diag.at("U0901", l.pos(), "a lambda for `" + iname + "` is not supported yet: `" + sam.name() + "` has type parameters of its own, varargs, is inherited from a generic interface, or uses a type the compiler cannot express"));
             return bad;
         }
         JavaIndex.Method jm = sam.method();
+        boolean viaVars = varsOk && sam.methodGeneric();
         // The contracts of every declaration of the method together (as for a class, ADR 0016): a parameter is `?T` if any says so, the result is `?T` only if all do.
+        // A parameter or result that is a type variable has the type argument's type (and its nullness) instead.
         List<Ty> samParams = new ArrayList<>();
         for (int k = 0; k < jm.params().size(); k++) {
             int kk = k;
-            samParams.add(jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
+            int var = viaVars ? jm.paramVars().get(k) : -1;
+            samParams.add(var >= 0 ? w.args().get(var) : jm.params().get(k).withNullable(group.stream().anyMatch(d -> d.method().params().get(kk).isNullableRef())));
         }
-        Ty samRet = jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
+        Ty samRet = viaVars && jm.retVar() >= 0 ? w.args().get(jm.retVar()) : jm.ret().withNullable(group.stream().allMatch(d -> d.method().ret().isNullableRef()));
         if (jm.params().size() != l.params().size()) {
             report(Diag.at("U0216", l.pos(), "`" + iname + "." + sam.name() + "` takes " + jm.params().size() + " parameter" + (jm.params().size() == 1 ? "" : "s") + ", the lambda has " + l.params().size()));
             return bad;
@@ -1678,10 +1685,43 @@ public final class Checker {
         for (int k = savedLoops.size() - 1; k >= 0; k--) loops.push(savedLoops.get(k));
         curClass = savedClass; inInit = savedInit; beforeSuper = savedBefore; maybeSet = savedMaybe;
         if (!terminates && ret != Ty.Prim.UNIT && ret != Ty.Prim.ERROR) report(Diag.at("U0210", l.pos(), "the lambda can end without a value: its last statement must be an expression of type `" + ret.show() + "`"));
+        List<Ir.Fn> methods = new ArrayList<>();
+        if (!viaVars) methods.add(new Ir.Fn("pub", jm.name(), mparams, ret, body));
+        else {
+            // Java calls the erased method (`Object apply(Object)`): it checks and converts what came in, calls the typed body, and boxes the result.
+            Set<String> taken = new HashSet<>();                         // a Java interface may have a method of any name, even this one
+            for (JavaIndex.IfaceMethod im : javaDecls(w.cls())) taken.add(im.name());
+            String bodyName = "lambda$body";
+            while (taken.contains(bodyName)) bodyName += "$";
+            methods.add(new Ir.Fn("private", bodyName, mparams, ret, body));
+            List<Ir.Param> bparams = new ArrayList<>(List.of(new Ir.Param("this", self)));
+            List<Ir.Expr> bargs = new ArrayList<>();
+            StringBuilder bdesc = new StringBuilder("(");
+            int bslot = 1;
+            for (int k = 0; k < jm.params().size(); k++) {
+                Ty erased = jm.params().get(k).withNullable(true), t = samParams.get(k);
+                Ir.Expr raw = new Ir.Local("p" + k, bslot, erased);
+                bparams.add(new Ir.Param("p" + k, erased));
+                bslot += erased.width();
+                if (jm.paramVars().get(k) < 0) { bargs.add(raw); bdesc.append(descriptor(t)); continue; }
+                if (t.isNullableRef()) bargs.add(new Ir.Cast(raw, t));
+                else {
+                    Ir.Expr checked = new Ir.Call("static", "uira/rt/Boundary", "nonNull", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", null,
+                            List.of(raw, new Ir.Lit(iname + "." + sam.name() + "(" + l.params().get(k) + ")", Ty.STRING)), OBJECT_NONNULL, false);
+                    bargs.add(fromList(checked, t));
+                }
+                bdesc.append(descriptor(t));
+            }
+            Ir.Expr call = new Ir.Call("virtual", cls, bodyName, bdesc + ")" + descriptor(ret), thisRef, bargs, ret, false);
+            List<Ir.Stmt> bbody = new ArrayList<>();
+            if (ret == Ty.Prim.UNIT) bbody.add(new Ir.Do(call));
+            else bbody.add(new Ir.Return(jm.retVar() >= 0 ? boxed(call) : call));
+            methods.add(new Ir.Fn("pub", jm.name(), bparams, jm.ret(), bbody));
+        }
         synthetic.add(new Ir.ClassDef(cls, "java/lang/Object", false, fields, List.of(new Ir.Fn("", "<init>", cparams, Ty.Prim.UNIT, cbody)),
-                List.of(new Ir.Fn("pub", jm.name(), mparams, ret, body)), List.of(w.cls()), false));
+                methods, List.of(w.cls()), false));
         module.lambdas.put(cls, w.cls());
-        return new Ir.New(cls, cdesc + ")V", cargs, self);
+        return new Ir.Cast(new Ir.New(cls, cdesc + ")V", cargs, self), w.withNullable(false));       // typed as the interface, with its type arguments
     }
 
     /** The last expression of a lambda body is its value, also at the end of each branch of a last `if` that has an `else`. */
