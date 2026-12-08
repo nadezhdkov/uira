@@ -1,0 +1,8 @@
+package hello
+
+fn main() {
+    println("hello, uira")
+    print("no newline")
+    print(" here")
+    println("")
+}

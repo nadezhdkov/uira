@@ -58,6 +58,8 @@ public final class Checker {
             }
         }
         for (Fn fn : f.fns()) {
+            if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
+                report(Diag.at("U0219", fn.pos(), "`main` takes no parameters and returns nothing (the prototype)", "write `fn main() { ... }`"));
             List<Ir.Param> ps = new ArrayList<>();
             for (Param p : fn.params()) ps.add(new Ir.Param(p.name(), type(p.type())));
             Ty ret = fn.ret() == null ? Ty.Prim.UNIT : type(fn.ret());
@@ -71,6 +73,7 @@ public final class Checker {
         for (Fn fn : unit.ast().fns()) {
             Ir.Fn sig = module.symOf(fn).sig;
             Env env = new Env();
+            if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
             for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
             List<Ir.Stmt> body = new ArrayList<>();
             boolean terminates = block(fn.body(), env, sig.ret(), body);
@@ -79,6 +82,8 @@ public final class Checker {
         }
         return new Ir.File(pkg, fileClass, out);
     }
+
+    static boolean isMain(Fn fn) { return fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == null; }
 
     private Ty type(TypeRef t) {
         return switch (t.name()) {
@@ -232,6 +237,20 @@ public final class Checker {
         for (Expr a : c.args()) args.add(expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
 
+        if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name())) {   // the prelude: user functions win
+            if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes 1 argument, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            Ty t = args.get(0).ty();
+            if (t == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
+            if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) {
+                report(Diag.at("U0202", c.args().get(0).pos(), "`" + c.name() + "` prints an Int, a Bool or a String, not `" + t.show() + "`"));
+                return new Ir.Lit(0, Ty.Prim.ERROR);
+            }
+            return new Ir.Print(args.get(0), c.name().equals("println"));
+        }
+        if (c.recv() == null && c.name().equals("main")) {
+            report(Diag.at("U0219", c.pos(), "`main` is the entry point and cannot be called"));
+            return new Ir.Lit(0, Ty.Prim.ERROR);
+        }
         if (c.recv() == null) {                       // a function of the program: this file, this package, or an import
             Module.FnSym sym = lookupFn(c.name(), c.pos());
             if (sym == null) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -263,6 +282,11 @@ public final class Checker {
      * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
      * Reports and returns null when there is none.
      */
+    private boolean isDeclared(String name) {
+        for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return true;
+        return module.lookup(pkg, name) != null || imported.containsKey(name);
+    }
+
     private Module.FnSym lookupFn(String name, Syntax.Pos at) {
         for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return module.symOf(fn);   // includes private ones of this file
         Module.FnSym samePkg = module.lookup(pkg, name);

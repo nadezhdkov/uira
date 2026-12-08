@@ -10,7 +10,7 @@ help: ## Show this help
 # `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
 fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
 	@rm -rf $(OUT) && mkdir -p $(OUT)
-	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs -name '*.java')
+	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers fixtures/stubs runtime/src -name '*.java')
 	$(JAVA) -cp $(OUT) CallUira
 	$(JAVA) -cp $(OUT) Hazards
 	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
@@ -23,7 +23,7 @@ BC     := build/bytecode
 
 bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and verify both (M0 task 4)
 	@rm -rf $(BC) && mkdir -p $(BC)/rt $(BC)/tools $(BC)/tools25
-	$(JAVAC) --release 21 -d $(BC)/rt fixtures/abi-ref/uira/rt/Nullable.java fixtures/abi-ref/uira/rt/NonNull.java fixtures/abi-ref/uira/rt/Rune.java
+	$(JAVAC) --release 21 -d $(BC)/rt runtime/src/uira/rt/Nullable.java runtime/src/uira/rt/NonNull.java runtime/src/uira/rt/Rune.java
 	$(JAVA25)/javac --release 21 -Xlint:-unchecked -cp $(ASM) -d $(BC)/tools experiments/bytecode/AsmEmitter.java experiments/bytecode/Verify.java
 	$(JAVA25)/javac -cp $(ASM):$(BC)/tools -d $(BC)/tools25 experiments/bytecode/CfaEmitter.java experiments/bytecode/MergeProbe.java
 	$(JAVA) -cp $(BC)/tools:$(ASM) AsmEmitter $(BC)/asm
@@ -44,11 +44,12 @@ RT    := build/roundtrip
 roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
 	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/libclasses $(RT)/out $(RT)/test
 	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
-	$(JAVAC) --release 21 -d $(RT)/rt fixtures/abi-ref/uira/rt/*.java
+	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
 	$(JAVAC) --release 21 -d $(RT)/libclasses $$(find prototype/tests/lib -name '*.java')
 	cd $(RT)/libclasses && jar --create --file ../lib.jar demo p
-	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java
+	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
 	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt $(RT)/lib.jar
 	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
 	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java

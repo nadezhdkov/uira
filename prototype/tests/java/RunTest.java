@@ -1,0 +1,54 @@
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import uirac.Main;
+
+/**
+ * Compiles a program and RUNS it on JDK 21 with `-Xverify:all`, comparing standard output, the exit code and a fragment of standard error.
+ *   tests/run/<case>/        main.uira, expected.out; optional expected.exit (default 0), expected.stderr (lines that stderr must contain), stubs.txt
+ *   tests/m1/passing.txt     the M1 corpus cases the compiler is expected to pass already; the others are pending, not failing
+ */
+public final class RunTest {
+    static int passed, failed;
+    static Path jdk21, tests, m1, rtClasses;
+    static String lib;
+
+    static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
+
+    static void runCase(String label, Path dir) throws Exception {
+        List<Path> stubs = new ArrayList<>();
+        if (Files.exists(dir.resolve("stubs.txt"))) for (String l : Files.readAllLines(dir.resolve("stubs.txt"))) if (!l.isBlank()) stubs.add(tests.resolve(l.trim()));
+        Path out = Files.createTempDirectory("uirarun");
+        PrintStream oldErr = System.err;
+        ByteArrayOutputStream cerr = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(cerr, true));
+        int code;
+        try { code = Main.run(dir, out, jdk21, List.of(Path.of(lib)), stubs, false); } finally { System.setErr(oldErr); }
+        if (code != 0) { that(false, label + ": does not compile:\n" + cerr); return; }
+        String entryPkg;
+        Path mainFile;
+        try (var walk = Files.walk(dir)) { mainFile = walk.filter(p -> p.getFileName().toString().equals("main.uira")).findFirst().orElseThrow(); }
+        entryPkg = Files.readAllLines(mainFile).stream().filter(l -> l.startsWith("package ")).findFirst().orElseThrow().substring(8).trim();
+        Process pr = new ProcessBuilder(jdk21.resolve("bin/java").toString(), "-Xverify:all", "-cp", out + File.pathSeparator + rtClasses + File.pathSeparator + lib, entryPkg + ".MainFile")
+                .redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null"))).start();
+        String stdout = new String(pr.getInputStream().readAllBytes()), stderr = new String(pr.getErrorStream().readAllBytes());
+        that(pr.waitFor(30, TimeUnit.SECONDS), label + ": timed out");
+        int wantExit = Files.exists(dir.resolve("expected.exit")) ? Integer.parseInt(Files.readString(dir.resolve("expected.exit")).trim()) : 0;
+        that(pr.exitValue() == wantExit, label + ": exit code " + pr.exitValue() + ", expected " + wantExit + "\n" + stderr);
+        that(stdout.equals(Files.readString(dir.resolve("expected.out"))), label + ": standard output is `" + stdout + "`, expected `" + Files.readString(dir.resolve("expected.out")) + "`");
+        if (Files.exists(dir.resolve("expected.stderr")))
+            for (String want : Files.readAllLines(dir.resolve("expected.stderr")))
+                if (!want.isBlank()) that(stderr.contains(want), label + ": standard error lacks `" + want + "`:\n" + stderr);
+    }
+
+    public static void main(String[] a) throws Exception {
+        jdk21 = Path.of(a[0]); tests = Path.of(a[1]); m1 = Path.of(a[2]); rtClasses = Path.of(a[3]); lib = a[4];
+        try (var dirs = Files.list(tests.resolve("run"))) {
+            for (Path d : (Iterable<Path>) dirs.sorted()::iterator) runCase("run/" + d.getFileName(), d);
+        }
+        for (String name : Files.readAllLines(m1.resolve("passing.txt"))) if (!name.isBlank()) runCase("m1/" + name.trim(), m1.resolve("ok").resolve(name.trim()));
+        System.out.println("RunTest: " + passed + "/" + (passed + failed) + " checks passed");
+        if (failed > 0) System.exit(1);
+    }
+}

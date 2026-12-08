@@ -10,7 +10,8 @@ import java.util.*;
 /** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
 public final class Emitter {
     static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
-    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, MATH = ClassDesc.of("java.lang.Math");
+    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, INTS = ClassDesc.of("uira.rt.Ints"), PANIC = ClassDesc.of("uira.rt.Panic");
+    static final ClassDesc SYSTEM = ClassDesc.of("java.lang.System"), PRINT_STREAM = ClassDesc.of("java.io.PrintStream");
 
     private Emitter() {}
 
@@ -37,7 +38,9 @@ public final class Emitter {
 
     private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
         ClassDesc[] ps = fn.params().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
-        MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps);
+        // `fn main()` is `public static void main(String[] args)` (ADR 0002); whatever escapes it is a panic, reported and exit code 1.
+        boolean isMain = fn.name().equals("main") && fn.params().isEmpty() && fn.ret() == Ty.Prim.UNIT;
+        MethodTypeDesc mt = isMain ? MethodTypeDesc.of(ConstantDescs.CD_void, STRING.arrayType()) : MethodTypeDesc.of(desc(fn.ret()), ps);
         // `private` is file-local (a private method of the file class); everything else is public, module rules being the compiler's (ADR 0004).
         cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
             List<TypeAnnotation> marks = new ArrayList<>();
@@ -51,6 +54,12 @@ public final class Emitter {
                         c.aload(k).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
                         c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
                     }
+                }
+                if (isMain) {
+                    c.trying(t -> { for (Ir.Stmt s : fn.body()) stmt(t, self, f, fn, s); },
+                            h -> h.catchingAll(k -> k.invokestatic(PANIC, "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ClassDesc.of("java.lang.Throwable"))).return_()));
+                    c.return_();
+                    return;
                 }
                 for (Ir.Stmt s : fn.body()) stmt(c, self, f, fn, s);
                 if (fn.ret() == Ty.Prim.UNIT) c.return_();      // a function that returns a value was checked to end in `return`
@@ -105,7 +114,7 @@ public final class Emitter {
                 switch (b.op()) {
                     case "+", "-" -> {         // checked arithmetic (ADR 0005): overflow throws instead of wrapping
                         expr(c, self, b.left()); expr(c, self, b.right());
-                        c.invokestatic(MATH, b.op().equals("+") ? "addExact" : "subtractExact", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                        c.invokestatic(INTS, b.op().equals("+") ? "add" : "sub", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
                     }
                     default -> {               // a comparison used as a value: 1 or 0
                         Label no = c.newLabel(), end = c.newLabel();
@@ -116,6 +125,12 @@ public final class Emitter {
                         c.labelBinding(end);
                     }
                 }
+            }
+            case Ir.Print p -> {
+                c.getstatic(SYSTEM, "out", PRINT_STREAM);
+                expr(c, self, p.arg());
+                ClassDesc arg = p.arg().ty() == Ty.Prim.INT ? ConstantDescs.CD_int : p.arg().ty() == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : STRING;
+                c.invokevirtual(PRINT_STREAM, p.newline() ? "println" : "print", MethodTypeDesc.of(ConstantDescs.CD_void, arg));
             }
             case Ir.Call call -> {
                 if (call.recv() != null) expr(c, self, call.recv());

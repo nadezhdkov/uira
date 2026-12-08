@@ -7,7 +7,7 @@ the ABI is at least consistent; when the compiler exists, its output replaces `a
 | Folder | What it is |
 |---|---|
 | `java-lib/fx` | A hostile Java library: nulls everywhere, callbacks, wildcards, exceptions, constructors. |
-| `abi-ref/uira/rt` | The runtime jar of ADR 0002: `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. |
+| (runtime) | The runtime jar of ADR 0002 now lives in [`runtime/`](../runtime/README.md): `Result`, `Panic`, `Boundary`, `Unit`, marker annotations. The fixtures compile against it. |
 | `abi-ref/shop` | What the compiler must emit for `uira/orders.uira.txt`: a record, a sealed enum, a file class. |
 | `uira/` | The Uira source that `abi-ref/shop` stands for (not compiled yet). |
 | `stubs` | The stub format of ADR 0008: a prototype reader (`StubReader`), the stub of the fixture library (`fx.stub`), and the cases that must be rejected (`bad/`). `StubTest` runs them. |

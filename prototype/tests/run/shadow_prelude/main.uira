@@ -1,0 +1,12 @@
+package shadow_prelude
+
+// A function of the program wins over the prelude's `println`.
+fn println(s: String) {
+    print("custom ")
+}
+
+fn main() {
+    println("x")
+    print("done")
+    print("\n")
+}

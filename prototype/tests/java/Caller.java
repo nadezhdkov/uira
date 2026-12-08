@@ -34,14 +34,14 @@ public final class Caller {
         throwsA(BoundaryViolation.class, () -> GreetingsFile.lookup("k"), "a stub that is wrong is caught at the call: BoundaryViolation");
         throwsA(BoundaryViolation.class, () -> GreetingsFile.shout(null), "Java passes null to a String parameter: BoundaryViolation at entry");
         throwsA(BoundaryViolation.class, () -> GreetingsFile.greet(null), "...in every public function");
-        throwsA(ArithmeticException.class, () -> GreetingsFile.inc(Integer.MAX_VALUE), "Int overflow does not wrap");
+        throwsA(Panic.class, () -> GreetingsFile.inc(Integer.MAX_VALUE), "Int overflow is a Panic, it does not wrap");
         Throwable atEntry = thrown(() -> GreetingsFile.shout(null)), atCall = thrown(() -> GreetingsFile.lookup("k"));
         that(atEntry instanceof BoundaryViolation && atEntry.getMessage().contains("demo.GreetingsFile.shout(s)"), "the message says where: " + atEntry);
         that(atCall instanceof BoundaryViolation && atCall.getMessage().contains("Lib.hostile"), "...and which Java call broke the promise: " + atCall);
         throwsA(BoundaryViolation.class, () -> GreetingsFile.second("a", null), "the entry check covers every parameter, not only the first");
         that(GreetingsFile.second("ab", "c") == 3, "...and passes when none is null");
         throwsA(BoundaryViolation.class, () -> GreetingsFile.ignored("k"), "a checked result that is thrown away is still checked");
-        throwsA(ArithmeticException.class, () -> GreetingsFile.dec(Integer.MIN_VALUE), "Int subtraction overflow does not wrap");
+        throwsA(Panic.class, () -> GreetingsFile.dec(Integer.MIN_VALUE), "Int subtraction overflow is a Panic");
         that(GreetingsFile.dec(5) == 4, "subtraction");
 
         that(GreetingsFile.declared() == null, "`let x: ?String = null` keeps its declared type (a reference slot)");

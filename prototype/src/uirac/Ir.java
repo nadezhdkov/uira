@@ -16,6 +16,9 @@ public final class Ir {
      */
     public record Call(String kind, String owner, String name, String desc, Expr recv, List<Expr> args, Ty ty, boolean checked) implements Expr {}
 
+    /** The built-in `print` / `println` (the one prelude of M1): writes an Int, a Bool or a String to standard output. Its type is Unit. */
+    public record Print(Expr arg, boolean newline) implements Expr { public Ty ty() { return Ty.Prim.UNIT; } }
+
     public sealed interface Stmt {}
     public record Let(String name, int slot, Ty ty, Expr init) implements Stmt {}
     public record If(Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
@@ -59,6 +62,7 @@ public final class Ir {
         return switch (e) {
             case Lit l -> l.value == null ? "null" : l.value instanceof String s ? "\"" + s + "\"" : String.valueOf(l.value);
             case Local l -> l.name + "#" + l.slot + ":" + l.ty.show();
+            case Print p -> "(" + (p.newline ? "println" : "print") + " " + show(p.arg) + ")";
             case Bin b -> "(" + b.op + " " + show(b.left) + " " + show(b.right) + ")";
             case Call c -> {
                 StringBuilder s = new StringBuilder("(" + c.kind + " " + c.owner + "." + c.name + c.desc + (c.checked ? " [checked non-null]" : "") + " : " + c.ty.show());

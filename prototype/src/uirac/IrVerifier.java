@@ -105,6 +105,11 @@ public final class IrVerifier {
                     bad("`" + l.name() + "` is read as " + l.ty().show() + " but nothing proves it is not null here");
                 return l.ty();
             }
+            case Ir.Print p -> {
+                Ty t = expr(p.arg(), slots);
+                if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref r && r.cls().equals("java/lang/String"))) bad("print of " + t.show());
+                return Ty.Prim.UNIT;
+            }
             case Ir.Bin b -> {
                 Ty l = expr(b.left(), slots), r = expr(b.right(), slots);
                 switch (b.op()) {
