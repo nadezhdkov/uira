@@ -21,7 +21,7 @@ import java.util.*;
 /** Writes the class file of ADR 0002: Java 21 (version 65), one static method per function, frames computed by the library. */
 public final class Emitter {
     static final ClassDesc NULLABLE = ClassDesc.of("uira.rt.Nullable"), NONNULL = ClassDesc.of("uira.rt.NonNull"), BOUNDARY = ClassDesc.of("uira.rt.Boundary");
-    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, INTS = ClassDesc.of("uira.rt.Ints"), PANIC = ClassDesc.of("uira.rt.Panic");
+    static final ClassDesc OBJECT = ConstantDescs.CD_Object, STRING = ConstantDescs.CD_String, INTS = ClassDesc.of("uira.rt.Ints"), LONGS = ClassDesc.of("uira.rt.Longs"), PANIC = ClassDesc.of("uira.rt.Panic");
     static final ClassDesc SYSTEM = ClassDesc.of("java.lang.System"), PRINT_STREAM = ClassDesc.of("java.io.PrintStream");
 
     private Emitter() {}
@@ -178,7 +178,7 @@ public final class Emitter {
                 for (int k = 0; k < ps.size(); k++) {
                     if (ps.get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
                         // the check comes after `super(...)` would be wrong for a constructor: it must stop null before anything runs
-                        c.aload(k + 1).loadConstant(self.packageName().isEmpty() ? self.displayName() + "." + name + "(" + ps.get(k).name() + ")" : self.packageName() + "." + self.displayName() + "." + name + "(" + ps.get(k).name() + ")");
+                        c.aload(slotOf(ps, k, 1)).loadConstant(self.packageName().isEmpty() ? self.displayName() + "." + name + "(" + ps.get(k).name() + ")" : self.packageName() + "." + self.displayName() + "." + name + "(" + ps.get(k).name() + ")");
                         c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
                     }
                 }
@@ -398,7 +398,7 @@ public final class Emitter {
 
     /** The overload of `print` / `StringBuilder.append` for a value: Int, Bool, String, or Object (its `toString`). */
     private static ClassDesc printed(Ty t) {
-        return t == Ty.Prim.INT ? ConstantDescs.CD_int : t == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : t.equals(Ty.STRING.withNullable(false)) || t instanceof Ty.Ref r && r.cls().equals("java/lang/String") ? STRING : OBJECT;
+        return t == Ty.Prim.INT ? ConstantDescs.CD_int : t == Ty.Prim.LONG ? ConstantDescs.CD_long : t == Ty.Prim.BOOL ? ConstantDescs.CD_boolean : t.equals(Ty.STRING.withNullable(false)) || t instanceof Ty.Ref r && r.cls().equals("java/lang/String") ? STRING : OBJECT;
     }
 
     /** A variant is typed as its enum: the cast keeps the stack-map frames from needing the class hierarchy of the program. */
@@ -408,7 +408,7 @@ public final class Emitter {
 
     private static ClassDesc desc(Ty t) {
         return switch (t) {
-            case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
+            case Ty.Prim p -> switch (p) { case INT -> ConstantDescs.CD_int; case LONG -> ConstantDescs.CD_long; case BOOL -> ConstantDescs.CD_boolean; default -> ConstantDescs.CD_void; };
             case Ty.Ref r -> ClassDesc.ofInternalName(r.cls());
         };
     }
@@ -435,7 +435,7 @@ public final class Emitter {
                 // Java can pass null to a `T` parameter: a public function checks before it uses it.
                 for (int k = 0; k < fn.params().size(); k++) {
                     if (fn.params().get(k).ty() instanceof Ty.Ref r && !r.nullable()) {
-                        c.aload(k).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
+                        c.aload(slotOf(fn.params(), k, 0)).loadConstant(f.pkg() + "." + f.className() + "." + fn.name() + "(" + fn.params().get(k).name() + ")");
                         c.invokestatic(BOUNDARY, "nonNull", MethodTypeDesc.of(OBJECT, OBJECT, STRING)).pop();
                     }
                 }
@@ -477,11 +477,11 @@ public final class Emitter {
                 c.goto_(top);
                 c.labelBinding(end);
             }
-            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
+            case Ir.Do d -> { expr(c, self, d.expr()); if (d.expr().ty() == Ty.Prim.LONG) c.pop2(); else if (d.expr().ty() != Ty.Prim.UNIT) c.pop(); }
             case Ir.Return r -> {
                 if (r.value() == null) { c.return_(); return; }
                 expr(c, self, r.value());
-                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else c.ireturn();
+                if (r.value().ty() instanceof Ty.Ref || r.value().ty() == Ty.Prim.NULL) c.areturn(); else if (r.value().ty() == Ty.Prim.LONG) c.lreturn(); else c.ireturn();
             }
             case Ir.If i -> {
                 Label otherwise = c.newLabel(), end = c.newLabel();
@@ -509,7 +509,14 @@ public final class Emitter {
         };
     }
 
-    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else c.istore(slot); }
+    private static void store(CodeBuilder c, Ty t, int slot) { if (t instanceof Ty.Ref) c.astore(slot); else if (t == Ty.Prim.LONG) c.lstore(slot); else c.istore(slot); }
+
+    /** The local variable slot of parameter `k`: a `Long` before it takes two slots. `first` is 0 for a function and 1 after `this`. */
+    private static int slotOf(List<Ir.Param> ps, int k, int first) {
+        int at = first;
+        for (int j = 0; j < k; j++) at += ps.get(j).ty().width();
+        return at;
+    }
 
     private static void expr(CodeBuilder c, ClassDesc self, Ir.Expr e) {
         switch (e) {
@@ -518,17 +525,21 @@ public final class Emitter {
                 else if (l.value() instanceof Boolean b) { if (b) c.iconst_1(); else c.iconst_0(); }
                 else c.loadConstant((ConstantDesc) l.value());
             }
-            case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else c.iload(l.slot()); }
+            case Ir.Local l -> { if (l.ty() instanceof Ty.Ref) c.aload(l.slot()); else if (l.ty() == Ty.Prim.LONG) c.lload(l.slot()); else c.iload(l.slot()); }
+            case Ir.Widen w -> { expr(c, self, w.operand()); c.i2l(); }
             case Ir.Bin b -> {
                 switch (b.op()) {
                     case "+", "-", "*", "/", "%" -> {         // checked arithmetic (ADR 0005): overflow and division by zero panic
                         expr(c, self, b.left()); expr(c, self, b.right());
                         String fn = switch (b.op()) { case "+" -> "add"; case "-" -> "sub"; case "*" -> "mul"; case "/" -> "div"; default -> "rem"; };
-                        c.invokestatic(INTS, fn, MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+                        boolean wide = b.ty() == Ty.Prim.LONG;
+                        ClassDesc w = wide ? ConstantDescs.CD_long : ConstantDescs.CD_int;
+                        c.invokestatic(wide ? LONGS : INTS, fn, MethodTypeDesc.of(w, w, w));
                     }
                     case "+%", "-%", "*%" -> {                // the explicit wrapping operators
                         expr(c, self, b.left()); expr(c, self, b.right());
-                        switch (b.op()) { case "+%" -> c.iadd(); case "-%" -> c.isub(); default -> c.imul(); }
+                        if (b.ty() == Ty.Prim.LONG) { switch (b.op()) { case "+%" -> c.ladd(); case "-%" -> c.lsub(); default -> c.lmul(); } }
+                        else switch (b.op()) { case "+%" -> c.iadd(); case "-%" -> c.isub(); default -> c.imul(); }
                     }
                     default -> {               // a comparison or `&&`/`||` used as a value: 1 or 0
                         Label no = c.newLabel(), end = c.newLabel();
@@ -635,6 +646,18 @@ public final class Emitter {
             }
             expr(c, self, b.left()); expr(c, self, b.right());
             boolean refs = b.left().ty() instanceof Ty.Ref || b.left().ty() == Ty.Prim.NULL;
+            if (b.left().ty() == Ty.Prim.LONG) {          // lcmp leaves -1, 0 or 1: the jump tests it against zero
+                c.lcmp();
+                switch (b.op()) {
+                    case "<" -> c.ifge(ifFalse);
+                    case ">" -> c.ifle(ifFalse);
+                    case "<=" -> c.ifgt(ifFalse);
+                    case ">=" -> c.iflt(ifFalse);
+                    case "==" -> c.ifne(ifFalse);
+                    default -> c.ifeq(ifFalse);
+                }
+                return;
+            }
             switch (b.op()) {
                 case "<" -> c.if_icmpge(ifFalse);
                 case ">" -> c.if_icmple(ifFalse);

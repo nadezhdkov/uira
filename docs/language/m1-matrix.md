@@ -14,7 +14,7 @@ is in [`tests/m1`](../../tests/m1/README.md); nothing in it runs yet.
 | `let`, `var`, assignment, local inference | yes | 3, 6 | CHARTER 3 |
 | `Int`, `Long`, `Bool`, `Float`, `Double`, `String`, `Unit` | yes | 5 | [ADR 0005](../decisions/0005-numeric-semantics.md) |
 | `Short`, `Byte`, `Char`, `Rune`, `Decimal` | not in M1: U0901 | later | ADR 0005 |
-| Checked `+ - * / %`, wrapping `+% -% *%`, comparisons, `&& \|\| !` | yes | 5 (done for `Int`; `Long` and conversions pending) | ADR 0005 |
+| Checked `+ - * / %`, wrapping `+% -% *%`, comparisons, `&& \|\| !` | yes | 5 and 12 (done for `Int` and `Long`; conversions pending) | ADR 0005 |
 | Bit operators and shifts | not in M1: U0901 | later | ADR 0005 (open) |
 | `if`/`else`, `while`, `for` over a range or a collection, `break`, `continue`, `return` | yes | 6 (done except `for` over a collection) | CHARTER 3 (loop syntax proposed here) |
 | Definite assignment | yes | 6 (done) | CHARTER 3 |

@@ -307,7 +307,7 @@ public final class Checker {
             Ir.Fn sig = module.symOf(fn).sig;
             Env env = new Env();
             if (isMain(fn)) env.next = 1;                  // slot 0 of `public static void main(String[] args)` is the arguments
-            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+            for (Ir.Param p : sig.params()) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next); env.next += p.ty().width(); }
             List<Ir.Stmt> body = new ArrayList<>();
             List<Stmt> stmts = fn.body();
             // a `match` at the end of a function body is its value
@@ -384,6 +384,7 @@ public final class Checker {
             if (!names.add(f.name)) report(Diag.at("U0206", f.ast.pos(), "`" + f.name + "` is already a field of `" + cd.name() + "`"));
             f.ty = type(f.ast.type());
             if (f.ty == Ty.Prim.UNIT) { report(Diag.at("U0202", f.ast.pos(), "a field cannot be `Unit`")); f.ty = Ty.Prim.ERROR; }
+            if (f.ty == Ty.Prim.LONG) { report(Diag.at("U0901", f.ast.pos(), "a `Long` field is not supported yet", "use `Int`; `Long` works in locals, parameters and results")); f.ty = Ty.Prim.ERROR; }
         }
         Set<Integer> arities = new HashSet<>();
         for (Module.CtorSym k : cs.ctors) {
@@ -420,6 +421,7 @@ public final class Checker {
             if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a component of `" + owner + "`"));
             Ty t = type(p.type());
             if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a component cannot be `Unit`")); t = Ty.Prim.ERROR; }
+            if (t == Ty.Prim.LONG) { report(Diag.at("U0901", p.pos(), "a `Long` component is not supported yet", "use `Int`; `Long` works in locals, parameters and results")); t = Ty.Prim.ERROR; }
             cs.add(new Ir.Param(p.name(), t));
         }
         return cs;
@@ -433,6 +435,7 @@ public final class Checker {
     private Ty type(TypeRef t) {
         return switch (t.name()) {
             case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
+            case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
             case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
             case "Unit" -> Ty.Prim.UNIT;
             default -> {
@@ -458,10 +461,10 @@ public final class Checker {
                     Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
                     Ty declared = l.type() == null ? null : type(l.type());
                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
-                    if (declared != null && init != null) assign(declared, init.ty(), l.init().pos());
+                    if (declared != null && init != null) { assign(declared, init.ty(), l.init().pos()); init = widen(declared, init); }
                     if (ty == Ty.Prim.UNIT) { report(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
                     if (env.types.containsKey(l.name())) report(Diag.at("U0206", l.pos(), "`" + l.name() + "` is already defined here"));
-                    int slot = env.next++;
+                    int slot = env.next; env.next += ty.width();
                     env.types.put(l.name(), ty);
                     env.declared.put(l.name(), ty);
                     env.slots.put(l.name(), slot);
@@ -493,7 +496,7 @@ public final class Checker {
                     if (t == null) report(Diag.at("U0201", a.pos(), "unknown name `" + a.name() + "`"));
                     else {
                         if (!env.mutable.contains(a.name())) report(Diag.at("U0214", a.pos(), "`" + a.name() + "` cannot be assigned: it is not a `var`", "declare it with `var " + a.name() + " = ...`"));
-                        else assign(t, v.ty(), a.value().pos());
+                        else { assign(t, v.ty(), a.value().pos()); v = widen(t, v); }
                         // the new value decides what is known about the name: a non-null value makes it non-null, anything else forgets
                         env.types.put(a.name(), t instanceof Ty.Ref r && r.nullable() && v.ty() instanceof Ty.Ref vr && !vr.nullable() ? r.withNullable(false) : t);
                         env.uninit.remove(a.name());
@@ -560,7 +563,7 @@ public final class Checker {
                     } else {
                         Ir.Expr v = expr(r.value(), env);
                         if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
-                        else assign(ret, v.ty(), r.value().pos());
+                        else { assign(ret, v.ty(), r.value().pos()); v = widen(ret, v); }
                         out.add(new Ir.Return(v));
                     }
                     terminates = true;
@@ -634,11 +637,19 @@ public final class Checker {
                     "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
             return;
         }
+        if (to == Ty.Prim.LONG && from == Ty.Prim.INT) return;        // widening is implicit (ADR 0005); `widen` inserts the conversion
         if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
     }
 
+    /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
+    private static Ir.Expr widen(Ty to, Ir.Expr v) { return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v; }
+
     private Ir.Expr expr(Expr e, Env env) {
         switch (e) {
+            case LongLit l -> {
+                if (l.value().bitLength() > 63) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "L` does not fit in `Long` (64 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                return new Ir.Lit(l.value().longValue(), Ty.Prim.LONG);
+            }
             case IntLit l -> {
                 if (l.value() > Integer.MAX_VALUE || l.value() < Integer.MIN_VALUE) { report(Diag.at("U0102", l.pos(), "integer literal `" + l.value() + "` does not fit in `Int` (32 bits)")); return new Ir.Lit(0, Ty.Prim.ERROR); }
                 return new Ir.Lit((int) l.value(), Ty.Prim.INT);
@@ -651,8 +662,8 @@ public final class Checker {
                     Ir.Expr p = expr(x, env);
                     Ty t = p.ty();
                     if (t == Ty.Prim.ERROR) { bad = true; continue; }
-                    if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
-                        report(Diag.at("U0202", x.pos(), "`{...}` in a string takes an Int, a Bool, a String or an object, not `" + t.show() + "`"));
+                    if (!(t.isInteger() || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
+                        report(Diag.at("U0202", x.pos(), "`{...}` in a string takes an Int, a Long, a Bool, a String or an object, not `" + t.show() + "`"));
                         bad = true;
                     } else parts.add(p);
                 }
@@ -660,10 +671,10 @@ public final class Checker {
             }
             case Unary u -> {
                 Ir.Expr x = expr(u.operand(), env);
-                Ty want = u.op().equals("-") ? Ty.Prim.INT : Ty.Prim.BOOL;
+                Ty want = u.op().equals("-") ? (x.ty() == Ty.Prim.LONG ? Ty.Prim.LONG : Ty.Prim.INT) : Ty.Prim.BOOL;
                 if (x.ty() == Ty.Prim.ERROR) return x;
                 if (x.ty() != want) { report(Diag.at("U0202", u.pos(), "`" + u.op() + "` needs a `" + want.show() + "`, found `" + x.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-                return u.op().equals("-") ? new Ir.Bin("-", new Ir.Lit(0, Ty.Prim.INT), x, Ty.Prim.INT)       // 0 - x: the checked subtraction panics on MIN
+                return u.op().equals("-") ? new Ir.Bin("-", new Ir.Lit(want == Ty.Prim.LONG ? (Object) 0L : (Object) 0, want), x, want)       // 0 - x: the checked subtraction panics on MIN
                                           : new Ir.Bin("==", x, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);
             }
             case BoolLit l -> { return new Ir.Lit(l.value(), Ty.Prim.BOOL); }
@@ -780,7 +791,7 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         StringBuilder d = new StringBuilder("(");
-        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(m.params.get(k).ty())); }
+        for (int k = 0; k < args.size(); k++) { assign(m.params.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(m.params.get(k).ty(), args.get(k))); d.append(descriptor(m.params.get(k).ty())); }
         if (badArgs || m.ret == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         boolean checked = cs.iface && m.ret instanceof Ty.Ref rr && !rr.nullable();       // a Java class may implement the interface and return null
         return new Ir.Call(cs.iface ? "interface" : "virtual", cs.cls, c.name(), d + ")" + descriptor(m.ret), recv, args, m.ret, checked);
@@ -873,7 +884,7 @@ public final class Checker {
         Env env = new Env();
         Ty self = new Ty.Ref(cs.cls, false);
         env.types.put("this", self); env.declared.put("this", self); env.slots.put("this", 0); env.next = 1;
-        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next++); }
+        for (Ir.Param p : params) { env.types.put(p.name(), p.ty()); env.declared.put(p.name(), p.ty()); env.slots.put(p.name(), env.next); env.next += p.ty().width(); }
         return env;
     }
 
@@ -922,7 +933,7 @@ public final class Checker {
             else if (cs.superSym.ctors.isEmpty() ? !args.isEmpty() : target == null) report(Diag.at("U0224", sc.pos(), "`" + cs.superSym.ast.name() + "` has no `init` with " + args.size() + " parameters"));
             else {
                 StringBuilder d = new StringBuilder("(");
-                if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); d.append(descriptor(target.params.get(j).ty())); }
+                if (target != null) for (int j = 0; j < args.size(); j++) { assign(target.params.get(j).ty(), args.get(j).ty(), sc.args().get(j).pos()); args.set(j, widen(target.params.get(j).ty(), args.get(j))); d.append(descriptor(target.params.get(j).ty())); }
                 out.add(new Ir.SuperInit(cs.superCls(), d + ")V", args));
             }
         } else {
@@ -984,7 +995,7 @@ public final class Checker {
                     if (name.equals("_")) continue;
                     if (armEnv.types.containsKey(name)) { report(Diag.at("U0206", p.binderPos().get(k), "`" + name + "` is already defined here")); continue; }
                     Ty ty = v.comps.get(k).ty();
-                    int slot = armEnv.next++;
+                    int slot = armEnv.next; armEnv.next += ty.width();
                     armEnv.types.put(name, ty); armEnv.declared.put(name, ty); armEnv.slots.put(name, slot);
                     bindings.add(new Ir.Binding(slot, name, ty, v.comps.get(k).name()));
                 }
@@ -1024,18 +1035,23 @@ public final class Checker {
         Ir.Expr l = expr(b.left(), env), r = expr(b.right(), env);
         Ty lt = l.ty(), rt = r.ty();
         if (lt == Ty.Prim.ERROR || rt == Ty.Prim.ERROR) return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR);
+        if ((b.op().equals("==") || b.op().equals("!=")) && lt.isInteger() && rt.isInteger() && lt != rt) {      // `Int == Long` compares as `Long`
+            l = widen(Ty.Prim.LONG, l); r = widen(Ty.Prim.LONG, r); lt = rt = Ty.Prim.LONG;
+        }
         switch (b.op()) {
             case "&&", "||" -> {
                 if (lt != Ty.Prim.BOOL || rt != Ty.Prim.BOOL) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Bool`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
                 return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
             }
             case "+", "-", "*", "/", "%", "+%", "-%", "*%" -> {
-                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
-                return new Ir.Bin(b.op(), l, r, Ty.Prim.INT);
+                if (!lt.isInteger() || !rt.isInteger()) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int` or `Long`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.ERROR); }
+                Ty t = lt == Ty.Prim.LONG || rt == Ty.Prim.LONG ? Ty.Prim.LONG : Ty.Prim.INT;       // an `Int` next to a `Long` is widened
+                return new Ir.Bin(b.op(), widen(t, l), widen(t, r), t);
             }
             case "<", ">", "<=", ">=" -> {
-                if (lt != Ty.Prim.INT || rt != Ty.Prim.INT) report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int`, found `" + lt.show() + "` and `" + rt.show() + "`"));
-                return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL);
+                if (!lt.isInteger() || !rt.isInteger()) { report(Diag.at("U0202", b.pos(), "`" + b.op() + "` needs two `Int` or `Long`, found `" + lt.show() + "` and `" + rt.show() + "`")); return new Ir.Bin(b.op(), l, r, Ty.Prim.BOOL); }
+                Ty t = lt == Ty.Prim.LONG || rt == Ty.Prim.LONG ? Ty.Prim.LONG : Ty.Prim.INT;
+                return new Ir.Bin(b.op(), widen(t, l), widen(t, r), Ty.Prim.BOOL);
             }
             default -> {   // == and !=
                 boolean ok = lt == rt && lt != Ty.Prim.UNIT
@@ -1063,8 +1079,8 @@ public final class Checker {
             if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes 1 argument, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
             Ty t = args.get(0).ty();
             if (t == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
-            if (!(t == Ty.Prim.INT || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
-                report(Diag.at("U0202", c.args().get(0).pos(), "`" + c.name() + "` prints an Int, a Bool, a String or an object (through its `toString`), not `" + t.show() + "`"));
+            if (!(t.isInteger() || t == Ty.Prim.BOOL || t instanceof Ty.Ref)) {
+                report(Diag.at("U0202", c.args().get(0).pos(), "`" + c.name() + "` prints an Int, a Long, a Bool, a String or an object (through its `toString`), not `" + t.show() + "`"));
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             return new Ir.Print(args.get(0), c.name().equals("println"));
@@ -1081,7 +1097,7 @@ public final class Checker {
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             StringBuilder d = new StringBuilder("(");
-            if (k != null) for (int j = 0; j < args.size(); j++) { assign(k.params.get(j).ty(), args.get(j).ty(), c.args().get(j).pos()); d.append(descriptor(k.params.get(j).ty())); }
+            if (k != null) for (int j = 0; j < args.size(); j++) { assign(k.params.get(j).ty(), args.get(j).ty(), c.args().get(j).pos()); args.set(j, widen(k.params.get(j).ty(), args.get(j))); d.append(descriptor(k.params.get(j).ty())); }
             if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
             return new Ir.New(cs.cls, d + ")V", args, new Ty.Ref(cs.cls, false));
         }
@@ -1092,7 +1108,7 @@ public final class Checker {
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             StringBuilder d = new StringBuilder("(");
-            for (int k = 0; k < args.size(); k++) { assign(rs.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(rs.comps.get(k).ty())); }
+            for (int k = 0; k < args.size(); k++) { assign(rs.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(rs.comps.get(k).ty(), args.get(k))); d.append(descriptor(rs.comps.get(k).ty())); }
             if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
             return new Ir.New(rs.cls, d + ")V", args, new Ty.Ref(rs.cls, false));
         }
@@ -1106,7 +1122,7 @@ public final class Checker {
                 return new Ir.Lit(0, Ty.Prim.ERROR);
             }
             StringBuilder d = new StringBuilder("(");
-            for (int k = 0; k < args.size(); k++) { assign(v.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); d.append(descriptor(v.comps.get(k).ty())); }
+            for (int k = 0; k < args.size(); k++) { assign(v.comps.get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(v.comps.get(k).ty(), args.get(k))); d.append(descriptor(v.comps.get(k).ty())); }
             if (bad) return new Ir.Lit(0, Ty.Prim.ERROR);
             return new Ir.New(v.cls, d + ")V", args, new Ty.Ref(es.cls, false));
         }
@@ -1119,7 +1135,7 @@ public final class Checker {
             if (sym == null) return new Ir.Lit(0, Ty.Prim.ERROR);
             Ir.Fn sig = sym.sig;
             if (sig.params().size() != args.size()) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes " + sig.params().size() + " arguments, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
-            for (int k = 0; k < args.size(); k++) assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos());
+            for (int k = 0; k < args.size(); k++) { assign(sig.params().get(k).ty(), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(sig.params().get(k).ty(), args.get(k))); }
             StringBuilder d = new StringBuilder("(");
             for (Ir.Param p : sig.params()) d.append(descriptor(p.ty()));
             return new Ir.Call("static", sym.unit.internalName(), c.name(), d + ")" + descriptor(sig.ret()), null, args, sig.ret(), false);
@@ -1195,7 +1211,7 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         JavaIndex.Method m = fit.get(0);
-        for (int k = 0; k < args.size(); k++) assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos());
+        for (int k = 0; k < args.size(); k++) { assign(m.params().get(k), args.get(k).ty(), c.args().get(k).pos()); args.set(k, widen(m.params().get(k), args.get(k))); }
         // The symbolic owner is the class the program names (Java's qualifying type), not the class that declares the method:
         // the declaring class can be package-private while the public subclass is not.
         boolean ownerIface = java.isInterface(owner);
@@ -1205,13 +1221,14 @@ public final class Checker {
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
     private static boolean sameShape(Ty param, Ty arg) {
+        if (param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
     }
 
     static String descriptor(Ty t) {
         return switch (t) {
-            case Ty.Prim p -> switch (p) { case INT -> "I"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
+            case Ty.Prim p -> switch (p) { case INT -> "I"; case LONG -> "J"; case BOOL -> "Z"; case UNIT -> "V"; default -> "V"; };
             case Ty.Ref r -> "L" + r.cls() + ";";
         };
     }

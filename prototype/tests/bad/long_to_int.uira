@@ -1,0 +1,5 @@
+package bad
+fn main() {
+    let a: Long = 1
+    let b: Int = a
+}

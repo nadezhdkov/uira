@@ -1,0 +1,5 @@
+package bad
+fn main() {
+    let a = 1L
+    let b = a + true
+}

@@ -1,4 +1,4 @@
 package bad
 fn main() {
-    println(5L)
+    let a = 1l
 }

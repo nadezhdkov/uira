@@ -1,0 +1,5 @@
+package bad
+class Counter {
+    var n: Long = 0
+}
+fn main() {}

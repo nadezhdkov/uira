@@ -118,6 +118,7 @@ public final class JavaIndex implements AutoCloseable {
     static Ty ofDescriptor(String d, boolean nullableRef) {
         return switch (d.charAt(0)) {
             case 'I' -> Ty.Prim.INT;
+            case 'J' -> Ty.Prim.LONG;
             case 'Z' -> Ty.Prim.BOOL;
             case 'V' -> Ty.Prim.UNIT;
             case 'L' -> new Ty.Ref(d.substring(1, d.length() - 1), nullableRef);
