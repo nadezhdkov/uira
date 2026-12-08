@@ -416,7 +416,7 @@ public final class Checker {
         for (Expr a : c.args()) args.add(expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);
 
-        if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name())) {   // the prelude: user functions win
+        if (c.recv() == null && (c.name().equals("println") || c.name().equals("print")) && !isDeclared(c.name()) && !isRecordName(c.name())) {   // the prelude: user functions win
             if (args.size() != 1) { report(Diag.at("U0204", c.pos(), "`" + c.name() + "` takes 1 argument, not " + args.size())); return new Ir.Lit(0, Ty.Prim.ERROR); }
             Ty t = args.get(0).ty();
             if (t == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -476,6 +476,8 @@ public final class Checker {
      * Resolves a bare function name: this file first, then the other files of this package (not their `private` ones), then imports.
      * Reports and returns null when there is none.
      */
+    private boolean isRecordName(String name) { return classes.get(name) != null && module.recordByClass(classes.get(name)) != null; }
+
     private boolean isDeclared(String name) {
         for (Fn fn : unit.ast().fns()) if (fn.name().equals(name)) return true;
         return module.lookup(pkg, name) != null || imported.containsKey(name);
