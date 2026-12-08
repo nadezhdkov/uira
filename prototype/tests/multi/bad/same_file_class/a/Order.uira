@@ -1,0 +1,2 @@
+package p
+pub fn one() -> Int { return 1 }

@@ -23,7 +23,7 @@ public final class Ir {
     public record Do(Expr expr) implements Stmt {}
 
     public record Param(String name, Ty ty) {}
-    public record Fn(String name, List<Param> params, Ty ret, List<Stmt> body) {}
+    public record Fn(String vis, String name, List<Param> params, Ty ret, List<Stmt> body) {}
     public record File(String pkg, String className, List<Fn> fns) {}
 
     // --- printing: the form `--ir` shows, and tests compare ----------------------------------------------------------
@@ -31,7 +31,7 @@ public final class Ir {
     public static String print(File f) {
         StringBuilder b = new StringBuilder("file " + f.pkg + "." + f.className + "\n");
         for (Fn fn : f.fns) {
-            b.append("fn ").append(fn.name).append("(");
+            b.append(fn.vis.equals("private") ? "private fn " : "fn ").append(fn.name).append("(");
             for (int k = 0; k < fn.params.size(); k++) b.append(k > 0 ? ", " : "").append(fn.params.get(k).name).append(": ").append(fn.params.get(k).ty.show());
             b.append(") -> ").append(fn.ret.show()).append("\n");
             stmts(b, fn.body, 1);

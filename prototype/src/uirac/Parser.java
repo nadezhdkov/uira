@@ -11,6 +11,7 @@ public final class Parser {
     public static final class ParseError extends RuntimeException {
         final transient Diag diag;
         ParseError(Diag d) { super(d.message()); diag = d; }
+        public Diag diag() { return diag; }
     }
 
     private final List<Tok> toks = new ArrayList<>();
@@ -73,14 +74,15 @@ public final class Parser {
     private File file() {
         expect("package");
         String pkg = qname();
-        List<String> imports = new ArrayList<>();
-        while (is("import")) { i++; imports.add(qname()); }
+        List<Import> imports = new ArrayList<>();
+        while (is("import")) { Pos p = peek().pos; i++; imports.add(new Import(p, qname())); }
         List<Fn> fns = new ArrayList<>();
         while (!peek().kind.equals("eof")) fns.add(fn());
         return new File(pkg, imports, fns);
     }
 
     private Fn fn() {
+        String vis = is("pub") || is("private") ? toks.get(i++).text : "";
         Tok kw = expect("fn");
         Tok name = ident();
         expect("(");
@@ -92,7 +94,7 @@ public final class Parser {
         }
         expect(")");
         TypeRef ret = accept("->") ? type() : null;
-        return new Fn(kw.pos, name.text, ps, ret, block());
+        return new Fn(kw.pos, vis, name.text, ps, ret, block());
     }
 
     private TypeRef type() {

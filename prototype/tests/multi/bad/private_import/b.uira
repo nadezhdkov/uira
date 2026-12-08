@@ -1,0 +1,3 @@
+package two
+import one.secret
+fn f() -> Int { return 1 }

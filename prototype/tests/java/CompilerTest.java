@@ -23,6 +23,16 @@ public final class CompilerTest {
         return Map.entry(code, buf.toString());
     }
 
+    static Map.Entry<Integer, String> compileDir(Path dir) throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true));
+        int code;
+        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))), List.of(), false); }
+        finally { System.setErr(old); }
+        return Map.entry(code, buf.toString());
+    }
+
     static void rejects(String file, String code, int line, String... stubs) throws Exception {
         var r = compile("bad/" + file + ".uira", stubs);
         String errs = r.getValue();
@@ -70,6 +80,24 @@ public final class CompilerTest {
                 "two stubs that disagree: U0401 naming both lines:\n" + conflict.getValue());
         var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
         that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
+
+        // Programs of several files: each folder under multi/bad has an `expect` file with one `CODE file:line` per error, and the
+        // compiler must print exactly those, in that order, every time.
+        try (var dirs = Files.list(tests.resolve("multi/bad"))) {
+            for (Path dir : (Iterable<Path>) dirs.sorted()::iterator) {
+                List<String> want = Files.readAllLines(dir.resolve("expect")).stream().filter(l -> !l.isBlank()).toList();
+                var first = compileDir(dir);
+                var second = compileDir(dir);
+                List<String> got = first.getValue().lines().filter(l -> l.contains(": error[")).map(l -> {
+                    String[] p = l.split(":", 3);
+                    return l.substring(l.indexOf("error[") + 6, l.indexOf(']', l.indexOf("error["))) + " " + p[0] + ":" + p[1];
+                }).toList();
+                that(first.getKey() == 1 && got.equals(want), "multi/bad/" + dir.getFileName() + ": expected " + want + ", got " + got + "\n" + first.getValue());
+                that(first.getValue().equals(second.getValue()), "multi/bad/" + dir.getFileName() + ": the diagnostics are the same on every run");
+            }
+        }
+        var multi = compileDir(tests.resolve("multi/ok/calls"));
+        that(multi.getKey() == 0 && multi.getValue().isEmpty(), "multi/ok/calls compiles: " + multi.getValue());
 
         // The IR is what the golden file says.
         PrintStream old = System.out;

@@ -1,0 +1,12 @@
+package app
+
+import util.total
+
+// `total` comes from another package by import; `double` and `viaHidden` are not imported and not used here.
+pub fn run() -> Int {
+    return total(3, 4) + localHelper()
+}
+
+fn localHelper() -> Int {
+    return 10
+}

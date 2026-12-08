@@ -1,0 +1,2 @@
+package q
+pub fn something() {}

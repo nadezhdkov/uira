@@ -38,7 +38,8 @@ public final class Emitter {
     private static void function(ClassBuilder cb, ClassDesc self, Ir.File f, Ir.Fn fn) {
         ClassDesc[] ps = fn.params().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
         MethodTypeDesc mt = MethodTypeDesc.of(desc(fn.ret()), ps);
-        cb.withMethod(fn.name(), mt, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, mb -> {
+        // `private` is file-local (a private method of the file class); everything else is public, module rules being the compiler's (ADR 0004).
+        cb.withMethod(fn.name(), mt, (fn.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC) | ClassFile.ACC_STATIC, mb -> {
             List<TypeAnnotation> marks = new ArrayList<>();
             if (fn.ret() instanceof Ty.Ref) marks.add(mark(fn.ret(), TargetInfo.ofMethodReturn()));
             for (int k = 0; k < fn.params().size(); k++) if (fn.params().get(k).ty() instanceof Ty.Ref) marks.add(mark(fn.params().get(k).ty(), TargetInfo.ofMethodFormalParameter(k)));

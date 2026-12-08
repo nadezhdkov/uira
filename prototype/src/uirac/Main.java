@@ -28,27 +28,28 @@ public final class Main {
         System.exit(run(src, out, jdk, cp, stubs, ir));
     }
 
+    /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
     public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
-        String file = src.getFileName().toString();
-        String name = file.substring(0, file.lastIndexOf('.'));
-        List<Diag> diags = new ArrayList<>();
-        Syntax.File ast;
-        try { ast = Parser.parse(Files.readString(src)); }
-        catch (Parser.ParseError e) { System.err.println(e.diag.render(file)); return 1; }
+        List<Compiler.Source> sources = new ArrayList<>();
+        if (Files.isDirectory(src)) {
+            try (var walk = Files.walk(src)) {
+                for (Path p : (Iterable<Path>) walk.filter(f -> f.toString().endsWith(".uira")).sorted()::iterator)
+                    sources.add(new Compiler.Source(src.relativize(p).toString(), Files.readString(p)));
+            }
+            if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return 1; }
+        } else sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));
         try (JavaIndex java = new JavaIndex()) {
             java.addJdk(jdk);
             for (Path p : cp) java.addClasspath(p);
             for (Path s : stubs) java.addStub(s);
-            Checker checker = new Checker(java);
-            Ir.File ir = checker.check(ast, name);
-            diags.addAll(java.diags);
-            diags.addAll(checker.diags());
-            diags.sort(Comparator.comparingInt(Diag::line).thenComparingInt(Diag::col));
-            if (!diags.isEmpty()) { for (Diag d : diags) System.err.println(d.render(file)); return 1; }
-            if (printIr) System.out.print(Ir.print(ir));
-            Path target = out.resolve(ir.pkg().replace('.', '/')).resolve(ir.className() + ".class");
-            Files.createDirectories(target.getParent());
-            Files.write(target, Emitter.emit(ir));
+            Compiler.Result r = Compiler.compile(sources, java);
+            if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return 1; }
+            for (Ir.File ir : r.files()) {
+                if (printIr) System.out.print(Ir.print(ir));
+                Path target = out.resolve(ir.pkg().replace('.', '/')).resolve(ir.className() + ".class");
+                Files.createDirectories(target.getParent());
+                Files.write(target, Emitter.emit(ir));
+            }
             return 0;
         }
     }
