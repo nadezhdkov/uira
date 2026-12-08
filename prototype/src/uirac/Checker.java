@@ -1202,7 +1202,11 @@ public final class Checker {
         if (badArgs) return new Ir.Lit(0, Ty.Prim.ERROR);
         // Exact match on the type of each argument; the null checks come after, so the message is about nullness and not about overloads.
         List<JavaIndex.Method> fit = candidates.stream().filter(m -> {
-            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty())) return false;
+            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty(), false)) return false;
+            return true;
+        }).toList();
+        if (fit.isEmpty()) fit = candidates.stream().filter(m -> {      // only then the implicit widening `Int` to `Long`: `Math.abs(1)` is the `int` overload, `Math.abs(1L)` the `long` one
+            for (int k = 0; k < args.size(); k++) if (!sameShape(m.params().get(k), args.get(k).ty(), true)) return false;
             return true;
         }).toList();
         if (fit.size() != 1) {
@@ -1220,8 +1224,8 @@ public final class Checker {
     }
 
     /** Same Java shape, ignoring nullness (that is checked by `assign`, with its own message). */
-    private static boolean sameShape(Ty param, Ty arg) {
-        if (param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
+    private static boolean sameShape(Ty param, Ty arg, boolean widening) {
+        if (widening && param == Ty.Prim.LONG && arg == Ty.Prim.INT) return true;
         if (param instanceof Ty.Ref p) return arg == Ty.Prim.NULL || arg instanceof Ty.Ref a && (a.cls().equals(p.cls()) || p.cls().equals("java/lang/Object"));
         return param == arg;
     }

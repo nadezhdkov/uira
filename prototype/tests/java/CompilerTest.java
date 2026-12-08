@@ -73,6 +73,7 @@ public final class CompilerTest {
         rejects("long_to_int", "U0202", 4);
         rejects("long_bool", "U0202", 4);
         rejects("long_suffix", "U0901", 3);
+        rejects("long_match_arms", "U0202", 6);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
         rejects("no_stub_chain", "U0304", 3);

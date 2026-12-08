@@ -134,7 +134,8 @@ public final class IrVerifier {
                 case Ir.Let l -> {
                     Ty init = l.init() == null ? null : expr(l.init(), slots);
                     if (l.slot() < firstLet) bad("`let " + l.name() + "` uses slot " + l.slot() + ", which belongs to a parameter");
-                    if (slots.containsKey(l.slot())) bad("`let " + l.name() + "` reuses the live slot " + l.slot());
+                    for (var live : slots.entrySet())      // a `Long` holds two slots: neither half may be reused while it is live
+                        if (live.getKey() < l.slot() + l.ty().width() && l.slot() < live.getKey() + live.getValue().width()) { bad("`let " + l.name() + "` reuses the live slot " + live.getKey() + (live.getKey() == l.slot() ? "" : " (it overlaps a `Long`)")); break; }
                     if (l.ty() == Ty.Prim.UNIT || l.ty() == Ty.Prim.NULL || l.ty() == Ty.Prim.ERROR) bad("`let " + l.name() + "` has type " + l.ty().show());
                     if (init != null && !accepts(l.ty(), init)) bad("`let " + l.name() + "` of type " + l.ty().show() + " initialised with " + init.show());
                     slots.put(l.slot(), l.ty());
