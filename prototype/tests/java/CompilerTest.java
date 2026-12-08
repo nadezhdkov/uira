@@ -384,6 +384,8 @@ public final class CompilerTest {
         rejects("java_iface_nested_generic", "U0901", 3);          // `List<T> items()` through a specialized child interface
         rejects("java_iface_accessor", "U0207", 4);                // the getter of `pub var name ?String` would override a non-null default
         rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
+        rejects("overload_ambiguous_null", "U0204", 4);            // `null` fits `String` and `StringBuilder`: neither is more specific
+        rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
         rejects("array_unit", "U0202", 2);
 
         // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.

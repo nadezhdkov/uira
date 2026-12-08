@@ -16,6 +16,7 @@ public final class IrVerifier {
     private final Map<String, String> superOf;        // the direct superclass of every class of the program
     private final Map<String, List<String>> ifaceOf;  // the interfaces each class names
 
+    private java.util.function.BiPredicate<String, String> javaSub = (a, b) -> false;     // does the classpath say `a` is a `b`? Set by the compiler
     private IrVerifier(Map<String, String> superOf, Map<String, List<String>> ifaceOf) { this.superOf = superOf; this.ifaceOf = ifaceOf; }
 
     public static List<String> verify(Ir.File f) { return verify(f, Map.of()); }
@@ -23,8 +24,11 @@ public final class IrVerifier {
     /** `superOf` is the class hierarchy of the whole program (the file may use classes of other files). */
     public static List<String> verify(Ir.File f, Map<String, String> superOf) { return verify(f, superOf, Map.of()); }
 
-    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) {
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf) { return verify(f, superOf, ifaceOf, (a, b) -> false); }
+
+    public static List<String> verify(Ir.File f, Map<String, String> superOf, Map<String, List<String>> ifaceOf, java.util.function.BiPredicate<String, String> javaSub) {
         IrVerifier v = new IrVerifier(superOf, ifaceOf);
+        v.javaSub = javaSub;
         v.notes(f.notes());
         for (Ir.Fn fn : f.fns()) v.function(f, fn);
         for (Ir.ClassDef c : f.classes()) {
@@ -58,7 +62,7 @@ public final class IrVerifier {
     private boolean sub(String a, String b) {
         if (b.equals("java/lang/Object") || JDK_SUPERS.getOrDefault(a, Set.of()).contains(b)) return true;
         for (String c = a; c != null; c = superOf.get(c)) { if (c.equals(b) || ifaceOf.getOrDefault(c, List.of()).contains(b)) return true; }
-        return false;
+        return javaSub.test(a, b);
     }
 
     private static final java.util.regex.Pattern DESCRIPTOR = java.util.regex.Pattern.compile("L[A-Za-z0-9_$]+(/[A-Za-z0-9_$]+)*;");

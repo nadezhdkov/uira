@@ -10,6 +10,11 @@ UP
 default part
 kind
 pair
+handler
 object
+string
+object
+int
+long
 object
 n=2

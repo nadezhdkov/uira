@@ -28,8 +28,8 @@ Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Sho
      function, method and constructor Java can call);
    - the result may be `?T` unless any declaration promises non-null (U0229), default methods included; an unannotated Java result accepts either.
 6. **A class of the program may be passed where its Java interface is expected**, and held in a variable of that interface type
-   (`let h Handlers.Handler = Shout()`). Java overloads are tried exact first, then with `Int` to `Long` widening, and only last with a program class
-   for the interface it implements: an overload taking `Object` therefore still wins over one taking the interface, as for any other class.
+   (`let h Handlers.Handler = Shout()`). Java overloads follow Java's most specific rule
+   ([ADR 0017](0017-java-overload-resolution.md)): an overload taking the interface wins over one taking `Object`.
 7. **Not yet** (U0901): an interface (or a superinterface, even through a specialized child) with a generic method (`<T> T get()`) or any method that
    mentions its class's type parameters, nested ones too (`Supplier<String>`, `Function`, `List<T> items()`, `Hostile.Source<T>`), varargs, or a type the compiler cannot express, because the erased method would need bridge
    methods and Java could receive a value of another type; extending a Java class; an interface extending interfaces. Lambdas arrive with the

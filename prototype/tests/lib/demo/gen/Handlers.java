@@ -78,6 +78,16 @@ public final class Handlers {
     public static String part(Child c) { return c.part(); }
     public static String who(DefA a) { return a.who(); }
     public static String hand(Handler... hs) { return "n=" + hs.length; }
+    public static String kind(Object o) { return "object"; }
+    public static String kind(CharSequence c) { return "charseq"; }
+    public static String kind(String s) { return "string"; }
+    public static String num(long n) { return "long"; }
+    public static String num(Object o) { return "object"; }
+    public static String num(int n) { return "int"; }
+    public static String amb(String s) { return "s"; }
+    public static String amb(StringBuilder b) { return "b"; }
+    public static String two(Handler a, Object b) { return "ho"; }
+    public static String two(Object a, Handler b) { return "oh"; }
     public static String which(Object o) { return "object"; }
     public static String which(Handler h) { return "handler"; }
 }

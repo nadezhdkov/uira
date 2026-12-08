@@ -141,6 +141,22 @@ public final class JavaIndex implements AutoCloseable {
         };
     }
 
+    /** Is class or interface `a` the same as `b`, a subclass or an implementation of it (any depth), or is `b` `Object`? Only what the classpath knows. */
+    public boolean subtype(String a, String b) {
+        if (a.equals(b) || b.equals("java/lang/Object")) return true;
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(a));
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            Optional<ClassModel> m = find(c);
+            if (m.isEmpty()) continue;
+            m.get().superclass().ifPresent(s -> todo.add(s.asInternalName()));
+            m.get().interfaces().forEach(s -> todo.add(s.asInternalName()));
+        }
+        return seen.contains(b);
+    }
+
     /** Every interface `iface` extends, directly or not (not `iface` itself). */
     public Set<String> superInterfaces(String iface) {
         Set<String> out = new LinkedHashSet<>();

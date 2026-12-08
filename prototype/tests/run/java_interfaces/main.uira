@@ -89,6 +89,16 @@ fn more() {
     println(Handlers.get(Pair()) ?? "")
     println(Handlers.which(Both()) ?? "")
     println(Handlers.which(Plain()) ?? "")
+    overloads()
+}
+
+// Java picks the most specific overload: the String one for a String, `int` before `long` before the boxed Object, the interface before Object.
+fn overloads() {
+    println(Handlers.kind("x") ?? "")
+    println(Handlers.kind(Plain()) ?? "")
+    println(Handlers.num(1) ?? "")
+    println(Handlers.num(1L) ?? "")
+    println(Handlers.num(true) ?? "")
 }
 
 fn main() {
