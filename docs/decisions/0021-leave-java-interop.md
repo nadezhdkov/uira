@@ -1,0 +1,65 @@
+# 0021: Java interop is no longer a goal; the JVM stays as the backend; the syntax changes
+
+Status: **proposed** (owner direction, 2026-12-15). Parts 1 and 2 are the owner's direction; the points marked **OPEN** or
+**RECOMMENDED** are not confirmed. This ADR amends [ADR 0015](0015-independent-language.md) and, once accepted, supersedes the
+interop parts of the CHARTER (draft 3, sections F1, F3 and 6.2).
+
+## Context
+
+ADR 0015 made Uira an independent language on the JVM, with Java interop "a feature, bounded and sound". M2 then spent most of its items
+on that boundary: nullness read from class files, stubs, arrays, implementing and extending Java types, lambdas for Java interfaces,
+overload resolution and construction safety (ADRs 0001, 0008, 0014, 0016 to 0020). The owner now wants to focus on the language itself and
+does not mind losing Java compatibility ("a gente so perde o que fizemos ate agora"). The owner also wrote seven design documents
+(collections, concurrency, Komodo, minimal syntax, native architecture, networking and HTTP, type system), summarised in
+[`docs/proposals/`](../proposals/README.md).
+
+What hurts is Java *interop*, not the JVM. A native backend (LLVM plus an own runtime) was considered in the owner's native-architecture
+document; that document itself records that no prototype or benchmark exists.
+
+## Decision
+
+1. **The JVM stays the only backend.** Reasons: GC, JIT, virtual threads, NIO and TLS already exist and the target is backend services; a
+   native backend would need an own GC, scheduler, I/O layer and a TLS and HTTP stack before the language is proven. The IR stays free of
+   JVM details, so a native backend remains possible later; it is not planned. Reconsider only with a prototype and benchmarks
+   (the checklist of the native-architecture proposal), in its own ADR.
+2. **Java interop is not a goal.** Uira no longer promises: calling arbitrary Java libraries, being called by Java, nullness contracts for
+   Java types, stubs, Java overload selection, extending Java classes, implementing Java interfaces, Java arrays and wildcard handling.
+   The JDK is reached only through `uira-runtime`, whose API is written by us (hand-written, nullness known), so the compiler never has to
+   interpret arbitrary Java.
+3. **New syntax** (owner's choice), from the minimal-syntax proposal; the M1 syntax kept on 2026-12-08 is replaced. The grammar and the
+   migration are their own ADR and PR (see Plan). Direction, in short:
+   - functions without a keyword: `sum(a Int, b Int) -> Int = a + b`; parameters are `name Type`;
+   - `x := 1` immutable binding, `var x = 1` mutable; `public` / `private` instead of `pub`; `when` instead of `match`, with `->` arms;
+   - `:` for inheritance and interfaces, primary constructors in the class header, `package` and `import`;
+   - `Ok(...)` / `Err(...)`, postfix `?`, `!T` as shorthand for a result.
+4. **Types and collections** follow the type-system and collections proposals as the direction (traditional names `Byte` to `Double`,
+   `Decimal`, `Rune`, `?T`; own collections, immutable by default, `.mutable()` and `.freeze()`). This replaces ADR 0006 (`java.util`
+   views). Details stay proposals until their own ADRs.
+5. **Annotations and Komodo** (derives, `apply` composition) are interesting but **not urgent** (owner). They are scheduled after the
+   core and the standard library. ADR 0012 (Java annotations) becomes historical.
+
+## Recommended, not decided (OPEN)
+
+- **Explicit `Ok(...)`; no success injection.** The owner's example writes `return Ok(...)`. Removing injection (ADR 0003) simplifies the checker.
+- **`!T` is `Result[T, Error]`** with an own `Error` type of Uira instead of `Throwable`; a panic stays separate. This also removes `try[E]`.
+- **`Char` and UTF-16 strings** stay on the JVM as storage; `Rune` is the daily type. UTF-8 is a native-backend question only.
+- **Error codes, ABI (ADR 0002):** emitted classes keep their ABI, but Java-callable ABI stops being a promise.
+
+## Consequences
+
+- **M2 is closed as built.** Items 17 to 23 are done and stay in the repository for now, frozen: no new work on the Java boundary. Item 24
+  (review of the whole Java guarantee against ADR 0001) is dropped. `make m2` keeps passing until the boundary code is removed.
+- **The boundary code will be removed** in later PRs, after the new syntax lands, not here: class-file reader for arbitrary libraries,
+  stubs (ADR 0008), nullness readers, Java arrays, Java overloads, extending and implementing Java types. The class-file *writer* stays.
+- **Superseded once accepted:** ADRs 0001 (the Java part), 0008, 0014, 0016, 0017, 0018, 0019, 0020 and the stub and annotation parts of
+  0002 and 0012. They are not deleted: they are the record of what was learned.
+- The compiler stays written in Java (ADR 0010); nothing changes there.
+- The roadmap is replanned: M2 closed, M3 starts with the new syntax and own collections, M4 the runtime, concurrency and HTTP over the JDK.
+- Risk: the owner's proposals are long and mostly unvalidated; each becomes an ADR with fixtures before code. No performance claim is made.
+
+## Plan
+
+1. This PR: ADR 0021, CHARTER draft 4, roadmap, the proposals index. No compiler change.
+2. ADR 0022 and PR: the grammar of the new syntax, with accepted and rejected examples as fixtures before the parser changes. Truncation tests stay.
+3. Parser, checker and emitter migrated to the new syntax; the corpus rewritten.
+4. Remove the Java boundary; add own collections and `uira-runtime` growth.
