@@ -70,12 +70,12 @@ public final class Hazards {
         @SuppressWarnings("rawtypes") List raw = Wildcards.raw();
         Check.that(raw.size() == 2, "a raw type exists: Uira must read it as List[Any?] or refuse it with an error");
 
-        // Exceptions: identity and stack trace survive a try[E].
+        // Exceptions: identity and stack trace survive.
         IOException io = Check.throwsA(IOException.class, () -> sneaky(Exceptions::checked), "checked");
         Check.that(io == Exceptions.lastThrown, "the IOException caught is the one thrown");
         Check.that(io != null && io.getStackTrace()[0].getMethodName().equals("checked"), "its stack trace starts where Java threw it");
         IOException app = Check.throwsA(IOException.class, () -> sneaky(Exceptions::subclass), "subclass");
-        Check.that(app instanceof Exceptions.AppException && app.getCause() instanceof IllegalStateException, "a subclass is caught by try[IOException], cause kept");
+        Check.that(app instanceof Exceptions.AppException && app.getCause() instanceof IllegalStateException, "a subclass is caught as an IOException, cause kept");
         Check.that(Check.throwsA(IllegalArgumentException.class, Exceptions::unchecked, "unchecked") == Exceptions.lastThrown, "an unchecked exception is not an IOException: it propagates");
         Check.that(Check.throwsA(AssertionError.class, Exceptions::error, "error") == Exceptions.lastThrown, "an Error propagates");
 

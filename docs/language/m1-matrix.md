@@ -26,7 +26,7 @@ is in [`tests/m1`](../../tests/m1/README.md); the gate (`make m1`) runs all of i
 | Calls to Java: static, instance, Java collections (`MutList`, `MutMap`, `MutSet`), shipped stubs | yes | 2 to 9, 15 | ADR 0001, [ADR 0008](../decisions/0008-stubs.md) |
 | Annotations: Java annotations on declarations | yes | 10 | [ADR 0012](../decisions/0012-annotations.md) |
 | Panics with exit code 1 | yes | 4 | ADR 0001 |
-| `Result`, `!T`, `try[E]`, `?` | not in M1: U0901 (M2) | M2 | [ADR 0003](../decisions/0003-results-and-success-injection.md) |
+| `Result`, `!T`, `?` | not in M1: U0901 (M2) | M2 | [ADR 0003](../decisions/0003-results-and-success-injection.md) |
 | Generics, variance, wildcards | not in M1: U0901. M2 PR 18 reads Java generic signatures whose type arguments are exact class types (`List<String>` is `MutList[String]`); wildcards and type variables keep the raw type | M2 | ADR 0002 |
 | Lambdas and callbacks | not in M1: U0901. M2 PR 20: a class implements a Java interface (non-generic), `override fn`, parameters checked on entry ([ADR 0016](../decisions/0016-implementing-java-interfaces.md)); lambdas and generic functional interfaces are next | M2 | open |
 | Compiler attributes, `uira.std`, JSON | not in M1 | M3 | ADR 0011, ADR 0012 |

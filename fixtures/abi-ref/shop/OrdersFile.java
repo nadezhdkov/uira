@@ -24,7 +24,7 @@ public final class OrdersFile {
         }
         Order order;                           // the Java call returns Order or null, so Uira sees ?Order
         try {
-            order = db.find(id);               // (try[SQLException] db.find(id))
+            order = db.find(id);               // db.find(id)
         } catch (SQLException e) {
             return new Result.Err<>(e);        // the original exception, stack trace and all
         }

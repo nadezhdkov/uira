@@ -63,8 +63,6 @@ public final class Ir {
      * result), an expression that reads the `Ok` payload out of `slot`. `ty` is the type of the value; `errCls` the error class of the function's own `Result` (Java may hand over an `Err` that breaks its type).
      */
     public record Propagate(Expr operand, int slot, Ty ty, Expr okValue, String errCls) implements Expr {}
-    /** `try[E] body`: `body` (already boxed, or Unit) inside a handler for `exc`; the result is `Result.ok(value)`, or `Result.err(caught)`. `ty` is the Result type. */
-    public record TryCatch(Expr body, String exc, Ty ty) implements Expr {}
     /** `Point(1, 2)`: the canonical constructor of a record class. `desc` is the constructor descriptor. */
     public record New(String cls, String desc, List<Expr> args, Ty ty) implements Expr {}
     /** The built-in `print` / `println` (the one prelude of M1): writes an Int, a Bool, a String or an object to standard output. Its type is Unit. */
@@ -202,7 +200,6 @@ public final class Ir {
                 yield sb.append(")").toString();
             }
             case Propagate p -> "(? " + show(p.operand) + " #" + p.slot + (p.okValue == null ? "" : " ok=" + show(p.okValue)) + " : " + p.ty.show() + ")";
-            case TryCatch t -> "(try[" + t.exc + "] " + show(t.body) + " : " + t.ty.show() + ")";
             case New n -> "(new " + n.cls + n.desc + n.args.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";
             case Print p -> "(" + (p.newline ? "println" : "print") + " " + show(p.arg) + ")";
             case Concat c -> "(concat" + c.parts.stream().map(x -> " " + show(x)).collect(java.util.stream.Collectors.joining()) + ")";

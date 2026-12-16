@@ -471,12 +471,6 @@ public final class IrVerifier {
                 }
                 return p.ty();
             }
-            case Ir.TryCatch t -> {
-                Ty b = expr(t.body(), slots);
-                if (b == Ty.Prim.NULL || b == Ty.Prim.ERROR || b == Ty.Prim.INT || b == Ty.Prim.LONG || b == Ty.Prim.BOOL) bad("`try` of an unboxed " + b.show());
-                if (!(t.ty() instanceof Ty.Ref r) || !r.cls().equals(Ty.RESULT)) bad("`try` has type " + t.ty().show());
-                return t.ty();
-            }
             case Ir.Cast k -> {
                 Ty from = expr(k.operand(), slots);
                 if (!(from instanceof Ty.Ref) || !(k.to() instanceof Ty.Ref)) bad("a cast between " + from.show() + " and " + k.to().show());

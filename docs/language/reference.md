@@ -12,7 +12,7 @@ example is in [docs/02-tour.md](../02-tour.md).
 | Numbers, overflow, `+%`, `Rune`, strings | [ADR 0005](../decisions/0005-numeric-semantics.md) | proposed |
 | Strings: `"{x}"`, `r"..."`, `"""..."""` | [CHARTER](../../CHARTER.md) section 3 and 6 | proposed |
 | `?T`, `some`, `none`, `??`, `.expect()` | [ADR 0001](../decisions/0001-boundary-guarantees.md) | proposed |
-| `Result`, `!T`, `try[E]`, `?`, success injection | [ADR 0003](../decisions/0003-results-and-success-injection.md) | provisional |
+| `Result`, `!T`, `?`, success injection | [ADR 0003](../decisions/0003-results-and-success-injection.md) | provisional |
 | Records and enums | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | provisional |
 | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) | proposed |
 | Java arrays: `Array[T]`, checked reads, varargs | [ADR 0014](../decisions/0014-java-arrays.md) | accepted |

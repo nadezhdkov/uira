@@ -570,19 +570,6 @@ public final class Emitter {
                 c.labelBinding(ok);
                 if (p.okValue() != null) expr(c, self, p.okValue());
             }
-            case Ir.TryCatch t -> {
-                Label start = c.newLabel(), end = c.newLabel(), handler = c.newLabel(), join = c.newLabel();
-                c.labelBinding(start);
-                expr(c, self, t.body());
-                if (t.body().ty() == Ty.Prim.UNIT) c.getstatic(UNIT_CLASS, "INSTANCE", UNIT_CLASS);
-                c.invokestatic(RESULT, "ok", MethodTypeDesc.of(RESULT, OBJECT));
-                c.labelBinding(end);
-                c.goto_(join);
-                c.labelBinding(handler);                   // the caught exception is the only thing on the stack
-                c.invokestatic(RESULT, "err", MethodTypeDesc.of(RESULT, ClassDesc.of("java.lang.Throwable")));
-                c.labelBinding(join);
-                c.exceptionCatch(start, end, handler, ClassDesc.ofInternalName(t.exc()));
-            }
             case Ir.Cast k -> { expr(c, self, k.operand()); c.checkcast(classDesc(((Ty.Ref) k.to()).cls())); }
             case Ir.Bin b -> {
                 switch (b.op()) {

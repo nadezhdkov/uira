@@ -21,13 +21,12 @@ A case with a `no-stub` file is compiled without the stub (none needs it since i
 | `callback_null_argument` | a Uira class implementing a Java interface: a null argument from Java is stopped on entry | 20 |
 | `generic_read` | `Hostile.Box[String]()`, `get()` returns null although promised: panic | 21 (passes, ADR 0019) |
 | `optional_null` | a `@NonNull Optional` that is null is a broken contract | 21 (passes) |
-| `try_checked` | `try[IOException]` keeps the same exception object; an unexpected one is a panic | 22 (passes) |
 | `result_question` | `Result`, `!T`, `?`, success injection, `fail` | 22 (passes) |
 | `constructor_escape` | a Java superclass constructor calls an override before the Uira subclass has set its fields | 23 (passes) |
 | `bad/nullable_to_java_param` | passing a `?String` where Java takes `String` is U0301 (passes already) | M1 |
 | `bad/contradictory_annotations` | `@NonNull @Nullable` on one member is a conflicting contract (U0401) | 17 |
 | `bad/stub_vs_annotation` | a stub that says `nonnull` where the class file says `@Nullable` is U0401 at the call | 17 |
 
-The cases of `try_checked`, `result_question`, `callback_null_argument` and `constructor_escape` use syntax that ADRs 0002 and 0003 propose and the owner has not seen in a program yet; they are
+The cases of `result_question`, `callback_null_argument` and `constructor_escape` use syntax that ADRs 0002 and 0003 propose and the owner has not seen in a program yet; they are
 the first thing to confirm when their PR lands. The fixtures that [round 8](../../rounds/08-codex.md) proposed and that are not here yet (deserialization, `Rune`, boxed arrays, varargs,
 default-method bridges) join the corpus with the PR that implements them.

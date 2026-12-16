@@ -37,8 +37,8 @@ the compiler. Controls do not count as proof of anything about Uira.
 | `Wildcards.anything()` | `List[out Any?]` |
 | `Wildcards.raw()` | read as `List[Any?]` or refused with an error code; not silently typed |
 | `Wildcards.max` | the recursive bound is accepted |
-| `Exceptions.checked()` inside `try[IOException]` | `Err` holds the same object, with its stack trace; a subclass (`AppException`) is caught, its cause kept |
-| `Exceptions.unchecked()`, `error()` | not an `IOException`: they propagate unchanged |
+| `Exceptions.checked()` | Java throws the same object, with its stack trace; a subclass (`AppException`) keeps its cause (control for Java behaviour: Uira has no `try[E]` since 2026-12-16) |
+| `Exceptions.unchecked()`, `error()` | not an `IOException`: they propagate unchanged, as a panic in Uira |
 | `Constructors` subclass | **HAZARD**: javac sets subclass fields after `super()`, so an override sees null. Uira does not move the stores (they need not be constants); it checks the read: a non-null field read before its constructor set it is a `BoundaryViolation` (ADR 0020, corpus case `constructor_escape`). `Hazards` holds the control (observes `null`) |
 | `Hostile.Box<T>.get()`, `Hostile.Source<T>` default, `Hostile.Names` covariant override | checked after generic substitution, through both receivers |
 | `Hostile.nullOptional()` | a violation, never an empty `Optional` |
