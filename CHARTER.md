@@ -1,8 +1,10 @@
-# Charter (draft 3)
+# Charter (draft 4)
 
-Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: draft 3, 2026-12-08. The owner
-decided that Uira is **an independent, modern language that runs on the JVM** ([ADR 0015](docs/decisions/0015-independent-language.md)); this
-draft rewrites the vision, principle, non-goals and milestones accordingly. Frozen decisions of sections 3 that the change does not touch
+Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: draft 4, 2026-12-15. The owner
+decided that Uira is **an independent, modern language that runs on the JVM** ([ADR 0015](docs/decisions/0015-independent-language.md)). Draft 4
+(**proposed**, [ADR 0021](docs/decisions/0021-leave-java-interop.md)) goes further: Java interop is no longer a goal, the JVM stays the only
+backend, and the syntax changes to the minimal syntax of [`docs/proposals/`](docs/proposals/README.md). Where a section below still describes
+Java interop or the M1 syntax (`let`, `pub`, `match`, `fn`), it is marked **SUPERSEDED** and stays as the record until its ADR lands. Frozen decisions of sections 3 that the change does not touch
 stay as agreed in `rounds/` 1 to 40. Decisions are **agreed** unless marked **PROVISIONAL** or **OPEN**. The formatter and the ADR habit
 come from the owner's other language, Harpia.
 
@@ -10,11 +12,11 @@ come from the owner's other language, Harpia.
 
 Uira is **the owner's own programming language**: statically typed, fast, modern and small enough to learn quickly, with no null
 surprises, recoverable failures as values, and a Go-like concurrency model (blocking-style code on lightweight tasks, channels,
-structured lifetimes). It runs on the JVM, and Java is a **feature, not the purpose**: Uira programs call Java libraries and Java can
-call Uira, but a newcomer can write and understand a useful service without thinking in Java classes.
+structured lifetimes). It runs on the JVM, and Java is **not a goal** (draft 4): the JDK is reached only through our own runtime, and a newcomer can write
+and understand a useful service without ever thinking in Java classes. (Draft 3 promised bounded Java interop; see ADR 0021.)
 
-**Promise (one sentence):** non-null means non-null, recoverable failures are values, tasks have structured lifetimes, and Java
-libraries remain usable within documented limits. (Panics, reflection and framework magic stay outside the promise of *avoiding* them;
+**Promise (one sentence):** non-null means non-null, recoverable failures are values, and tasks have structured lifetimes. (Draft 3 added
+"and Java libraries remain usable within documented limits"; withdrawn by ADR 0021.) (Panics, reflection and framework magic stay outside the promise of *avoiding* them;
 a panic keeps its identity and stack trace, and boundary checks still run.) GC pauses, data races, deadlocks, resource exhaustion and
 foreign-code failures still exist; the language does not claim otherwise.
 
@@ -63,14 +65,14 @@ Not taken, on purpose:
 
 ## 2. Principle
 
-**Our own language first; Java compatibility without weakening our guarantees.** Language design decisions are made for Uira
+**Our own language first.** (Draft 3: "Java compatibility without weakening our guarantees"; withdrawn by ADR 0021.) Language design decisions are made for Uira
 programmers, not for Java's shapes. When Java's semantics conflict with ours, our guarantees survive and the friction is explicit,
 visible in the code at the boundary. Java interop is bounded: a sound, documented subset, with unsupported constructs rejected clearly
 rather than guessed.
 
 ## 3. Frozen decisions
 
-### Null and the Java boundary (F1)
+### Null and the Java boundary (F1) — Java parts SUPERSEDED by ADR 0021
 - `T` is never null in our code; `?T` is a `T` or `none`. No implicit conversion from `?T` to `T`.
 - On the JVM a `?T` of a reference type is the reference itself, with no option wrapper; a `?Int` is boxed.
 - Java return types of reference types: unannotated means `?T`. The nullness of type arguments, arrays and type
@@ -98,7 +100,7 @@ rather than guessed.
   payload is itself a `Result`, write `Result.Ok(...)`. `fail(e)` builds the error. `T` to `?T` is ordinary widening.
 - `return` is an expression of bottom type and `??` is lazy: `let id = s.toLongOrNull() ?? return fail(...)`.
 
-### Collections (F2)
+### Collections (F2) — SUPERSEDED by the collections proposal (own collections, immutable by default; ADR to come)
 - `[T]` / `List[T]`, `Map[K, V]`, `Set[T]` are **read-only views**, not immutable snapshots.
 - `MutList`, `MutMap`, `MutSet` are the `java.util` types (`List`, `Map`, `Set` interfaces, with `ArrayList`, `LinkedHashMap`,
   `LinkedHashSet` as the default factories): no conversion on Java calls. `let` fixes the binding only. Whether a
@@ -106,7 +108,7 @@ rather than guessed.
 - Builders produce read-only results without claiming deep immutability. Boundary element checks stay necessary.
 - Persistent collections are a future library, not the default.
 
-### Interop (F3, revised)
+### Interop (F3, revised) — SUPERSEDED by ADR 0021 (not a goal; the code stays frozen until removed)
 - Essential: calling Java, exporting APIs Java can call, callbacks, arrays, primitives and strings, and explicit failure adapters.
   Optional: inheriting from arbitrary Java classes, reflection-driven frameworks, full source-level Java parity.
 - We guarantee predictable mappings and explicit adapters, not identical ergonomics in both directions.
@@ -125,7 +127,7 @@ rather than guessed.
 - Strings: `"hello {name}"` interpolates; `\{` escapes; `r"..."` is raw; `"""..."""` is multi-line and
   interpolated; `r"""..."""` is multi-line and raw. Multi-line indentation rules are in section 6.
 
-### Types and data
+### Types and data (syntax SUPERSEDED by the minimal syntax, ADR 0022 to come)
 - Braces; a newline ends a complete statement unless inside parentheses or brackets, or after a token that needs
   continuation (binary operators go at the end of the line). No semicolons.
 - `let` immutable binding, `var` mutable. Local type inference.
@@ -209,8 +211,8 @@ implementation-language choice.
 | | Content | Acceptance |
 |---|---|---|
 | M0, M1 | done: interop experiment; executable core | see `changelog/` |
-| M2 | **Close the boundary** | a sound, documented interop subset: lambdas and callbacks, `Result`/`!T`/`?`/`fail`, construction safety, Java to Uira to Java examples; adversarial corpus passes; unsupported constructs fail clearly; no known accepted nullness hole |
-| M3 | **Uira core** | generic functions and enums, nested `match`, inference, own collection ABI, primitive specialization prototype, `uira` CLI, formatter, tests; collections and a useful application written in Uira with no Java in ordinary imports |
+| M2 | **Close the boundary** (closed as built, ADR 0021; item 24 dropped) | a sound, documented interop subset: lambdas and callbacks, `Result`/`!T`/`?`/`fail`, construction safety, Java to Uira to Java examples; adversarial corpus passes; unsupported constructs fail clearly; no known accepted nullness hole |
+| M3 | **Uira core** (starts with the new syntax and own collections; the Java boundary code is removed) | generic functions and enums, nested `match`, inference, own collection ABI, primitive specialization prototype, `uira` CLI, formatter, tests; collections and a useful application written in Uira with no Java in ordinary imports |
 | M4 | **Runtime and standard library** | IO, text, time, JSON, scopes, tasks, channels (`select` last); a real concurrent service; cancellation and channel stress tests; documented performance measurements |
 | M5 | **Distribution** | package resolution, published JARs, editor support, reproducible builds; an outside user installs, builds, tests and consumes a library without repository-specific instructions |
 | M6 | **v1.0** | compatibility, documentation, security, deployment; independent users run maintained applications; ABI and upgrade policy published |
@@ -219,6 +221,7 @@ implementation-language choice.
 
 1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
 2. Compiler implementation language: Java (prototype); revisit when the compiler is written in Uira (bootstrapping is not a goal yet).
+2b. **Open (draft 4):** explicit `Ok(...)` instead of success injection; `!T` as `Result[T, Error]` with an own `Error`; annotations and derives (Komodo) are wanted but not urgent. See ADR 0021.
 3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
    plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
 4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a

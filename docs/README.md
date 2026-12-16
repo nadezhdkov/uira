@@ -25,4 +25,4 @@ every page carries a status. When the compiler exists, each page gets a table of
 | 15 | Concurrency and cancellation | to write |
 | 16 | Tooling, packaging, compatibility | to write |
 
-Decisions are in [decisions/](decisions/). How we work: [workflow](development/workflow.md) and [testing](development/testing.md). Planned compiler: [architecture](architecture/overview.md). Language reference (design stage): [language/reference.md](language/reference.md), [error codes](language/error-codes.md). Plan: [roadmap](roadmap.md). The discussion that produced them is in [../../rounds/](../rounds/).
+Decisions are in [decisions/](decisions/). How we work: [workflow](development/workflow.md) and [testing](development/testing.md). Planned compiler: [architecture](architecture/overview.md). Language reference (design stage): [language/reference.md](language/reference.md), [error codes](language/error-codes.md). Plan: [roadmap](roadmap.md). Owner proposals (syntax, types, collections, concurrency, HTTP, Komodo, native): [proposals](proposals/README.md). The discussion that produced them is in [../../rounds/](../rounds/).
