@@ -220,7 +220,7 @@ implementation-language choice.
 
 1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
 2. Compiler implementation language: Java (prototype); revisit when the compiler is written in Uira (bootstrapping is not a goal yet).
-2b. **Open (draft 4):** explicit `Ok(...)` instead of success injection; `!T` as `Result[T, Error]` with an own `Error`; annotations and derives (Komodo) are wanted but not urgent. See ADR 0021.
+2b. **Decided by the owner (draft 4), [ADR 0023](docs/decisions/0023-errors-as-values.md) proposed:** `!T` is `Result[T, Error]` with an own `Error`; success injection only at the `return` of a `!T`; `?` does not convert errors; annotations and derives (Komodo) are wanted but not urgent. See ADR 0021.
 3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
    plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
 4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a
