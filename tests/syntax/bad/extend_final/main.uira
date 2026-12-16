@@ -1,0 +1,7 @@
+package bad
+
+class A {
+}
+
+class B : A() {
+}

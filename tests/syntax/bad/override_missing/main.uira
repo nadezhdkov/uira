@@ -1,0 +1,9 @@
+package bad
+
+open class A {
+    open f() -> Int = 1
+}
+
+class B : A() {
+    f() -> Int = 2
+}

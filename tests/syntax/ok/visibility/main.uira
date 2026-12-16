@@ -1,0 +1,24 @@
+// case: visibility: public by default, private on a declaration, fields private by default
+package visibility
+
+class Counter {
+    var value Int = 0
+
+    public count() -> Int = value
+    increment() {
+        value += 1
+    }
+    private secret() -> Int = 42
+    reveal() -> Int = secret()
+}
+
+private helper(n Int) -> Int = n + 1
+
+main() {
+    c := Counter()
+    c.increment()
+    c.increment()
+    println(c.count())
+    println(c.reveal())
+    println(helper(1))
+}

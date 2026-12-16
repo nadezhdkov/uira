@@ -1,0 +1,3 @@
+package bad
+
+private helper() -> Int = 1

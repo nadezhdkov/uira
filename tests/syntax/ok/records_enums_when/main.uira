@@ -1,0 +1,50 @@
+// case: records_enums_when: records, enums with and without data, both forms of `when`
+package records_enums_when
+
+record User(id Long, name String)
+
+enum Shape {
+    Circle(radius Double)
+    Square(side Double)
+    Rectangle(width Double, height Double)
+}
+
+enum Role { Admin, Member, Guest }
+
+area(shape Shape) -> Double = when shape {
+    Shape.Circle(r)       -> 3.0 * r * r
+    Shape.Square(s)       -> s * s
+    Shape.Rectangle(w, h) -> w * h
+}
+
+describe(age Int) -> String = when {
+    age < 0  -> "Invalid"
+    age < 18 -> "Minor"
+    age < 60 -> "Adult"
+    _        -> "Senior"
+}
+
+status(code Int) -> String = when code {
+    200 -> "OK"
+    404 -> "Not Found"
+    _   -> "Unknown"
+}
+
+label(role Role) -> String = when role {
+    Role.Admin  -> "Administrator"
+    Role.Member -> "Member"
+    Role.Guest  -> "Guest"
+}
+
+main() {
+    u := User(1, "Rick")
+    println("{u.id} {u.name}")
+    println(area(Shape.Circle(2.0)))
+    println(area(Shape.Square(3.0)))
+    println(area(Shape.Rectangle(2.0, 4.0)))
+    println(describe(22))
+    println(describe(70))
+    println(status(404))
+    println(status(1))
+    println(label(Role.Admin))
+}

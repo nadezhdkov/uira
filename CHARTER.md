@@ -126,7 +126,7 @@ rather than guessed.
 - Strings: `"hello {name}"` interpolates; `\{` escapes; `r"..."` is raw; `"""..."""` is multi-line and
   interpolated; `r"""..."""` is multi-line and raw. Multi-line indentation rules are in section 6.
 
-### Types and data (syntax SUPERSEDED by the minimal syntax, ADR 0022 to come)
+### Types and data (syntax SUPERSEDED by the minimal syntax, [ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md) proposed)
 - Braces; a newline ends a complete statement unless inside parentheses or brackets, or after a token that needs
   continuation (binary operators go at the end of the line). No semicolons.
 - `let` immutable binding, `var` mutable. Local type inference.

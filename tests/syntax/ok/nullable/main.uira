@@ -1,0 +1,19 @@
+// case: nullable: ?T, some, none, ??, and the whitespace rule of a binding's type
+package nullable
+
+find(id Int) -> ?String = when id {
+    1 -> some("Rick")
+    _ -> none
+}
+
+main() {
+    name := find(1) ?? "Unknown"
+    other := find(2) ?? "Unknown"
+    println(name)
+    println(other)
+    user ?String = find(1)
+    when user {
+        some(v) -> println("found {v}")
+        none    -> println("not found")
+    }
+}

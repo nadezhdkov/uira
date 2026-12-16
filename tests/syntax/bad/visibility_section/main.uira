@@ -1,0 +1,6 @@
+package bad
+
+class A {
+    public:
+        f() -> Int = 1
+}
