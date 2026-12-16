@@ -2,11 +2,11 @@ package long_java
 
 import java.lang.Math
 
-fn main() {
+main() {
     println(Math.abs(-5))                    // the exact `int` overload wins over the widening to `long`
     println(Math.abs(-5000000000L))          // `long` argument: the `long` overload
     println(Math.max(1, 2))
     println(Math.max(1, 3000000000L))        // only `max(long, long)` fits after widening the `Int`
-    let big Long = Math.max(2, 7000000000L)
+    big Long = Math.max(2, 7000000000L)
     println("{big}")
 }

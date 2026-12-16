@@ -1,5 +1,5 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 class C : I {}

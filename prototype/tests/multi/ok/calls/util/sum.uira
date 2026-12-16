@@ -1,13 +1,13 @@
 package util
 
-pub fn total(a Int, b Int) -> Int {
+public total(a Int, b Int) -> Int {
     return a + b
 }
 
-private fn hidden() -> Int {
+private hidden() -> Int {
     return 1
 }
 
-pub fn viaHidden() -> Int {
+public viaHidden() -> Int {
     return hidden()
 }

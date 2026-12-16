@@ -1,15 +1,15 @@
 package long_ops
 
-fn square(n Long) -> Long { return n * n }
+square(n Long) -> Long { return n * n }
 
-fn sum(a Int, b Long, c Int) -> Long { return a + b + c }      // a `Long` between two `Int` parameters: slots 0, 1-2, 3
+sum(a Int, b Long, c Int) -> Long { return a + b + c }      // a `Long` between two `Int` parameters: slots 0, 1-2, 3
 
-fn fact(n Long) -> Long {
+fact(n Long) -> Long {
     if n <= 1 { return 1 }                                         // an `Int` literal is widened to the result
     return n * fact(n - 1)
 }
 
-fn main() {
+main() {
     println(square(3000000000L))                                   // does not fit in Int
     println(sum(1, 2000000000000L, 3))
     println(fact(20))
@@ -29,9 +29,9 @@ fn main() {
     println(total == 10000000000L)
     println(5 == 5L)
     println(2L != 3)
-    let neg Long = -total
+    neg Long = -total
     println("{neg} {neg < 0}")
     println("{5L < 5L} {5L <= 5L} {5L > 5L} {5L >= 5L} {4L < 5L} {6L > 5L}")      // the boundary: equal operands
-    let wide Long = 7
+    wide Long = 7
     println(wide *% 3L -% 1L)
 }

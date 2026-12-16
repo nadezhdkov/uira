@@ -1,4 +1,4 @@
 package bad
-fn f() -> Int {
+f() -> Int {
     return Math.powExact(2, 3)
 }

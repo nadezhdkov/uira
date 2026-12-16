@@ -1,5 +1,5 @@
 package bad
-fn f() -> Int {
+f() -> Int {
     var x Int
     while true {
         x = 1

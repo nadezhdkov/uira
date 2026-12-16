@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101, U0102, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0301 to U0309, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101 to U0105, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0301 to U0309, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -24,9 +24,9 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0403 | Syntax error in a stub file |
 | U0101 | Unexpected character or token (parser) |
 | U0102 | A bad literal: unknown escape, unterminated string, integer that does not fit `Int` |
-| U0103 | Syntax of the previous grammar (`fn`, `let`, `match`, `=>`, `pub`, `init`, `this`): the `help` line writes the new form ([ADR 0022](../decisions/0022-minimal-syntax-grammar.md), reserved) |
-| U0104 | A declaration where only statements go: a function declared inside a body (reserved, ADR 0022) |
-| U0105 | A visibility section (`public:`) or a modifier where it does not belong (reserved, ADR 0022) |
+| U0103 | Syntax of the previous grammar (`fn`, `let`, `match`, `=>`, `pub`, `this`; `init` follows with the primary constructor): the `help` line writes the new form ([ADR 0022](../decisions/0022-minimal-syntax-grammar.md)) |
+| U0104 | A declaration where only statements go: a function declared inside a body |
+| U0105 | A visibility section (`public:`) (a modifier in the wrong place follows with the class changes) |
 | U0201 | Unknown name, function or type |
 | U0202 | Type mismatch |
 | U0203 | A Java class has no such method (or no overload for these argument types), or no such public field; a static field read from an object, or an instance field from the class |

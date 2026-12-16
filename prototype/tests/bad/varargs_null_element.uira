@@ -1,5 +1,5 @@
 package bad
 import demo.gen.Arr
-fn f() -> Int {
+f() -> Int {
     return Arr.count("a", null)
 }

@@ -1,7 +1,7 @@
 // case: panic_index. A panic ends the program with exit code 1 and a message that starts with "panic:".
 package panic_index
 
-fn main() {
-    let xs = [1, 2, 3]
+main() {
+    xs := [1, 2, 3]
     println("{xs.get(3)}")
 }

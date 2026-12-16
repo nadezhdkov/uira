@@ -1,8 +1,8 @@
 package bad
 class A {
-    let x Int
+    x Int
     init() {
-        this.x = 1
-        this.x = 2
+        self.x = 1
+        self.x = 2
     }
 }

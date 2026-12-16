@@ -1,5 +1,5 @@
 package bad
-fn f() {}
-fn main() {
+f() {}
+main() {
     println("x {f()}")
 }

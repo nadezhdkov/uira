@@ -1,5 +1,5 @@
 package bad
-fn main() {
-    let a = MutList[Int]()
+main() {
+    a := MutList[Int]()
     println(a.get(0))
 }

@@ -1,4 +1,4 @@
 package bad
-fn main() {
-    let a = 1l
+main() {
+    a := 1l
 }

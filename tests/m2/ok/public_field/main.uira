@@ -3,6 +3,6 @@ package public_field
 
 import fx.NullReturns
 
-fn main() {
+main() {
     println(NullReturns.field ?? "unset")
 }

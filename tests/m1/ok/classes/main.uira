@@ -3,24 +3,24 @@
 package classes
 
 interface Named {
-    fn name() -> String
+    name() -> String
 }
 
 open class Animal {
-    pub var energy Int
-    init(energy Int) { this.energy = energy }
-    fn eat(n Int) { energy = energy + n }
-    fn sound() -> String { return "..." }
+    public var energy Int
+    init(energy Int) { self.energy = energy }
+    eat(n Int) { energy = energy + n }
+    sound() -> String { return "..." }
 }
 
 class Dog : Animal, Named {
     init() { super(10) }
-    override fn name() -> String { return "dog" }
-    override fn sound() -> String { return "woof" }
+    override name() -> String { return "dog" }
+    override sound() -> String { return "woof" }
 }
 
-fn main() {
-    let d = Dog()
+main() {
+    d := Dog()
     d.eat(5)
     println("{d.name()} {d.sound()} {d.energy}")
 }

@@ -1,6 +1,6 @@
 package panic_min_div
 
-fn main() {
-    let m = -2147483648
+main() {
+    m := -2147483648
     println(m / -1)
 }

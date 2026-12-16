@@ -1,5 +1,5 @@
 package bad
-fn f(xs [String]) {}
-fn main() {
+f(xs [String]) {}
+main() {
     f([1, 2])
 }

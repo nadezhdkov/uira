@@ -1,4 +1,4 @@
 package bad
-fn f(xs Array[String]) {
+f(xs Array[String]) {
     xs.push("a")
 }

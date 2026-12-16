@@ -1,5 +1,5 @@
 package bad
 class A {
-    pub let x Int = 1
-    fn getX() -> Int { return 2 }
+    public x Int = 1
+    getX() -> Int { return 2 }
 }

@@ -1,6 +1,6 @@
 package crlf
 
-fn main() {
+main() {
     println("""
         a
           b

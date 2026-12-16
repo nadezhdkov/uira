@@ -1,5 +1,5 @@
 package bad
 import demo.gen.Arr
-fn f() {
+f() {
     Arr.chars()
 }

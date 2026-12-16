@@ -1,6 +1,6 @@
 package strings_edges
 
-fn main() {
+main() {
     println("{r"\"}")
     println("""
         a

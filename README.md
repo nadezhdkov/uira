@@ -54,17 +54,17 @@ enum Lookup {
     Invalid(reason String)
 }
 
-fn find(db Db[Order], raw String) -> !Lookup {
-    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
-    let order = db.find(id)   // Java returns Order or null, so this is ?Order
-    match order {
-        some(o) => Lookup.Found(o)
-        none    => Lookup.Missing
+find(db Db[Order], raw String) -> !Lookup {
+    id := raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    order := db.find(id)   // Java returns Order or null, so this is ?Order
+    when order {
+        some(o) -> Lookup.Found(o)
+        none    -> Lookup.Missing
     }
 }
 ```
 
-`find` can fail, and its type says so. `db.find` may return null, and its type says so. The `match` must cover every case.
+`find` can fail, and its type says so. `db.find` may return null, and its type says so. The `when` must cover every case.
 More in [docs/02-tour.md](docs/02-tour.md).
 
 ## Where things stand
@@ -89,7 +89,7 @@ No performance claims are made until there are benchmarks. The compiler is writt
 | -------- | -------- |
 | Null | `?T`; unannotated Java returns are `?T`; checked at the boundary |
 | Errors | `Result`, `!T`, `?`; exceptions are not wrapped; panics keep their stack trace |
-| Data | `record` (a Java record), `enum` with data (a sealed class), exhaustive `match` |
+| Data | `record` (a Java record), `enum` with data (a sealed class), exhaustive `when` |
 | Collections | `[T]`, `List`, `Map` are read-only views; `MutList` and friends are `java.util` |
 | Numbers | `Int` is 32-bit and panics on overflow; `+%` wraps; `Rune` is a Unicode scalar |
 | Visibility | `pub`, `private`; a module is a build artifact |

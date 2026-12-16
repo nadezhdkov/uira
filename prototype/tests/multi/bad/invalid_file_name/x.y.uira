@@ -1,2 +1,2 @@
 package p
-fn f() {}
+f() {}

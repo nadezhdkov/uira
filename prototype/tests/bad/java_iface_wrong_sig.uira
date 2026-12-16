@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Handler {
     init() { }
-    override fn handle(input Int) -> String { return "x" }
+    override handle(input Int) -> String { return "x" }
 }

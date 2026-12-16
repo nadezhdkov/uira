@@ -2,6 +2,6 @@ package bad
 class A {
     var x Int = 0
 }
-fn f(a A) -> Int {
+f(a A) -> Int {
     return a.x
 }

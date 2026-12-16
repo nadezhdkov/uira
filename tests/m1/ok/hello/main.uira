@@ -1,6 +1,6 @@
 // case: hello. A one-file program: the entry point and the built-in `println`.
 package hello
 
-fn main() {
+main() {
     println("hello, uira")
 }

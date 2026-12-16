@@ -1,5 +1,5 @@
 package bad
-fn main() {
-    let xs = MutList[String]()
+main() {
+    xs := MutList[String]()
     xs.add(5)
 }

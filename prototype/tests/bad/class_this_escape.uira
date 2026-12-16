@@ -2,7 +2,7 @@ package bad
 class A {
     var x Int
     init() {
-        let me = this
-        this.x = 1
+        me := self
+        self.x = 1
     }
 }

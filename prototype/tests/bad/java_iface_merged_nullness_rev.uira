@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Sure, Handlers.Vague {
     init() { }
-    override fn get() -> ?String { return null }
+    override get() -> ?String { return null }
 }

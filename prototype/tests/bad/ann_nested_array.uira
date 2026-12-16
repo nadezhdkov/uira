@@ -3,4 +3,4 @@ import demo.ann.Tag
 import demo.ann.Never
 import demo.ann.Hidden
 @Tag(value = "a", nums = [[1]])
-fn f() {}
+f() {}

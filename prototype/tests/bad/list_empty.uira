@@ -1,4 +1,4 @@
 package bad
-fn main() {
-    let xs = []
+main() {
+    xs := []
 }

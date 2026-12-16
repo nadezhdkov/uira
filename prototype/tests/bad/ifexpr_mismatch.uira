@@ -1,4 +1,4 @@
 package bad
-fn main() {
-    let x = if true { 1 } else { "a" }
+main() {
+    x := if true { 1 } else { "a" }
 }

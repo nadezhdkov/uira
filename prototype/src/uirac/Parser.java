@@ -55,7 +55,7 @@ public final class Parser {
                 col += e - k; k = e; continue;
             }
             String two = k + 1 < n ? s.substring(k, k + 2) : "";
-            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>", "??").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
+            if (List.of("->", "==", "!=", "<=", ">=", "+%", "-%", "*%", "&&", "||", "..", "=>", "??", ":=", "+=", "-=", "*=", "/=", "%=").contains(two)) { toks.add(new Tok("p", two, pos)); k += 2; col += 2; continue; }
             if ("(){}[]@:,.+-*/%<>=?!".indexOf(c) >= 0) { toks.add(new Tok("p", String.valueOf(c), pos)); k++; col++; continue; }
             throw new ParseError(Diag.at("U0101", pos, "unexpected character `" + c + "`"));
         }
@@ -160,6 +160,23 @@ public final class Parser {
         if (lit.length() > 0 || out.isEmpty()) out.add(lit.toString());
         return out;
     }
+
+    /** The words of the reserved list of ADR 0022 (and the literals), which never start a typed binding. */
+    private static final Set<String> RESERVED = Set.of("class", "record", "enum", "interface", "var", "public", "private", "open", "override", "if", "else",
+            "when", "for", "while", "in", "break", "continue", "return", "true", "false", "none", "self", "null", "super", "package", "import", "spawn", "init");
+
+    /** A construct of the grammar before ADR 0022: one clear error that writes the new form. */
+    private static ParseError old(Pos at, String what, String help) {
+        return new ParseError(Diag.at("U0103", at, what + " is not part of the syntax any more (ADR 0022)", help));
+    }
+
+    /** Does token `k` start exactly where token `k - 1` ends, on the same line (no space between them)? */
+    private boolean adjacent(int k) {
+        Tok a = toks.get(k - 1), b = toks.get(k);
+        return a.endLine == b.pos.line() && !a.kind.equals("str") && a.pos.line() == a.endLine && a.pos.col() + a.text.length() == b.pos.col();
+    }
+
+    private int lambdaBan;           // above 0 while the subject of a `when` is read: `{ _ -> ...` is its first arm, not a lambda
 
     private Tok peek() { return toks.get(i); }
     private boolean is(String text) { Tok t = peek(); return !t.kind.equals("str") && !t.kind.equals("eof") && t.text.equals(text); }
@@ -287,9 +304,11 @@ public final class Parser {
         while (!peek().kind.equals("eof")) {
             Pos ap = peek().pos;
             List<Annot> as = annots();
-            if ((is("pub") || is("private")) && List.of("record", "enum", "class", "interface", "open").contains(toks.get(i + 1).text)) {
-                // `pub` on a type is accepted: every type is public in the class file, and what is module-internal is the compiler's rule (ADR 0004)
-                if (is("private")) throw new ParseError(Diag.at("U0901", peek().pos, "a `private` type is not supported yet", "types are module-internal or `pub`"));
+            if (is("pub")) throw old(peek().pos, "`pub`", "write `public`");
+            if (is("fn")) throw old(peek().pos, "`fn`", "write the function without a keyword: `name(a Int) -> Int { ... }`");
+            if ((is("public") || is("private")) && List.of("record", "enum", "class", "interface", "open").contains(toks.get(i + 1).text)) {
+                // `public` on a type is accepted: every type is public in the class file, and what is module-internal is the compiler's rule (ADR 0004)
+                if (is("private")) throw new ParseError(Diag.at("U0901", peek().pos, "a `private` type is not supported yet", "types are module-internal or `public`"));
                 i++;
             }
             if (is("record")) records.add(noted(record(), as));
@@ -321,35 +340,41 @@ public final class Parser {
             List<Annot> as = annots();
             Pos p = peek().pos;
             String vis = ""; boolean override = false;
-            while (is("pub") || is("private") || is("override")) {
-                String m = toks.get(i++).text;
-                if (m.equals("override")) override = true; else vis = m;
+            while (is("pub") || is("public") || is("private") || is("override")) {
+                String m = toks.get(i).text;
+                if (m.equals("pub")) throw old(peek().pos, "`pub`", "write `public`");
+                Pos mp = peek().pos;
+                i++;
+                if (is(":") && !m.equals("override")) throw new ParseError(Diag.at("U0105", mp, "a visibility section (`" + m + ":`) is not part of the syntax", "write `" + m + "` on each declaration (ADR 0022)"));
+                if (m.equals("override")) override = true; else vis = m.equals("public") ? "pub" : m;
             }
-            if (iface && !is("fn")) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`fn name(...) -> T`): fields and `init` are not supported in interfaces"));
+            if (is("fn")) throw old(peek().pos, "`fn`", "write the method without a keyword: `name(a Int) -> Int { ... }`");
+            if (is("let")) throw old(peek().pos, "`let`", "write the field as `name Type` (or `var name Type`)");
+            boolean method = peek().kind.equals("id") && toks.get(i + 1).text.equals("(") && (!is("init") || override) && !is("var");      // `override init()` is a Java method named init
+            if (iface && !method) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`name(...) -> T`): fields and `init` are not supported in interfaces"));
             if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
-            if (is("var") || is("let")) {
-                boolean mutable = toks.get(i++).text.equals("var");
+            if (is("var") || !method && !is("init") && peek().kind.equals("id") && !RESERVED.contains(peek().text)) {
+                boolean mutable = accept("var");
                 Tok fname = ident();
                 TypeRef t = typeOf(fname);
                 fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
-            } else if (is("init")) {
+            } else if (is("init") && !override) {
                 i++;
                 expect("(");
                 List<Param> ps = new ArrayList<>();
                 while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
                 expect(")");
                 inits.add(noted(new InitDecl(p, ps, block()), as));
-            } else if (is("fn")) {
-                Tok fk = expect("fn");
+            } else if (method) {
                 Tok mname = ident();
                 expect("(");
                 List<Param> ps = new ArrayList<>();
                 while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
                 expect(")");
                 TypeRef ret = accept("->") ? type() : null;
-                if (iface && is("{")) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
-                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : block()), as));
-            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`var`/`let`), `init` or `fn` in a class, found `" + peek().text + "`"));
+                if (iface && (is("{") || is("="))) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
+                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : body(ret, mname.pos)), as));
+            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`name Type` or `var name Type`), `init` or a method in a class, found `" + peek().text + "`"));
         }
         expect("}");
         return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
@@ -374,6 +399,7 @@ public final class Parser {
                 expect(")");
             }
             vs.add(new Variant(vn.pos, vn.text, comps));
+            accept(",");                                          // a newline or a comma separates variants (ADR 0022)
         }
         expect("}");
         return new EnumDecl(kw.pos, name.text, vs);
@@ -394,18 +420,26 @@ public final class Parser {
         return new IfExpr(kw.pos, c, then, otherwise);
     }
 
-    private Expr match() {
-        Tok kw = expect("match");
-        Expr scrutinee = expr();
+    /** `when subject { Pattern -> expr ... }` over an enum value, a `Result` or a `?T`; `when { condition -> expr ... _ -> expr }` is a chain of conditions (ADR 0022). */
+    private Expr when() {
+        Tok kw = expect("when");
+        if (is("{")) return whenConditions(kw);
+        lambdaBan++;
+        Expr scrutinee;
+        try { scrutinee = expr(); } finally { lambdaBan--; }
         expect("{");
         List<Arm> arms = new ArrayList<>();
         while (!is("}")) {
             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
             Pos p = peek().pos;
+            if (peek().kind.equals("int") || peek().kind.equals("long") || peek().kind.equals("str") || is("true") || is("false") || is("-")) {
+                if (toks.get(i + 1).text.equals("=>")) throw old(toks.get(i + 1).pos, "`=>`", "an arm is written `pattern -> value`");
+                throw new ParseError(Diag.at("U0901", p, "a `when` on a number, a string or a `Bool` is not supported yet", "`when` takes an enum value, a `Result` or a `?T`; use `if` for the rest (ADR 0022, a later change)"));
+            }
             Tok first = ident();
             Pattern pat;
             if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
-            else if (first.text.equals("none") && is("=>")) pat = new Pattern(first.pos, null, "none", null, null);          // `none`: the `?T` is null
+            else if (first.text.equals("none") && is("->")) pat = new Pattern(first.pos, null, "none", null, null);          // `none`: the `?T` is null
             else if (first.text.equals("some") && is("(")) {                                                                 // `some(x)`: it is not
                 i++;
                 Tok b = ident();
@@ -423,11 +457,40 @@ public final class Parser {
                 }
                 pat = new Pattern(first.pos, first.text, variant.text, binders, bpos);
             }
-            expect("=>");
+            arrow();
             arms.add(new Arm(p, pat, expr()));
         }
         expect("}");
         return new Match(kw.pos, scrutinee, arms);
+    }
+
+    /** The `->` of a `when` arm; the `=>` of the old `match` is one clear error. */
+    private void arrow() {
+        if (is("=>")) throw old(peek().pos, "`=>`", "an arm is written `pattern -> value`");
+        expect("->");
+    }
+
+    /** `when { c1 -> v1  c2 -> v2  _ -> v3 }`: the first true condition gives its value; `_` is required, last. Read as nested `if` expressions. */
+    private Expr whenConditions(Tok kw) {
+        expect("{");
+        List<Expr> conds = new ArrayList<>(), vals = new ArrayList<>();
+        Expr rest = null;
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Pos p = peek().pos;
+            boolean wildcard = is("_") && toks.get(i + 1).text.equals("->");
+            Expr c = wildcard ? null : expr();
+            if (wildcard) i++;
+            arrow();
+            Expr v = expr();
+            if (rest != null) throw new ParseError(Diag.at("U0211", p, "unreachable arm: an earlier `_` covers everything"));
+            if (wildcard) rest = v; else { conds.add(c); vals.add(v); }
+        }
+        expect("}");
+        if (rest == null) throw new ParseError(Diag.at("U0212", kw.pos, "a `when` without a subject needs a `_` arm", "add `_ -> value` as the last arm"));
+        Expr out = rest;
+        for (int k = conds.size() - 1; k >= 0; k--) out = new IfExpr(conds.get(k).pos(), conds.get(k), vals.get(k), out);
+        return out;
     }
 
     private RecordDecl record() {
@@ -444,8 +507,9 @@ public final class Parser {
     }
 
     private Fn fn() {
-        String vis = is("pub") || is("private") ? toks.get(i++).text : "";
-        Tok kw = expect("fn");
+        String vis = "";
+        if (is("public") || is("private")) vis = toks.get(i++).text.equals("public") ? "pub" : "private";
+        if (is("fn")) throw old(peek().pos, "`fn`", "write the function without a keyword: `name(a Int) -> Int { ... }`");
         Tok name = ident();
         expect("(");
         List<Param> ps = new ArrayList<>();
@@ -455,7 +519,16 @@ public final class Parser {
         }
         expect(")");
         TypeRef ret = accept("->") ? type() : null;
-        return new Fn(kw.pos, vis, name.text, ps, ret, block());
+        return new Fn(name.pos, vis, name.text, ps, ret, body(ret, name.pos));
+    }
+
+    /** `{ ... }`, or `= expr`: with a `->` the expression is the returned value, without one the function returns `Unit` and the expression must be a `Unit` (ADR 0022). */
+    private List<Stmt> body(TypeRef ret, Pos at) {
+        if (!is("=")) return block();
+        Tok eq = toks.get(i++);
+        if (peek().pos.line() != eq.pos.line()) throw new ParseError(Diag.at("U0101", peek().pos, "the expression of `=` starts on the same line", "write `name() -> T = expr`"));
+        Expr e = expr();
+        return List.of(ret != null ? new Return(e.pos(), e) : new UnitBody(e.pos(), e));
     }
 
     /** A name that may be dotted (`Callbacks.Handler`, a nested Java class): the parts must follow each other on one line. */
@@ -502,24 +575,41 @@ public final class Parser {
 
     private Stmt stmt() {
         Pos p = peek().pos;
-        if (is("let") || is("var")) {
+        if (is("let")) throw old(p, "`let`", "write `name := value` (or `name Type = value`); `var name = value` for a variable");
+        if (is("var")) {
             boolean mutable = toks.get(i++).text.equals("var");
             Tok nameTok = ident();
             String name = nameTok.text;
             TypeRef t = is("=") || peek().pos.line() != lastLine() ? null : typeOf(nameTok);      // `let x = 1`, `var x Int = 1`, `var x Int`
             if (!is("=")) {
-                if (!mutable) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "a `let` needs a value; use `var x T` for a variable assigned later"));
                 if (t == null) throw new ParseError(Diag.at("U0101", peek().pos, "`var " + name + "` needs a type or a value", "write `var " + name + " Int` or `var " + name + " = 0`"));
                 return new Let(p, name, t, null, true);
             }
             expect("=");
             return new Let(p, name, t, expr(), mutable);
         }
-        if (peek().kind.equals("id") && toks.get(i + 1).kind.equals("p") && toks.get(i + 1).text.equals("=")
-                && !List.of("true", "false", "null").contains(peek().text)) {
-            Tok name = toks.get(i); i += 2;
-            return new Assign(p, name.text, expr());
+        if (peek().kind.equals("id") && !RESERVED.contains(peek().text) && toks.get(i + 1).kind.equals("p") && toks.get(i + 1).pos.line() == p.line()) {
+            String next = toks.get(i + 1).text;
+            if (next.equals(":=")) {                                                    // `x := value`
+                Tok name = toks.get(i); i += 2;
+                return new Let(p, name.text, null, expr(), false);
+            }
+            if (next.equals(":")) { Tok name = toks.get(i++); typeOf(name); }           // `x: Int = 1`: the old colon
+            if (next.equals("=")) { Tok name = toks.get(i); i += 2; return new Assign(p, name.text, expr()); }
+            if (List.of("+=", "-=", "*=", "/=", "%=").contains(next)) {                 // `x += v` is `x = x + v`
+                Tok name = toks.get(i); Tok op = toks.get(i + 1); i += 2;
+                return new Assign(p, name.text, new Bin(op.pos, next.substring(0, 1), new Name(name.pos, name.text), expr()));
+            }
         }
+        if (typedBindingAhead()) {                                                      // `x Int = value`
+            Tok name = ident();
+            TypeRef t = type();
+            if (!is("=")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `=`, found `" + peek().text + "`", "an immutable binding needs a value; use `var " + name.text + " " + t.name() + "` for a variable assigned later"));
+            i++;
+            return new Let(p, name.text, t, expr(), false);
+        }
+        if (peek().kind.equals("id") && !RESERVED.contains(peek().text) && toks.get(i + 1).text.equals("(") && toks.get(i + 1).pos.line() == p.line() && localFunctionAhead())
+            throw new ParseError(Diag.at("U0104", p, "a function is declared at the top of a file or in a type, not inside a body", "move `" + peek().text + "` out of this body"));
         if (accept("while")) { Expr c = expr(); return new While(p, c, block()); }
         if (accept("for")) {
             String v = ident().text;
@@ -544,7 +634,43 @@ public final class Parser {
         }
         Expr e = expr();
         if (is("=") && e instanceof Member m) { i++; return new AssignMember(p, m.recv(), m.name(), expr()); }
+        if (e instanceof Member m && peek().kind.equals("p") && List.of("+=", "-=", "*=", "/=", "%=").contains(peek().text)) {
+            Tok op = toks.get(i++);
+            return new AssignMember(p, m.recv(), m.name(), new Bin(op.pos, op.text.substring(0, 1), new Member(m.pos(), m.recv(), m.name()), expr()));
+        }
         return new Do(p, e);
+    }
+
+    /** At a statement that starts with a name: is it `name Type = ...`? A type after a name needs a space before a `?`, `[` or `!` (so `f()?`, `xs[i]` and `a != b` stay what they are). */
+    private boolean typedBindingAhead() {
+        Tok n = peek();
+        if (!n.kind.equals("id") || RESERVED.contains(n.text)) return false;
+        Tok t = toks.get(i + 1);
+        if (t.pos.line() != n.pos.line()) return false;
+        if (t.kind.equals("id")) return !RESERVED.contains(t.text);
+        if (!t.kind.equals("p") || adjacent(i + 1)) return false;
+        if (t.text.equals("?") || t.text.equals("!")) return adjacent(i + 2) && toks.get(i + 2).pos.line() == n.pos.line();
+        return t.text.equals("[");
+    }
+
+    /** `name(...)` at the start of a statement followed by `->`, `=` or a block that is not a lambda: a function being declared. */
+    private boolean localFunctionAhead() {
+        int depth = 0, k = i + 1;
+        for (; k < toks.size(); k++) {
+            Tok t = toks.get(k);
+            if (t.kind.equals("eof")) return false;
+            if (t.kind.equals("p") && t.text.equals("(")) depth++;
+            if (t.kind.equals("p") && t.text.equals(")") && --depth == 0) break;
+        }
+        if (k + 1 >= toks.size() || toks.get(k + 1).pos.line() != toks.get(k).endLine) return false;
+        Tok after = toks.get(k + 1);
+        if (!after.kind.equals("p")) return false;
+        if (after.text.equals("->") || after.text.equals("=")) return true;
+        if (!after.text.equals("{")) return false;
+        int save = i; i = k + 1;
+        boolean lambda = lambdaAhead();
+        i = save;
+        return !lambda;
     }
 
     private Expr expr() {
@@ -651,7 +777,7 @@ public final class Parser {
     }
 
     /** A lambda written after a call's parentheses (or after a name) on the same line is its last argument: `run { -> work() }`. */
-    private boolean trailingLambda() { return lambdaAhead() && peek().pos.line() == lastLine(); }
+    private boolean trailingLambda() { return lambdaBan == 0 && lambdaAhead() && peek().pos.line() == lastLine(); }
 
     /** `Outer.Inner[String]()`: a Java class named with dots, given type arguments and called. Null (nothing consumed) when it is not that. */
     private Construct qualifiedConstruct(Expr qual, Tok n) {
@@ -703,9 +829,11 @@ public final class Parser {
     }
 
     private List<Expr> args() {
+        int saved = lambdaBan; lambdaBan = 0;
         List<Expr> a = new ArrayList<>();
         while (!is(")")) { a.add(expr()); if (!accept(",")) break; }
         expect(")");
+        lambdaBan = saved;
         return a;
     }
 
@@ -732,7 +860,10 @@ public final class Parser {
                 return new Interp(t.pos, parts);
             }
             case "id" -> {
-                if (t.text.equals("match")) return match();
+                if (t.text.equals("match")) throw old(t.pos, "`match`", "write `when subject { Pattern -> value }`");
+                if (t.text.equals("when")) return when();
+                if (t.text.equals("this")) throw old(t.pos, "`this`", "the receiver is `self`");
+                if (t.text.equals("self")) { i++; return new Name(t.pos, "this"); }
                 if (t.text.equals("if")) return ifExpr();
                 i++;
                 return switch (t.text) {
@@ -760,7 +891,7 @@ public final class Parser {
             }
             default -> {
                 if (lambdaAhead()) return lambda();
-                if (accept("(")) { Expr e = expr(); expect(")"); return e; }
+                if (accept("(")) { int saved = lambdaBan; lambdaBan = 0; Expr e = expr(); expect(")"); lambdaBan = saved; return e; }
                 if (accept("[")) {                                   // `[a, b, c]`
                     List<Expr> items = new ArrayList<>();
                     if (!is("]")) do { items.add(expr()); } while (accept(",") && !is("]"));

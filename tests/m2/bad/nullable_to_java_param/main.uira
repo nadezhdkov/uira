@@ -2,6 +2,6 @@ package nullable_to_java_param
 
 import fx.NullReturns
 
-fn main() {
+main() {
     println(NullReturns.length(NullReturns.unannotated()))
 }

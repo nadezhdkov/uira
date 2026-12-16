@@ -1,5 +1,5 @@
 package bad
-fn f() -> Int {
-    let a Int
+f() -> Int {
+    a Int
     return 1
 }

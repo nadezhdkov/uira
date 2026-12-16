@@ -1,6 +1,6 @@
 package early_return
 
-fn main() {
+main() {
     println("a")
     if true { return }
     println("b")

@@ -2,6 +2,6 @@ package bad
 
 import demo.gen.Boxes
 
-fn f() {
+f() {
     Boxes.Loose[String](42)
 }

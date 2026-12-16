@@ -5,6 +5,6 @@ enum Shape {
     Empty
 }
 enum Color { Red }
-fn f(s Shape) -> Bool {
+f(s Shape) -> Bool {
     return s == Color.Red
 }

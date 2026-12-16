@@ -1,2 +1,2 @@
 package one
-private fn secret() -> Int { return 1 }
+private secret() -> Int { return 1 }

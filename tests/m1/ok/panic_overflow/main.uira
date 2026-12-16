@@ -1,8 +1,8 @@
 // case: panic_overflow. A panic ends the program with exit code 1 and a message that starts with "panic:".
 package panic_overflow
 
-fn main() {
+main() {
     println("before")
-    let x = 2147483647
+    x := 2147483647
     println("{x + 1}")
 }

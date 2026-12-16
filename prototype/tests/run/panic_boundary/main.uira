@@ -3,7 +3,7 @@ package panic_boundary
 import demo.lib.Lib
 
 // The stub says `hostile` never returns null; it does. The compiled code stops at the call.
-fn main() {
+main() {
     println("before")
     println(Lib.hostile("k"))
     println("after")

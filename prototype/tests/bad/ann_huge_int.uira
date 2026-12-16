@@ -3,4 +3,4 @@ import demo.ann.Tag
 import demo.ann.Never
 import demo.ann.Hidden
 @Tag(value = "a", priority = 99999999999999999999999)
-fn f() {}
+f() {}

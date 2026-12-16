@@ -5,8 +5,8 @@ import demo.gen.Widget
 class Button : Widget {
     var clicks Int = 0
     init(label String) { super(label) }
-    fn click() { clicks = clicks + 1 }
-    override fn render() -> String { return "button({tag()}, {clicks})" }
+    click() { clicks = clicks + 1 }
+    override render() -> String { return "button({tag()}, {clicks})" }
 }
 
 class Plain : Widget {
@@ -14,18 +14,18 @@ class Plain : Widget {
 }
 
 class Box : Widget.Sized {
-    let width Int
+    width Int
     init(w Int) {
         super("box")
         width = w
     }
-    override fn size() -> Int { return width }
+    override size() -> Int { return width }
 }
 
-fn describe(w Widget) -> String { return w.render().expect("render") }
+describe(w Widget) -> String { return w.render().expect("render") }
 
-fn main() {
-    let b = Button("ok")
+main() {
+    b := Button("ok")
     b.click()
     b.click()
     println(describe(b))

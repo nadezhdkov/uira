@@ -9,11 +9,11 @@ class Late : Widget {
         super("late")
         title = "set"
     }
-    override fn render() -> String { return title }
+    override render() -> String { return title }
 }
 
-fn main() {
-    let w = Late()
+main() {
+    w := Late()
     println(w.render())
     println(w.tag())
 }

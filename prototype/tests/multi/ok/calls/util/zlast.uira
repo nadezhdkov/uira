@@ -1,5 +1,5 @@
 package util
 
-pub fn fromLast() -> Int {
+public fromLast() -> Int {
     return 42
 }

@@ -1,14 +1,14 @@
 // case: arithmetic. Checked Int and Long, wrapping operators, widening, integer division and remainder (ADR 0005).
 package arithmetic
 
-fn main() {
-    let a = 2147483647
-    let b Long = a + 1L            // widening Int -> Long is implicit; the Long sum does not overflow
+main() {
+    a := 2147483647
+    b Long = a + 1L            // widening Int -> Long is implicit; the Long sum does not overflow
     println("{b}")
     println("{a +% 1}")             // wraps at Int width: -2147483648
     println("{7 / 2} {-7 / 2} {7 % 3} {-7 % 3}")   // truncating division; the remainder takes the sign of the dividend
     println("{3 * 4 - 5}")
     println("{10L * 10L}")
-    let x Int = 5
+    x Int = 5
     println("{x * 2 == 10}")
 }

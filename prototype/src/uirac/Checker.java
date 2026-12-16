@@ -287,7 +287,7 @@ public final class Checker {
                 imported.put(simple, sym);
             } else if (hidden != null) {
                 failedImports.add(simple);
-                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `pub` or move the code into that file"));
+                report(Diag.at("U0502", imp.pos(), "`" + simple + "` is private to `" + hidden.unit.fileName() + "`", "make it `public` or move the code into that file"));
             } else if (java.find(name.replace('.', '/')).isPresent()) {  // a Java class
                 classes.put(simple, name.replace('.', '/'));
             } else {
@@ -557,7 +557,7 @@ public final class Checker {
         List<Ir.Param> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (Param p : ps) {
-            if (p.name().equals("this")) report(Diag.at("U0206", p.pos(), "`this` is reserved for the receiver and cannot be a parameter name"));
+            if (p.name().equals("this") || p.name().equals("self")) report(Diag.at("U0206", p.pos(), "`self` is reserved for the receiver and cannot be a parameter name"));
             if (!seen.add(p.name())) report(Diag.at("U0206", p.pos(), "`" + p.name() + "` is already a parameter"));
             Ty t = type(p.type());
             if (t == Ty.Prim.UNIT) { report(Diag.at("U0202", p.pos(), "a parameter cannot be `Unit`")); t = Ty.Prim.ERROR; }
@@ -823,7 +823,13 @@ public final class Checker {
                 }
                 case Do d -> {
                     Ir.Expr e = expr(d.expr(), env);
-                    if (isResult(e.ty())) report(Diag.at("U0306", d.expr().pos(), "this `" + e.ty().show() + "` is dropped", "use `?` to propagate the error, `match` it, or keep it in a `let`"));
+                    if (isResult(e.ty())) report(Diag.at("U0306", d.expr().pos(), "this `" + e.ty().show() + "` is dropped", "use `?` to propagate the error, `when` on it, or keep it in a binding"));
+                    out.add(new Ir.Do(e));
+                }
+                case UnitBody u -> {                                      // `f() = expr`: no `->` means `Unit` (ADR 0022)
+                    Ir.Expr e = expr(u.expr(), env);
+                    if (e.ty() != Ty.Prim.UNIT && e.ty() != Ty.Prim.ERROR)
+                        report(Diag.at("U0202", u.expr().pos(), "this function returns nothing, but its body `= expr` is a `" + e.ty().show() + "`", "write `-> " + e.ty().show() + "` after the parameters"));
                     out.add(new Ir.Do(e));
                 }
                 case If i -> terminates |= ifStmt(i, env, ret, out);
@@ -1192,7 +1198,7 @@ public final class Checker {
             case NullLit l -> { return new Ir.Lit(null, Ty.Prim.NULL); }
             case Name n -> {
                 if (n.name().equals("this") && env.types.containsKey("this") && thisUnsafe(env)) {
-                    report(Diag.at("U0223", n.pos(), "`this` cannot be used here", THIS_HELP));
+                    report(Diag.at("U0223", n.pos(), "`self` cannot be used here", THIS_HELP));
                     return new Ir.Lit(0, Ty.Prim.ERROR);
                 }
                 if (!env.types.containsKey(n.name()) && curClass != null && curClass.field(n.name()) != null && env.types.containsKey("this"))
@@ -1230,7 +1236,7 @@ public final class Checker {
                 if (cls != null) {
                     Module.FieldSym f = cls.field(m.name());
                     if (f == null && javaSuperOf(cls) != null && java.field(javaSuperOf(cls), m.name()).isPresent()) {
-                        if (m.recv() instanceof Name tn && tn.name().equals("this") && thisUnsafe(env)) { report(Diag.at("U0223", m.pos(), "`this` cannot be used here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
+                        if (m.recv() instanceof Name tn && tn.name().equals("this") && thisUnsafe(env)) { report(Diag.at("U0223", m.pos(), "`self` cannot be used here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
                         return javaField(m, javaSuperOf(cls), recv);
                     }      // a public field of the Java superclass
                     if (f == null) { report(Diag.at("U0203", m.pos(), "class `" + cls.ast.name() + "` has no field `" + m.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
@@ -1280,7 +1286,7 @@ public final class Checker {
         return inInit && (beforeSuper || curClass.open || env.uninit.stream().anyMatch(u -> u.startsWith("this.")));
     }
 
-    private static final String THIS_HELP = "in an `init`, `this` is usable once `super(...)` is done and every field is assigned, and never in an `open` class";
+    private static final String THIS_HELP = "in an `init`, `self` is usable once `super(...)` is done and every field is assigned, and never in an `open` class";
 
     private Ir.Expr thisLocal(Env env) { return new Ir.Local("this", 0, env.types.get("this")); }
 
@@ -1290,10 +1296,10 @@ public final class Checker {
     private Ir.Expr readField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Env env, boolean viaThis) {
         if (f.ty == Ty.Prim.ERROR) return new Ir.Lit(0, Ty.Prim.ERROR);
         boolean own = curClass == f.owner;
-        if (viaThis && inInit && beforeSuper) { report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (viaThis && inInit && beforeSuper) { report(Diag.at("U0223", at, "`self` does not exist yet: `super(...)` has not returned")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`", "declare it `pub " + (f.mutable ? "var" : "let") + " " + f.name + "` to expose it")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (viaThis && inInit && beforeSuper) {
-            report(Diag.at("U0223", at, "`this` does not exist yet: `super(...)` has not returned"));
+            report(Diag.at("U0223", at, "`self` does not exist yet: `super(...)` has not returned"));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (own && viaThis && inInit && env.uninit.contains("this." + f.name)) {
@@ -1318,7 +1324,7 @@ public final class Checker {
         if (!own && !f.pub) { report(Diag.at("U0228", at, "field `" + f.name + "` is private to `" + f.owner.ast.name() + "`")); return; }
         if (!f.mutable) {
             boolean first = wasUninit;
-            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is a `let` field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
+            if (!first) { report(Diag.at("U0214", at, "`" + f.name + "` is an immutable field: it is assigned once, in an `init`", "declare it `var` to change it later")); return; }
         }
         assign(f.ty, v.ty(), valueAst.pos());
         if (f.ty == Ty.Prim.ERROR || v.ty() == Ty.Prim.ERROR) return;
@@ -1366,7 +1372,7 @@ public final class Checker {
     private Ir.Expr callMethod(Call c, Module.ClassSym cs, Ir.Expr recv, List<Ir.Expr> args, boolean badArgs, Env env, boolean viaThis) {
         Module.MethodSym m = cs.method(c.name(), args.size());
         if (m == null && javaSuperOf(cs) != null) {                // a public method inherited from the Java superclass
-            if (viaThis && thisUnsafe(env)) { report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
+            if (viaThis && thisUnsafe(env)) { report(Diag.at("U0223", c.pos(), "a method of `self` cannot be called here", THIS_HELP)); return new Ir.Lit(0, Ty.Prim.ERROR); }
             argEnv = env;
             return member(c, javaSuperOf(cs), recv, args, badArgs, false);
         }
@@ -1376,7 +1382,7 @@ public final class Checker {
         }
         if (m.isPrivate() && curClass != m.owner) { report(Diag.at("U0228", c.pos(), "method `" + m.name + "` is private to `" + m.owner.ast.name() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         if (viaThis && thisUnsafe(env)) {
-            report(Diag.at("U0223", c.pos(), "a method of `this` cannot be called here", THIS_HELP));
+            report(Diag.at("U0223", c.pos(), "a method of `self` cannot be called here", THIS_HELP));
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         StringBuilder d = new StringBuilder("(");
@@ -1439,9 +1445,9 @@ public final class Checker {
         for (Module.MethodSym m : cs.methods) {
             String key = m.name + "/" + m.params.size();
             if (OBJECT_METHODS.contains(m.name)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is a method of `java.lang.Object` and cannot be declared yet"));
-            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field"));
+            else if (own.contains(key)) report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `public` field"));
             else if (cs.superSym != null && taken.contains(key) && cs.superSym.method(m.name, m.params.size()) == null)
-                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `pub` field of a superclass"));
+                report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` clashes with an accessor generated for a `public` field of a superclass"));
             if (m.override && m.isPrivate()) report(Diag.at("U0229", m.ast.pos(), "an override cannot be `private`: it would not override anything at run time", "remove `private`"));
         }
         for (Module.MethodSym m : cs.methods) {
@@ -1480,7 +1486,7 @@ public final class Checker {
                     if (!f.pub) continue;
                     boolean getter = first.name().equals(accessorName(f)) && first.desc().equals("()" + descriptor(f.ty));
                     boolean setter = f.mutable && first.name().equals(accessorName("set", f)) && first.desc().equals("(" + descriptor(f.ty) + ")V");
-                    if ((getter || setter) && (mine || c == cs)) { report(Diag.at("U0207", c == cs ? f.ast.pos() : cs.ast.pos(), "the accessor `" + first.name() + "` of the `pub` field `" + f.name + "` is also a method of `" + first.declaring().replace('/', '.') + "`", "rename the field or make it private")); clash = true; break; }
+                    if ((getter || setter) && (mine || c == cs)) { report(Diag.at("U0207", c == cs ? f.ast.pos() : cs.ast.pos(), "the accessor `" + first.name() + "` of the `public` field `" + f.name + "` is also a method of `" + first.declaring().replace('/', '.') + "`", "rename the field or make it private")); clash = true; break; }
                 }
             if (clash) continue;
             Module.MethodSym subject = impl != null ? impl : named.isEmpty() ? null : named.get(0);
@@ -1611,7 +1617,7 @@ public final class Checker {
             if (t == Ty.Prim.NULL) { sawNull = true; continue; }
             if (join == null) join = t;
             else if (join instanceof Ty.Ref a && t instanceof Ty.Ref b && a.cls().equals(b.cls()) && a.args().equals(b.args()) && a.readOnly() == b.readOnly()) join = a.withNullable(a.nullable() || b.nullable());
-            else if (!join.equals(t)) { report(Diag.at("U0202", poss.get(k), "the " + (what.equals("if") ? "branches of an `if`" : "arms of a `match`") + " must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
+            else if (!join.equals(t)) { report(Diag.at("U0202", poss.get(k), "the " + (what.equals("if") ? "branches of an `if`" : "arms of a `when`") + " must have one type: `" + join.show() + "` and `" + t.show() + "`")); error = true; }
         }
         if (sawNull) {
             if (join instanceof Ty.Ref r) join = r.withNullable(true);
@@ -1711,7 +1717,7 @@ public final class Checker {
         }
         env.next = maxNext;
         if (wildBody == null && (someBody == null || noneBody == null)) {
-            report(Diag.at("U0212", m.pos(), "`match` does not cover " + (someBody == null ? "`some(_)`" : "`none`"), "add the missing arm, or a `_ => ...` arm"));
+            report(Diag.at("U0212", m.pos(), "`when` does not cover " + (someBody == null ? "`some(_)`" : "`none`"), "add the missing arm, or a `_ -> ...` arm"));
             bad = true;
         }
         Ty join = bad ? null : joinArms(tys, poss, m.pos(), "match");
@@ -1744,7 +1750,7 @@ public final class Checker {
         Ty.Ref r = (Ty.Ref) operand.ty();
         Ty.Ref e1 = (Ty.Ref) r.args().get(1), e2 = (Ty.Ref) ((Ty.Ref) curRet).args().get(1);
         if (!isSub(e1.cls(), e2.cls())) {
-            report(Diag.at("U0303", at, "the error type `" + e1.show() + "` is not a `" + e2.show() + "`: `?` does not convert errors", "change the function's error type, or `match` the result and build the error yourself"));
+            report(Diag.at("U0303", at, "the error type `" + e1.show() + "` is not a `" + e2.show() + "`: `?` does not convert errors", "change the function's error type, or use `when` on the result and build the error yourself"));
             return bad;
         }
         int slot = env.next++;
@@ -1838,7 +1844,7 @@ public final class Checker {
         }
         env.next = maxNext;
         maybeSet = maybeAll;
-        if (!wildcard && !(sawOk && sawErr)) report(Diag.at("U0212", m.pos(), "`match` does not cover " + (sawOk ? "Result.Err" : sawErr ? "Result.Ok" : "Result.Ok, Result.Err"), "add the missing arm, or a `_ => ...` arm"));
+        if (!wildcard && !(sawOk && sawErr)) report(Diag.at("U0212", m.pos(), "`when` does not cover " + (sawOk ? "Result.Err" : sawErr ? "Result.Ok" : "Result.Ok, Result.Err"), "add the missing arm, or a `_ -> ...` arm"));
         Ty join = joinArms(arms.stream().map(a -> a.body().ty()).toList(), bodyPos, m.pos(), "match");
         if (join == null) return bad;
         return new Ir.Match(scr, tmp, arms, join);
@@ -1851,8 +1857,8 @@ public final class Checker {
         boolean wildcardsOnly = m.arms().stream().allMatch(a -> a.pattern().variant() == null);      // `_` covers any `?T`, an enum included
         if (m.arms().stream().anyMatch(a -> a.pattern().isOption()) || scr.ty() instanceof Ty.Ref nr && nr.nullable() && (module.enumByClass(nr.cls()) == null || wildcardsOnly)) return optMatch(m, scr, env);
         Module.EnumSym es = scr.ty() instanceof Ty.Ref r ? module.enumByClass(r.cls()) : null;
-        if (es == null) { report(Diag.at("U0202", m.pos(), "`match` needs an enum value, found `" + scr.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
-        if (((Ty.Ref) scr.ty()).nullable()) { report(Diag.at("U0304", m.pos(), "`match` on `" + scr.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (es == null) { report(Diag.at("U0202", m.pos(), "`when` needs an enum value, found `" + scr.ty().show() + "`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
+        if (((Ty.Ref) scr.ty()).nullable()) { report(Diag.at("U0304", m.pos(), "`when` on `" + scr.ty().show() + "`, which can be null", "check it first: `if x == null { return ... }`")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         int tmp = env.next++;
         Set<String> covered = new HashSet<>();
         boolean wildcard = false;
@@ -1901,7 +1907,7 @@ public final class Checker {
         maybeSet = maybeAll;
         if (!wildcard) {
             List<String> missing = es.variants.stream().map(v -> v.name).filter(n -> !covered.contains(n)).toList();
-            if (!missing.isEmpty()) report(Diag.at("U0212", m.pos(), "`match` does not cover " + String.join(", ", missing.stream().map(n -> es.ast.name() + "." + n).toList()), "add the missing arms, or a `_ => ...` arm"));
+            if (!missing.isEmpty()) report(Diag.at("U0212", m.pos(), "`when` does not cover " + String.join(", ", missing.stream().map(n -> es.ast.name() + "." + n).toList()), "add the missing arms, or a `_ -> ...` arm"));
         }
         Ty join = joinArms(arms.stream().map(a -> a.body().ty()).toList(), bodyPos, m.pos(), "match");
         if (join == null) return new Ir.Lit(0, Ty.Prim.ERROR);

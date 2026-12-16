@@ -4,5 +4,5 @@ import demo.gen.Widget
 
 class A : Widget {
     init() {}
-    override fn tag() -> String { return "x" }
+    override tag() -> String { return "x" }
 }

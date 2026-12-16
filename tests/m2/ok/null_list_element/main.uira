@@ -3,7 +3,7 @@ package null_list_element
 
 import fx.NullReturns
 
-fn main() {
+main() {
     for s in NullReturns.poisonedList() {
         println(s)
     }

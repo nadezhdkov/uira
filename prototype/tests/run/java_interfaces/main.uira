@@ -6,7 +6,7 @@ import java.lang.CharSequence
 class Shout : Handlers.Handler {
     init() { }
 
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         return input.toUpperCase()
     }
 }
@@ -14,26 +14,26 @@ class Shout : Handlers.Handler {
 class Calc : Handlers.Counter {
     var total Int
 
-    init() { this.total = 0 }
+    init() { self.total = 0 }
 
-    override fn add(a Int, b Int) -> Int {
-        this.total = this.total + a + b
-        return this.total
+    override add(a Int, b Int) -> Int {
+        self.total = self.total + a + b
+        return self.total
     }
 
-    override fn reset() {
-        this.total = 0
+    override reset() {
+        self.total = 0
     }
 }
 
 class Polite : Handlers.Named {
     init() { }
 
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         return "hello {input}"
     }
 
-    override fn name() -> String {
+    override name() -> String {
         return "polite"
     }
 }
@@ -41,11 +41,11 @@ class Polite : Handlers.Named {
 class Loose : Handlers.Maybe {
     init() { }
 
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         return input
     }
 
-    override fn describe(s ?String) -> String {
+    override describe(s ?String) -> String {
         return s ?? "nothing"
     }
 }
@@ -59,7 +59,7 @@ class Part : Handlers.Child {
 class Kind : Handlers.Promising {
     init() { }
 
-    override fn label() -> String {
+    override label() -> String {
         return "kind"
     }
 }
@@ -67,7 +67,7 @@ class Kind : Handlers.Promising {
 class Pair : Handlers.Vague, Handlers.Sure {
     init() { }
 
-    override fn get() -> String {
+    override get() -> String {
         return "pair"
     }
 }
@@ -79,12 +79,12 @@ class Plain {
 class Both : Handlers.Handler {
     init() { }
 
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         return input
     }
 }
 
-fn more() {
+more() {
     println(Handlers.part(Part()) ?? "")
     println(Handlers.label(Kind()) ?? "")
     println(Handlers.get(Pair()) ?? "")
@@ -94,13 +94,13 @@ fn more() {
 }
 
 // Java picks the most specific overload: the String one for a String, `int` before `long` before the boxed Object, the interface before Object.
-fn overloads() {
+overloads() {
     println(Handlers.kind("x") ?? "")
     println(Handlers.kind(Plain()) ?? "")
     println(Handlers.num(1) ?? "")
     println(Handlers.num(1L) ?? "")
     println(Handlers.num(true) ?? "")
-    let c CharSequence = "s"
+    c CharSequence = "s"
     println(Handlers.kind(c) ?? "")
     println(Handlers.va("a", "b") ?? "")
     println(Handlers.va("a") ?? "")
@@ -108,14 +108,14 @@ fn overloads() {
     println(Handlers.va(1, 2) ?? "")
     println(Handlers.tail() ?? "")
     println(Handlers.coll(["a"]) ?? "")
-    let b = Handlers.boxLong()
+    b := Handlers.boxLong()
     if b != null { println(b.set(1L) ?? "") }
 }
 
-fn main() {
+main() {
     println(Handlers.call(Shout(), "ok") ?? "")
     println(Handlers.twice(Shout(), "ab") ?? "")
-    let c = Calc()
+    c := Calc()
     println(Handlers.addVia(c))
     println(Handlers.addVia(c))
     Handlers.resetVia(c)
@@ -123,7 +123,7 @@ fn main() {
     println(Handlers.nameOf(Polite()) ?? "")
     println(Handlers.describe(Loose(), null) ?? "")
     println(Handlers.describe(Loose(), "x") ?? "")
-    let h Handlers.Handler = Shout()
+    h Handlers.Handler = Shout()
     println(h.handle("up") ?? "")
     more()
     println(Handlers.hand(Both(), Both()) ?? "")

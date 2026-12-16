@@ -2,7 +2,7 @@ package bad
 
 import demo.gen.Handlers
 
-fn f() {
+f() {
     while true {
         Handlers.runTwice { -> break }
     }

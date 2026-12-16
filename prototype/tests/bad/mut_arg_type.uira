@@ -1,5 +1,5 @@
 package bad
-fn f(xs MutList[String]) {}
-fn main() {
+f(xs MutList[String]) {}
+main() {
     f(MutList[Int]())
 }

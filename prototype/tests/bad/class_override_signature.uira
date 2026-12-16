@@ -1,8 +1,8 @@
 package bad
 open class A {
     var x Int = 0
-    fn m() {}
+    m() {}
 }
 class B : A {
-    override fn m() -> Int { return 1 }
+    override m() -> Int { return 1 }
 }

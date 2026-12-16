@@ -3,8 +3,8 @@ package null_array_element
 
 import fx.NullReturns
 
-fn main() {
-    let xs = NullReturns.poisonedArray()
+main() {
+    xs := NullReturns.poisonedArray()
     println(xs.size())
     println(xs.get(0))
     println(xs.get(1))

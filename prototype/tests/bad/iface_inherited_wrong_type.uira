@@ -1,8 +1,8 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 open class B {
-    fn m() -> String { return "x" }
+    m() -> String { return "x" }
 }
 class C : B, I {}

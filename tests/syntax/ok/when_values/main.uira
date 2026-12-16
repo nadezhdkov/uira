@@ -1,0 +1,14 @@
+// case: when_values: `when` on numbers and strings (the compiler does not support it yet)
+package when_values
+
+status(code Int) -> String = when code {
+    200 -> "OK"
+    404 -> "Not Found"
+    _   -> "Unknown"
+}
+
+main() {
+    println(status(200))
+    println(status(404))
+    println(status(1))
+}

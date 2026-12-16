@@ -1,5 +1,5 @@
 package bad
-fn main() {
+main() {
     println("""
         ok
         {missing}

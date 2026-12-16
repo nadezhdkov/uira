@@ -1,5 +1,5 @@
 package bad
-fn f() -> Int {
-    let x: MutMap[String, Int] = MutMap[String, Int]()
+f() -> Int {
+    x : MutMap[String, Int] = MutMap[String, Int]()
     return x.size()
 }

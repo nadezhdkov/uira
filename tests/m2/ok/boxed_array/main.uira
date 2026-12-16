@@ -3,8 +3,8 @@ package boxed_array
 
 import fx.Hostile
 
-fn main() {
-    let xs = Hostile.poisonedBoxed()
+main() {
+    xs := Hostile.poisonedBoxed()
     println(xs.size())
     println(xs.get(0) + 1)
     println(xs.get(1) + 1)

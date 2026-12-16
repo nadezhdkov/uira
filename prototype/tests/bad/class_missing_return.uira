@@ -1,5 +1,5 @@
 package bad
 class A {
-    fn m() -> Int {
+    m() -> Int {
     }
 }

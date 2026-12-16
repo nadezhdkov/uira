@@ -4,6 +4,6 @@ enum Shape {
     Rect(w Int, h Int)
     Empty
 }
-fn f() -> Shape {
+f() -> Shape {
     return Shape.Nope
 }

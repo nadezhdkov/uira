@@ -4,9 +4,9 @@ enum Shape {
     Rect(w Int, h Int)
     Empty
 }
-fn f(s Shape) {
-    let x = match s {
-        Shape.Empty => 1
-        _ => null
+f(s Shape) {
+    x := when s {
+        Shape.Empty -> 1
+        _ -> null
     }
 }

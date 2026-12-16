@@ -1,4 +1,4 @@
 package bad
-fn f() -> String {
+f() -> String {
     return 1
 }

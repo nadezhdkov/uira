@@ -1,5 +1,5 @@
 package bad
 import demo.gen.Generic
-fn f() -> Int {
+f() -> Int {
     return Generic.count(["a"])
 }

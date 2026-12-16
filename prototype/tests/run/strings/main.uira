@@ -1,8 +1,8 @@
 package strings
 
-fn main() {
-    let name = "Ana"
-    let n = 3
+main() {
+    name := "Ana"
+    n := 3
     println("hello {name}, {n + 1} times, {n > 2}")
     println("brace \{ \} kept, quote \" tab[\t]")
     println(r"raw {name}\n stays")
@@ -12,8 +12,8 @@ fn main() {
         last
         """)
     println("{name.length()} {name.toUpperCase()}")
-    let none ?String = null
-    println("maybe {none}")
+    missing ?String = null
+    println("maybe {missing}")
     println("{"nested {n}"}")
     println("{ n }")
     println(name == "Ana")

@@ -1,3 +1,3 @@
 package dup
-pub fn helper() -> Int { return 2 }
-fn main() {}
+public helper() -> Int { return 2 }
+main() {}

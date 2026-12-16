@@ -2,8 +2,8 @@ package bad
 import demo.gen.Handlers
 class Both : Handlers.Handler {
     init() { }
-    override fn handle(input String) -> String { return input }
+    override handle(input String) -> String { return input }
 }
-fn f() {
+f() {
     Handlers.two(Both(), Both())
 }

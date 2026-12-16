@@ -4,15 +4,15 @@ package constructor_escape
 import fx.Constructors
 
 class Named : Constructors {
-    let name String
+    name String
     init() {
         super()
         name = "set"
     }
-    override fn init() { Constructors.observed = name }
+    override init() { Constructors.observed = name }
 }
 
-fn main() {
+main() {
     Named()
     println("never")
 }

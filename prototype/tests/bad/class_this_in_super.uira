@@ -3,5 +3,5 @@ open class A {
     init(a Object) {}
 }
 class B : A {
-    init() { super(this) }
+    init() { super(self) }
 }

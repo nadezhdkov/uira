@@ -6,7 +6,7 @@ class Worker : Thread {
     init(label String) { super({ -> println("run {label}") }) }
 }
 
-fn main() {
-    let w = Worker("one")
+main() {
+    w := Worker("one")
     w.run()
 }

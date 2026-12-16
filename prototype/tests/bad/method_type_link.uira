@@ -2,7 +2,7 @@ package bad
 
 import demo.gen.Boxes
 
-fn f() {
-    let c = Boxes.Sink[String]()
+f() {
+    c := Boxes.Sink[String]()
     c.put(c, 42)
 }

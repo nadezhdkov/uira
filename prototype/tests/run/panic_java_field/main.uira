@@ -3,8 +3,8 @@ package panic_java_field
 import demo.gen.Generic
 
 // A stub says the field is never null; Java left it null. The read is checked and the program stops there.
-fn main() {
+main() {
     println("before")
-    let s = Generic.unset
+    s := Generic.unset
     println("never {s}")
 }

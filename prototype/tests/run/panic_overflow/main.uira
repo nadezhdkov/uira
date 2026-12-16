@@ -1,10 +1,10 @@
 package panic_overflow
 
-fn big() -> Int {
+big() -> Int {
     return 2147483647
 }
 
-fn main() {
+main() {
     println("before")
     println(big() + 1)
     println("after")

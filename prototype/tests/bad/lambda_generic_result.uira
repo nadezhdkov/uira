@@ -2,6 +2,6 @@ package bad
 
 import demo.gen.Handlers
 
-fn f() {
+f() {
     Handlers.len({ s -> s }, "x")
 }

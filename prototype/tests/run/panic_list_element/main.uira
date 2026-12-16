@@ -3,8 +3,8 @@ package panic_list_element
 import demo.gen.Generic
 
 // `List<String>` promises strings; one element is null. Each element is checked as it is read.
-fn main() {
-    let xs = Generic.poisoned()
+main() {
+    xs := Generic.poisoned()
     if xs == null { return }
     for s in xs { println(s) }
 }

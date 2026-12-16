@@ -1,5 +1,5 @@
 package bad
 class A {}
-fn f(a A) {
+f(a A) {
     a.z()
 }

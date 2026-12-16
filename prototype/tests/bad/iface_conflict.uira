@@ -1,10 +1,10 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 interface J {
-    fn m() -> String
+    m() -> String
 }
 class C : I, J {
-    override fn m() -> Int { return 1 }
+    override m() -> Int { return 1 }
 }

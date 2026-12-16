@@ -4,16 +4,16 @@ import demo.gen.Widget
 
 // `Widget`'s constructor calls `hook()`, which reads a `pub` field of the superclass through its getter before `Base` has set it.
 open class Base : Widget {
-    pub let title String = "ok"
+    public title String = "ok"
     init() { super("base") }
 }
 
 class Bad : Base {
     init() { super() }
-    override fn hook() { println(title) }
+    override hook() { println(title) }
 }
 
-fn main() {
+main() {
     Bad()
     println("never")
 }

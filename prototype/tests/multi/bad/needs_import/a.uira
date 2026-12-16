@@ -1,2 +1,2 @@
 package one
-pub fn helper() -> Int { return 1 }
+public helper() -> Int { return 1 }

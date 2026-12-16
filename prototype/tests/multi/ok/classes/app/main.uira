@@ -5,22 +5,22 @@ import zoo.Dog
 import zoo.Named
 import zoo.Pet
 
-pub fn dog() -> Dog {
+public dog() -> Dog {
     return Dog("rex")
 }
 
-pub fn describe(a Animal) -> String {
+public describe(a Animal) -> String {
     return a.describe()
 }
 
-pub fn titleOf(n Named) -> String {
+public titleOf(n Named) -> String {
     return n.title()
 }
 
-pub fn pet() -> Pet {
+public pet() -> Pet {
     return Pet()
 }
 
-fn main() {
+main() {
     println(describe(dog()))
 }

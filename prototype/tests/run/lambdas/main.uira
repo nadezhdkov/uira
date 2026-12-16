@@ -2,12 +2,12 @@ package lambdas
 
 import demo.gen.Handlers
 
-fn main() {
-    let base = 100
-    let label = "tag"
+main() {
+    base := 100
+    label := "tag"
     println(Handlers.fold({ a, b -> a + b + base }, 1, 2))
     println(Handlers.fold({ a, b ->
-        let m = a * b
+        m := a * b
         m - 1
     }, 6, 7))
     println(Handlers.tagged({ s -> "{label}:{s}" }, "x"))
@@ -17,7 +17,7 @@ fn main() {
     println(Handlers.both3({ -> "b3" }))
     var n = 0
     while n < 2 {
-        let k = n
+        k := n
         println(Handlers.fold({ a, b -> a * b + k }, 3, 4))
         n = n + 1
     }

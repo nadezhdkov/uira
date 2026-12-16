@@ -2,40 +2,40 @@ package java_arrays
 
 import demo.gen.Arr
 
-fn total(xs Array[Int]) -> Int {
+total(xs Array[Int]) -> Int {
     var sum = 0
     for x in xs { sum = sum + x }
     return sum
 }
 
-fn same(xs Array[String]) -> Array[String] { return xs }
+same(xs Array[String]) -> Array[String] { return xs }
 
-fn firstOr(xs Array[?String]) -> String { return xs.get(0) ?? "none" }
+firstOr(xs Array[?String]) -> String { return xs.get(0) ?? "none" }
 
-fn lastOr(xs Array[?String]) -> String { return xs.get(xs.size() - 1) ?? "none" }
+lastOr(xs Array[?String]) -> String { return xs.get(xs.size() - 1) ?? "none" }
 
 // Java arrays are `Array[T]`: `get`, `set`, `size`, `for`; every element read is checked; arguments for `T...` are packed.
-fn main() {
-    let names = Arr.names()
+main() {
+    names := Arr.names()
     println("{names.size()} {names.get(0)} {names.get(2)}")
     names.set(1, "BIA")
     for n in names { print("{n} ") }
     println("")
     println(Arr.join(names))
-    let sq = Arr.squares(4)
+    sq := Arr.squares(4)
     sq.set(0, 100)
     println(total(sq))
     println(Arr.sum(sq))
-    let bigs = Arr.bigs()
+    bigs := Arr.bigs()
     println(bigs.get(0) + bigs.get(1))
     println(Arr.flags().get(0))
-    let boxed = Arr.boxed()
+    boxed := Arr.boxed()
     var b = 0
     for x in boxed { b = b + x }
     println(b)
     boxed.set(0, 1)
     println(boxed.get(0))
-    let grid = Arr.grid()
+    grid := Arr.grid()
     println(grid.get(0).get(1))
     println(grid.get(1).size())
     println(Arr.count())
@@ -43,7 +43,7 @@ fn main() {
     println(Arr.describe("n", 1, "two", true))
     println(Arr.total(1, 2, 3))
     println(Arr.sumBoxed(1, 2, 3))
-    let mine Array[String] = Arr.names()
+    mine Array[String] = Arr.names()
     println(mine.size())
     for s in Arr.maybeNulls() { println(s ?? "none") }
     println(Arr.nothing() == null)
@@ -51,14 +51,14 @@ fn main() {
     println(Arr.pick("a"))
     println(Arr.pick("a", "b"))
     println(Arr.pick())
-    let maybe = Arr.maybeNulls()
+    maybe := Arr.maybeNulls()
     println("{firstOr(maybe)} {lastOr(maybe)}")
     maybe.set(0, null)
     println(firstOr(maybe))
-    let table = Arr.table
+    table := Arr.table
     if table != null { println(table.get(1)) }
-    let annotated = Arr.elemNullable()
+    annotated := Arr.elemNullable()
     if annotated != null { println(lastOr(annotated)) }
-    let outer = Arr.arrayNullable()
+    outer := Arr.arrayNullable()
     if outer != null { println(outer.get(0)) }
 }

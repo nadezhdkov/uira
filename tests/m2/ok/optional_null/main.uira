@@ -3,7 +3,7 @@ package optional_null
 
 import fx.Hostile
 
-fn main() {
-    let o = Hostile.nullOptional()
+main() {
+    o := Hostile.nullOptional()
     println("never {o.isPresent()}")
 }

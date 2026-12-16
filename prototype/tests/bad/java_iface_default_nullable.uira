@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Promising {
     init() { }
-    override fn label() -> ?String { return null }
+    override label() -> ?String { return null }
 }

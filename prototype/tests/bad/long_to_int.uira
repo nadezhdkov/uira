@@ -1,5 +1,5 @@
 package bad
-fn main() {
-    let a Long = 1
-    let b Int = a
+main() {
+    a Long = 1
+    b Int = a
 }

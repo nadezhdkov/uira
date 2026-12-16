@@ -1,4 +1,4 @@
 package bad
-fn f(s String) -> Int {
+f(s String) -> Int {
     return s.size()
 }

@@ -1,4 +1,4 @@
 package bad
-fn main() {
-    let m = MutMap[String]()
+main() {
+    m := MutMap[String]()
 }

@@ -2,7 +2,7 @@ package bad
 
 import demo.gen.Widget
 
-fn main() {
-    let w = Widget()
+main() {
+    w := Widget()
     w.nothing = "x"
 }

@@ -1,5 +1,5 @@
 package bad
 import demo.gen.Handlers
-fn f() {
+f() {
     Handlers.amb(null)
 }

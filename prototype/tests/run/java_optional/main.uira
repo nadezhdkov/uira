@@ -2,12 +2,12 @@ package java_optional
 
 import demo.gen.Boxes
 
-fn main() {
-    let a = Boxes.found()
+main() {
+    a := Boxes.found()
     println(a.isPresent())
     println(a.get() ?? "none")
     println(a.orElse("other"))
-    let b = Boxes.missing()
+    b := Boxes.missing()
     println(b.isPresent())
     println(b.orElse("other"))
     println(Boxes.number().isPresent())

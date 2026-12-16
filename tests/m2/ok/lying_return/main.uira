@@ -3,8 +3,8 @@ package lying_return
 
 import fx.NullReturns
 
-fn main() {
+main() {
     println("before")
-    let s = NullReturns.lying()
+    s := NullReturns.lying()
     println("never {s}")
 }

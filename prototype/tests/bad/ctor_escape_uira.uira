@@ -2,5 +2,5 @@ package bad
 
 open class Base {
     init() { announce() }
-    fn announce() {}
+    announce() {}
 }

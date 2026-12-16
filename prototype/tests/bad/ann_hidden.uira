@@ -3,4 +3,4 @@ import demo.ann.Tag
 import demo.ann.Never
 import demo.ann.Hidden
 @demo.ann.Hidden
-fn f() {}
+f() {}

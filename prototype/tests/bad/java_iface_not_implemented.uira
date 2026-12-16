@@ -3,6 +3,6 @@ import demo.gen.Handlers
 class Plain {
     init() { }
 }
-fn f() {
+f() {
     Handlers.call(Plain(), "a")
 }

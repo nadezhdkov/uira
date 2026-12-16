@@ -1,4 +1,4 @@
 package bad
-fn main() {
-    let a = MutList[Int](1 +)
+main() {
+    a := MutList[Int](1 +)
 }

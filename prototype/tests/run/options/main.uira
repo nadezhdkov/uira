@@ -4,45 +4,45 @@ record Box(label String)
 enum Level { Low  High }
 
 
-fn lookup(k String) -> ?String {
+lookup(k String) -> ?String {
     if k == "a" { return "alpha" }
     return null
 }
 
-fn counted(k String) -> ?String {
+counted(k String) -> ?String {
     return lookup(k)
 }
 
-fn label(x Int) -> String {
+label(x Int) -> String {
     return if x < 0 { "negative" } else if x == 0 { "zero" } else { "positive" }
 }
 
-fn pick(b Bool, x ?String) -> String {
+pick(b Bool, x ?String) -> String {
     return if x == null { "none" } else { if b { x } else { "hidden" } }      // `x` is a String in the `else` of the null test
 }
 
-fn level(n Int) -> Level { return if n > 5 { Level.High } else { Level.Low } }   // two variants join as the enum
+level(n Int) -> Level { return if n > 5 { Level.High } else { Level.Low } }   // two variants join as the enum
 
-fn show(v ?Box) -> String {
-    return match v {
-        some(b) => "box {b.label}"
-        none => "no box"
+show(v ?Box) -> String {
+    return when v {
+        some(b) -> "box {b.label}"
+        none -> "no box"
     }
 }
 
 class Counter {
-    pub var n Int = 0
+    public var n Int = 0
     init() { }
-    fn hit(v ?String) -> ?String {
+    hit(v ?String) -> ?String {
         n = n + 1
         return v
     }
-    fn expect(msg String) -> String { return "own {msg}" }          // a method called `expect` on the class itself
+    expect(msg String) -> String { return "own {msg}" }          // a method called `expect` on the class itself
 }
 
-fn maybeLevel(n Int) -> ?Level { return if n > 0 { Level.High } else { null } }
+maybeLevel(n Int) -> ?Level { return if n > 0 { Level.High } else { null } }
 
-fn main() {
+main() {
     println(label(-4))
     println(label(0))
     println(label(9))
@@ -53,48 +53,48 @@ fn main() {
     println(lookup("b") ?? "?")
     println(lookup("b") ?? lookup("a") ?? "end")                 // right associative
     println(lookup("b") ?? lookup("c") ?? "end")
-    let n ?String = lookup("zz")
-    let m ?String = lookup("b") ?? lookup("q")                  // a `?T` on the right keeps the result nullable
+    n ?String = lookup("zz")
+    m ?String = lookup("b") ?? lookup("q")                  // a `?T` on the right keeps the result nullable
     println(m == null)
     println(n ?? "dflt")
     println("{if lookup("a") == null { 0 } else { 1 }}")
     println(lookup("a").expect("a exists"))
     println(show(Box("one")))
     println(show(null))
-    match lookup("a") {
-        some(v) => println("found {v}")
-        none => println("missing")
+    when lookup("a") {
+        some(v) -> println("found {v}")
+        none -> println("missing")
     }
-    match lookup("zz") {
-        some(_) => println("found")
-        _ => println("nothing")
+    when lookup("zz") {
+        some(_) -> println("found")
+        _ -> println("nothing")
     }
-    match lookup("zz") {
-        none => println("n")
-        some(v) => println(v)
+    when lookup("zz") {
+        none -> println("n")
+        some(v) -> println(v)
     }
     println(level(9))
     println(level(1))
-    let both = match lookup("a") {
-        _ => 7
+    both := when lookup("a") {
+        _ -> 7
     }
     println(both)
-    let c = Counter()
+    c := Counter()
     println(c.hit("x") ?? c.hit("y") ?? "z")                    // the fallback is not evaluated
     println(c.n)
     println(c.hit(null) ?? c.hit("y") ?? "z")
     println(c.n)
-    let r = match c.hit("v") {
-        some(v) => v
-        none => "n"
+    r := when c.hit("v") {
+        some(v) -> v
+        none -> "n"
     }
     println("{r} {c.n}")
     println(c.expect("hello"))                                   // not nullable: the class method
-    let maybe ?Counter = c
+    maybe ?Counter = c
     println(maybe.expect("unwrapped").n)                         // nullable: the intrinsic
-    println(match maybeLevel(1) { _ => 7 })                      // `_` alone covers a `?E`
-    println(match maybeLevel(0) {
-        some(l) => 1
-        none => 0
+    println(when maybeLevel(1) { _ -> 7 })                      // `_` alone covers a `?E`
+    println(when maybeLevel(0) {
+        some(l) -> 1
+        none -> 0
     })
 }

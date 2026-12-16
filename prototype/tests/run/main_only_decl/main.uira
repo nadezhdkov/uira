@@ -1,5 +1,5 @@
 package main_only_decl
 
-fn main() {
+main() {
     var x Int
 }

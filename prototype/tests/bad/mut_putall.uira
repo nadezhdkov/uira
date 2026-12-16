@@ -1,6 +1,6 @@
 package bad
-fn main() {
-    let a = MutMap[String, String]()
-    let b = MutMap[String, Long]()
+main() {
+    a := MutMap[String, String]()
+    b := MutMap[String, Long]()
     b.putAll(a)
 }

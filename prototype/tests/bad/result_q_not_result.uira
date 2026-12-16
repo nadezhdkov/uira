@@ -3,7 +3,7 @@ package bad
 import java.io.IOException
 import demo.gen.Boxes
 
-fn f(x Int) -> !Int {
-    let y = x?
+f(x Int) -> !Int {
+    y := x?
     return y
 }

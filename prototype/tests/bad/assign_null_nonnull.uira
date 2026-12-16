@@ -1,5 +1,5 @@
 package bad
-fn f() {
+f() {
     var s = "a"
     s = null
 }

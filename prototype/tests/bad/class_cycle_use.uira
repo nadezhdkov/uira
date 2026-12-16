@@ -1,8 +1,8 @@
 package bad
 open class A : B {}
 open class B : A {
-    fn m() {}
+    m() {}
 }
-fn f(a A) {
+f(a A) {
     a.m()
 }

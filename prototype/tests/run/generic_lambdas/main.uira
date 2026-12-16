@@ -2,8 +2,8 @@ package generic_lambdas
 
 import demo.gen.Handlers
 
-fn main() {
-    let base = 10
+main() {
+    base := 10
     println(Handlers.len({ s -> s.length() + base }, "four"))
     println(Handlers.supplied { -> "from uira" })
     println(Handlers.suppliedInt { -> base * 2 })

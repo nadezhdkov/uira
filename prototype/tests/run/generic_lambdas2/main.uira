@@ -2,7 +2,7 @@ package generic_lambdas2
 
 import demo.gen.Handlers
 
-fn main() {
+main() {
     println(Handlers.clash { x -> "{x}!" })
     println(Handlers.num2 { n -> n * 2 })
     println(Handlers.isEmpty({ s -> s.length() == 0 }, ""))

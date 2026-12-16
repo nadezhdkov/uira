@@ -4,7 +4,7 @@ enum Shape {
     Rect(w Int, h Int)
     Empty
 }
-fn f(s Shape) {
-    match s {
+f(s Shape) {
+    when s {
     }
 }
