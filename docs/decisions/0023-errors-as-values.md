@@ -1,7 +1,7 @@
 # 0023: Errors are values of an own `Error` type; `Result`, `Ok` and `Err` are library
 
-Status: **proposed** (2026-12-16). Confirmed by the owner: `!T` stays, `try[E]` is removed (done, ADR 0003), and the error type is an own `Error`,
-not `Throwable`. **OPEN** points are marked. This ADR amends [ADR 0003](0003-results-and-success-injection.md) and the exceptions part of
+Status: **proposed** (2026-12-16). Confirmed by the owner: `!T` stays, `try[E]` is removed (done, ADR 0003), the error type is an own `Error`, not `Throwable`, success
+injection is narrow and `?` does not convert errors. This ADR amends [ADR 0003](0003-results-and-success-injection.md) and the exceptions part of
 [ADR 0001](0001-boundary-guarantees.md) once accepted. The syntax in the examples is illustrative until ADR 0022 (grammar).
 
 ## Context
@@ -32,10 +32,10 @@ independent language, to have its own `Error`.
        return row.toOrder() ?? fail(NotFound(id))
    }
    ```
-6. **OPEN: success injection.** Either `return Ok(order)` is always written (the owner's example does this, and the checker loses a rule that three
-   review rounds found bugs in), or a plain `T` is accepted only at the `return` of a `!T` function and nowhere else (no fields, no `??`, no nested
-   `Result`). Recommended: the second, narrow form, if the ergonomics matter; the first if the simplest checker matters more. Not decided.
-7. **OPEN: converting errors at `?`** (a `From`-like rule so that `?` can turn a `DbError` into an `AppError`). Not now; the first version has none.
+6. **Success injection is narrow (owner, 2026-12-16).** A plain `T` is accepted only at the `return` (or the tail) of a `!T` function and becomes `Ok(x)`.
+   Everywhere else (fields, arguments, `??`, a `Result` inside a `Result`) the program writes `Ok(x)`. Nothing is wrapped twice.
+7. **`?` does not convert errors (owner, 2026-12-16).** It propagates only when the error type is a subtype of the function's; otherwise the program
+   uses `when` and builds the error itself. A conversion rule can be added later without breaking programs.
 
 ## Consequences
 
