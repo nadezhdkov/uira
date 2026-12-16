@@ -30,7 +30,7 @@ Java callbacks (`Runnable`, a library's `Handler`) took a class written by hand 
    and calls a private typed one, and boxes the result.
 9. **Exceptions through callbacks.** The compiler adds no `try` and no wrapper: a panic or a Java exception raised inside a lambda leaves it as it is,
    through the Java frames above it, and the Java caller sees the same class. A Java method that throws a checked exception can be called from a lambda
-   without declaring it (the JVM does not check), as from any Uira code. Converting an exception into a `Result` is `try[E]`, later (ADR 0003).
+   without declaring it (the JVM does not check), as from any Uira code. There is no conversion of an exception into a `Result` (`try[E]` was removed, ADR 0003).
 ## Consequences
 
 Callbacks read in one line, also the common `java.util.function` ones when the Java method names its type arguments. Calls whose type arguments Java infers

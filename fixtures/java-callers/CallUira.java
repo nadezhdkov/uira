@@ -32,7 +32,7 @@ public final class CallUira {
         Check.that(((Result.Ok<Lookup, Throwable>) bad).value() instanceof Lookup.Invalid i && i.reason().equals("bad id: x"),
                 "bad input is Invalid, inside an Ok");
 
-        // try[SQLException]: the same exception object, with its stack trace.
+        // A Java exception keeps its object and stack trace.
         SQLException boom = new SQLException("down");
         StackTraceElement[] traceBefore = boom.getStackTrace().clone();
         Result<Lookup, Throwable> failed = OrdersFile.find(id -> { throw boom; }, "1");

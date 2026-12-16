@@ -78,8 +78,6 @@ like from Java.
 - `uira.rt.Result<T, E extends Throwable>` is a **sealed abstract class** with final subclasses `Result.Ok<T, E>`
   (`T value()`) and `Result.Err<T, E>` (`E error()`), plus `isOk()`. Nothing else: no methods that throw, no adapter.
 - `-> !T` is `Result<T, Throwable>`; `Result[T, E]` keeps `E` in the generic signature.
-- `try[E] expr` is an exception table entry: the handler catches `E` (subclasses included), puts the original
-  throwable, with its stack trace, in `Err`, and rethrows nothing. Any other exception leaves the method unchanged.
 - `?` is a branch on `Err` that returns the **same object** re-typed. Java generics are invariant, so this is a
   compiler-privileged operation, safe only because: `Err` is immutable, it holds no `T` payload (only the error), and the
   source error type is assignable to the destination error type (checked at compile time). It allocates nothing.

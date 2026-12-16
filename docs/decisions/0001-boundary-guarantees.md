@@ -11,8 +11,8 @@ Java is full of null and unchecked exceptions. The language promises that `T` is
 - Values that enter as `T` are checked at every foreign-backed read and Java-callable entry; a broken contract
   panics at the boundary.
 - A Java parameter takes `?T` only if declared nullable; otherwise it takes `T`.
-- Java exceptions are never wrapped automatically. `try[E] expr` gives `Result[T, E]` for the exceptions the program
-  expects; the rest are panics with their original stack trace.
+- Java exceptions are never wrapped automatically: they are panics with their original stack trace. (`try[E]`, which turned
+  the expected ones into a `Result`, was removed on 2026-12-16, see ADR 0003.)
 - `x.expect("why")` is the one-word escape from `?T`.
 
 ## TODO (M0)

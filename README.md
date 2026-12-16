@@ -36,7 +36,7 @@ surprises, with recoverable failures as values, and with direct interop with the
 - **Non-null means non-null.** A `T` is never null in Uira code. Absence is `?T`. Java values are checked where they
   cross the boundary.
 - **Recoverable failures are values.** `Result[T, E]`, or `!T` for short; `?` passes an error up. Java exceptions are
-  never wrapped behind your back: `try[E]` catches the ones you expect, the rest stay exceptions.
+  never wrapped behind your back: they stay exceptions.
 - **Java libraries remain directly usable**, within documented limits: call any of them, and be called from Java. What
   Uira emits is ordinary Java to a Java reader: records, sealed classes, annotations.
 
@@ -56,7 +56,7 @@ enum Lookup {
 
 fn find(db Db[Order], raw String) -> !Lookup {
     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
-    let order = (try[SQLException] db.find(id))?   // Java returns Order or null, so this is ?Order
+    let order = db.find(id)   // Java returns Order or null, so this is ?Order
     match order {
         some(o) => Lookup.Found(o)
         none    => Lookup.Missing
@@ -88,7 +88,7 @@ No performance claims are made until there are benchmarks. The compiler is writt
 | Question | Decision |
 | -------- | -------- |
 | Null | `?T`; unannotated Java returns are `?T`; checked at the boundary |
-| Errors | `Result`, `!T`, `try[E]`; exceptions are not wrapped; panics keep their stack trace |
+| Errors | `Result`, `!T`, `?`; exceptions are not wrapped; panics keep their stack trace |
 | Data | `record` (a Java record), `enum` with data (a sealed class), exhaustive `match` |
 | Collections | `[T]`, `List`, `Map` are read-only views; `MutList` and friends are `java.util` |
 | Numbers | `Int` is 32-bit and panics on overflow; `+%` wraps; `Rune` is a Unicode scalar |

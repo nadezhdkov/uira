@@ -14,7 +14,7 @@ enum Lookup {
 
 fn find(db Db[Order], raw String) -> !Lookup {
     let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
-    let order = (try[SQLException] db.find(id))?
+    let order = db.find(id)
     match order {
         some(o) => Lookup.Found(o)
         none    => Lookup.Missing

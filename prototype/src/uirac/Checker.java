@@ -225,7 +225,6 @@ public final class Checker {
     private Module.ClassSym curClass;          // the class whose members are being checked, or null
     private boolean inInit;                    // checking the body of an `init`
     private Ty curRet = Ty.Prim.UNIT;          // the return type of the function (method, lambda) being checked: `?` needs it to be a `Result`
-    private final Set<Expr> tryOk = Collections.newSetFromMap(new IdentityHashMap<>());   // the `try[E]` expressions in a position where the stack is empty
     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
     private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
     private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
@@ -655,7 +654,6 @@ public final class Checker {
             if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code: nothing before it lets control get here", "remove it, or the `return`, `break` or `continue` before it")); return true; }
             switch (s) {
                 case Let l -> {
-                    if (l.init() != null) markTry(l.init());
                     Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
                     Ty declared = l.type() == null ? null : type(l.type());
                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
@@ -816,7 +814,6 @@ public final class Checker {
                     } else if (r.value() instanceof Call fc && fc.recv() == null && fc.name().equals("fail") && !isDeclared("fail")) {
                         out.add(new Ir.Return(failExpr(fc, ret, env)));
                     } else {
-                        markTry(r.value());
                         Ir.Expr v = expr(r.value(), env);
                         if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
                         else { assign(ret, v.ty(), r.value().pos()); v = widen(ret, v); }
@@ -825,10 +822,7 @@ public final class Checker {
                     terminates = true;
                 }
                 case Do d -> {
-                    markTry(d.expr());
-                    Ir.Expr e;
-                    if (d.expr() instanceof TryExpr te) e = propagateOf(expr(te, env), env, te.pos());       // `try[E] call()` alone: the error is propagated
-                    else e = expr(d.expr(), env);
+                    Ir.Expr e = expr(d.expr(), env);
                     if (isResult(e.ty())) report(Diag.at("U0306", d.expr().pos(), "this `" + e.ty().show() + "` is dropped", "use `?` to propagate the error, `match` it, or keep it in a `let`"));
                     out.add(new Ir.Do(e));
                 }
@@ -1217,7 +1211,6 @@ public final class Checker {
                 if (op.ty() == Ty.Prim.ERROR) return op;
                 return propagateOf(op, env, p.pos());
             }
-            case TryExpr t -> { return tryExpr(t, env); }
             case Member m -> {
                 if (m.recv() instanceof Name en && !env.types.containsKey(en.name()) && enumNamed(en.name()) != null) {
                     Module.EnumSym es = enumNamed(en.name());
@@ -1728,16 +1721,10 @@ public final class Checker {
     }
 
     /** `match`: the scrutinee is an enum value (or a `?T`); every variant is covered or there is a `_` arm; the arms agree on a type. */
-    // ---- `Result`: `?`, `try[E]`, `fail` and `match` (ADR 0003) ----
+    // ---- `Result`: `?`, `fail` and `match` (ADR 0003) ----
 
     private static final Ty OBJ_NN = new Ty.Ref("java/lang/Object", false);
     private static final Ty.Ref OK_CLASS = new Ty.Ref(Ty.RESULT + "$Ok", false);
-
-    /** A `try[E]` is only emitted where the operand stack is empty (a handler discards it): the whole statement, a `let` value, a `return` value, or the operand of a `?` there. */
-    private void markTry(Expr e) {
-        if (e instanceof TryExpr) tryOk.add(e);
-        else if (e instanceof Propagate p && p.operand() instanceof TryExpr) tryOk.add(p.operand());
-    }
 
     /** The `T` read out of the `Ok` held in `slot`: the payload as `Object` (a Java caller may have put null in), checked and turned into `T`. */
     private Ir.Expr okValue(int slot, Ty.Ref result) {
@@ -1763,24 +1750,6 @@ public final class Checker {
         int slot = env.next++;
         Ty ok = r.args().get(0);
         return new Ir.Propagate(operand, slot, ok, okValue(slot, r), e2.cls());
-    }
-
-    /** `try[E] body`: only where the stack is empty; the body's value becomes the `Ok`, an `E` thrown from it the `Err`, with the same exception object. */
-    private Ir.Expr tryExpr(TryExpr t, Env env) {
-        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
-        if (!tryOk.contains(t)) { report(Diag.at("U0309", t.pos(), "`try[E]` is only supported as a whole statement, as the value of a `let` or a `return`, or as the operand of `?` there")); return bad; }
-        Ty err = type(t.error());
-        if (err == Ty.Prim.ERROR) return bad;
-        if (!(err instanceof Ty.Ref er) || er.nullable() || er.isList() || er.isArray() || !isSub(er.cls(), "java/lang/Throwable")) {
-            report(Diag.at("U0302", t.error().pos(), "`try[E]` needs a throwable class, not `" + err.show() + "`"));
-            return bad;
-        }
-        Ir.Expr body = expr(t.body(), env);
-        if (body.ty() == Ty.Prim.ERROR) return bad;
-        Ty ok = body.ty();
-        if (ok == Ty.Prim.NULL || ok.isNullableRef()) return unsupportedExpr(t.body().pos(), "a `try[E]` of `" + ok.show() + "`: a `Result` holds a `T`, not a `?T`");
-        Ir.Expr boxedBody = ok == Ty.Prim.UNIT ? body : boxed(body);
-        return new Ir.TryCatch(boxedBody, er.cls(), new Ty.Ref(Ty.RESULT, false, List.of(ok, err), false));
     }
 
     /** `return fail(e)`: an `Err` for the function's `Result`. A `String` becomes a `Failure` when the error type admits it; a throwable must be a subtype of the error type. */

@@ -441,8 +441,7 @@ public final class CompilerTest {
         rejects("result_fail_arg", "U0308", 7);                    // `fail(1)`
         rejects("result_fail_message_for_io", "U0308", 7);         // a message builds a `Failure`, not an `IOException`
         rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
-        rejects("result_try_not_throwable", "U0302", 7);           // `try[String]`
-        rejects("result_try_in_expr", "U0309", 7);                 // `try` where the stack is not empty
+        rejects("result_try_removed", "U0201", 4);                 // `try[E]` was removed: `try` is an unknown name
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`

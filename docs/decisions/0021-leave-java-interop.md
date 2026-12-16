@@ -41,7 +41,7 @@ document; that document itself records that no prototype or benchmark exists.
 ## Recommended, not decided (OPEN)
 
 - **Explicit `Ok(...)`; no success injection.** The owner's example writes `return Ok(...)`. Removing injection (ADR 0003) simplifies the checker.
-- **`!T` is `Result[T, Error]`** with an own `Error` type of Uira instead of `Throwable`; a panic stays separate. This also removes `try[E]`.
+- **`!T` is `Result[T, Error]`** with an own `Error` type of Uira instead of `Throwable`; a panic stays separate. `try[E]` itself is already removed (2026-12-16).
 - **`Char` and UTF-16 strings** stay on the JVM as storage; `Rune` is the daily type. UTF-8 is a native-backend question only.
 - **Error codes, ABI (ADR 0002):** emitted classes keep their ABI, but Java-callable ABI stops being a promise.
 

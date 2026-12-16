@@ -91,8 +91,7 @@ rather than guessed.
 ### Errors (F1)
 - Java exceptions are not wrapped automatically. An exception that escapes is a panic: it keeps its identity and
   stack trace. There are no `throws` clauses and no checked-exception effects.
-- `try[E] expr` evaluates `expr` and catches `E` and its subclasses, giving `Result[T, E]`; other exceptions
-  propagate. `E` must be a throwable class testable at run time (not an erased type parameter). Write `(try[E] expr)?` to catch and propagate; postfix `?` binds tighter than prefix `try`.
+- There is no `try[E]` (removed 2026-12-16, ADR 0003): an error leaves a function with `fail` and passes up with `?`.
 - `Result[T, E]` is the foundation; `!T` is shorthand for `Result[T, Throwable]`. `?` on a result propagates when the
   error type is a subtype of the function's error type. No implicit error conversions.
 - **Success injection (PROVISIONAL, confirmed in M1):** at return, tail and argument positions, where a `Result[T, E]` is expected, a `T` is

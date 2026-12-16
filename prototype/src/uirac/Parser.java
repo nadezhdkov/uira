@@ -733,12 +733,6 @@ public final class Parser {
             }
             case "id" -> {
                 if (t.text.equals("match")) return match();
-                if (t.text.equals("try") && toks.get(i + 1).text.equals("[")) {                     // `try[E] expr`
-                    i += 2;
-                    TypeRef err = type();
-                    expect("]");
-                    return new TryExpr(t.pos, err, unary());
-                }
                 if (t.text.equals("if")) return ifExpr();
                 i++;
                 return switch (t.text) {

@@ -17,7 +17,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | Code | Meaning |
 | ---- | ------- |
 | U0301 | `?T` used where `T` is required |
-| U0302 | `try[E]` or `Result[T, E]` where `E` is not a throwable class |
+| U0302 | `Result[T, E]` where `E` is not a throwable class |
 | U0303 | `?` where the error type is not a subtype of the function's |
 | U0401 | Two stubs disagree about a place, a stub disagrees with a Java annotation (unless the stub says `override`), or one Java member is annotated both non-null and nullable; the last two are reported where the member is called or the field read ([ADR 0008](../decisions/0008-stubs.md)) |
 | U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
@@ -45,7 +45,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0306 | A `Result` value is dropped (a statement that is a call returning a `Result`) |
 | U0307 | `?` on something that is not a `Result`, or in a function that does not return one |
 | U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit |
-| U0309 | `try[E]` where the operand stack is not empty (only a whole statement, a `let` or `return` value, or the operand of `?` there) |
+| U0309 | retired: it belonged to `try[E]`, removed on 2026-12-16 |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0239 | The same annotation is written twice on one declaration and is not repeatable |
 | U0238 | An annotation value is not a constant, has the wrong type for its element, or names no constant of the enum |
