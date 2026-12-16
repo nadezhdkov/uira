@@ -1,0 +1,6 @@
+package bad
+
+main() {
+    x: Int = 1
+    println(x)
+}

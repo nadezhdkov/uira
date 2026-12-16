@@ -1,0 +1,15 @@
+// case: bindings: `:=`, a written type, `var`, assignment, compound assignment, assigned later
+package bindings
+
+main() {
+    name := "Rick"
+    limit Int = 10
+    var counter = 0
+    var balance Double = 100.0
+    var later Int
+    later = 5
+    counter += 1
+    counter += 2
+    balance -= 10.5
+    println("{name} {limit} {counter} {balance} {later}")
+}

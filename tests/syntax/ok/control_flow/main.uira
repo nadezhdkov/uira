@@ -1,0 +1,28 @@
+// case: control_flow: if as a statement and as an expression, for, while, break, continue
+package control_flow
+
+main() {
+    age := 20
+    status := if age >= 18 {
+        "Adult"
+    } else {
+        "Minor"
+    }
+    println(status)
+    var total = 0
+    for x in [1, 2, 3, 4] {
+        if x == 3 {
+            continue
+        }
+        total += x
+    }
+    println(total)
+    var n = 0
+    while true {
+        n += 1
+        if n == 3 {
+            break
+        }
+    }
+    println(n)
+}

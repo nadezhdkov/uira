@@ -24,6 +24,9 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0403 | Syntax error in a stub file |
 | U0101 | Unexpected character or token (parser) |
 | U0102 | A bad literal: unknown escape, unterminated string, integer that does not fit `Int` |
+| U0103 | Syntax of the previous grammar (`fn`, `let`, `match`, `=>`, `pub`, `init`, `this`): the `help` line writes the new form ([ADR 0022](../decisions/0022-minimal-syntax-grammar.md), reserved) |
+| U0104 | A declaration where only statements go: a function declared inside a body (reserved, ADR 0022) |
+| U0105 | A visibility section (`public:`) or a modifier where it does not belong (reserved, ADR 0022) |
 | U0201 | Unknown name, function or type |
 | U0202 | Type mismatch |
 | U0203 | A Java class has no such method (or no overload for these argument types), or no such public field; a static field read from an object, or an instance field from the class |

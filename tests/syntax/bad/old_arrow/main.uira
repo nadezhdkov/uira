@@ -1,0 +1,6 @@
+package bad
+
+f(x Int) -> String = when x {
+    1 => "one"
+    _ -> "other"
+}

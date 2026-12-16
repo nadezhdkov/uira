@@ -1,12 +1,12 @@
 # Proposals
 
 Seven design documents written by the owner on 2026-12-11 (in Portuguese). They are proposals, not decisions: each says so itself.
-They are **not copied here yet**: the repository is written in English, so each is translated when its ADR is written.
+They are copied here when their ADR is written, translated into English (the repository is in English): so far only [Minimal Syntax](minimal-syntax.md).
 The ADR for a proposal is the contract; the proposal is the source.
 
 | Proposal | What Uira takes | Status | Where it goes |
 |---|---|---|---|
-| Minimal Syntax | New syntax: no `fn`, `:=`, `var`, `->`, `when`, `public` / `private`, primary constructors | **chosen by the owner** (ADR 0021) | ADR 0022 (grammar), then M3 |
+| [Minimal Syntax](minimal-syntax.md) | New syntax: no `fn`, `:=`, `var`, `->`, `when`, `public` / `private`, primary constructors | **chosen by the owner** (ADR 0021); grammar in [ADR 0022](../decisions/0022-minimal-syntax-grammar.md) (proposed) | parser migration (M3) |
 | Type System | `Byte`..`Double`, `Decimal`, `BigInt`, `Rune`, `?T`, conversions by intent, checked overflow | direction; details proposed | ADRs in M3 (replace parts of ADR 0005) |
 | Collections | Own collections, immutable by default, `.mutable()` / `.freeze()`, ranges, lazy sequences | direction; replaces ADR 0006 | ADR in M3 |
 | Concurrency | `spawn`, `scope`, `Channel`, cooperative cancellation, deadlines; `select` last | matches the CHARTER; M4 | M4 |

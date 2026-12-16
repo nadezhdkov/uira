@@ -1,0 +1,9 @@
+package bad
+
+class A {
+    var n Int = 0
+
+    bump() {
+        this.n += 1
+    }
+}

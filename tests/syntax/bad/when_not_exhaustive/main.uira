@@ -1,0 +1,10 @@
+package bad
+
+enum Role {
+    Admin
+    Guest
+}
+
+label(r Role) -> String = when r {
+    Role.Admin -> "a"
+}

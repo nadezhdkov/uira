@@ -1,0 +1,24 @@
+// case: functions: no keyword, block and expression bodies, Unit when there is no `->`
+package functions
+
+sum(a Int, b Int) -> Int {
+    return a + b
+}
+
+square(n Int) -> Int = n * n
+
+greet(name String) -> String = "Hello, {name}"
+
+log(message String) = println("[LOG] {message}")
+
+shout(message String) {
+    println(message)
+}
+
+main() {
+    println(sum(10, 20))
+    println(square(7))
+    println(greet("Rick"))
+    log("ready")
+    shout("done")
+}

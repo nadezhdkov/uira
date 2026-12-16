@@ -1,0 +1,6 @@
+package bad
+
+main() {
+    helper(n Int) -> Int = n + 1
+    println(helper(1))
+}

@@ -1,0 +1,41 @@
+// case: classes: primary constructor, defaults, open and override, an interface requirement without override, self
+package classes
+
+interface Sound {
+    sound() -> String
+}
+
+open class Animal(name String, var energy Int) : Sound {
+    open sound() -> String = "..."
+
+    eat(amount Int) {
+        energy += amount
+    }
+
+    describe() -> String = "{name} makes {sound()} with {energy}"
+}
+
+class Dog(name String) : Animal(name, 100) {
+    override sound() -> String = "Woof"
+}
+
+class Player(name String, var health Int = 100) {
+    heal(amount Int) {
+        health += amount
+    }
+
+    show() {
+        println("{self.name} has {self.health}")
+    }
+}
+
+main() {
+    d := Dog("Rex")
+    d.eat(5)
+    println(d.describe())
+    p := Player("ana")
+    p.heal(5)
+    p.show()
+    q := Player("bia", 10)
+    q.show()
+}

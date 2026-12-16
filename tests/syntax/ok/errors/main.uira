@@ -1,0 +1,41 @@
+// case: errors: !T, Ok and Err without a prefix, ?, fail, success injection only at return, an own Error
+package errors
+
+record NotFound(id Long) : Error {
+    message() -> String = "no order {id}"
+    cause() -> ?Error = none
+}
+
+toInt(raw String) -> !Int {
+    if raw == "7" {
+        return 7
+    }
+    return fail("not a number: {raw}")
+}
+
+double(raw String) -> !Int {
+    n := toInt(raw)?
+    return Ok(n * 2)
+}
+
+find(id Long) -> Result[String, NotFound] {
+    if id == 1 {
+        return Ok("first")
+    }
+    return Err(NotFound(id))
+}
+
+main() {
+    when double("7") {
+        Ok(v)  -> println("ok {v}")
+        Err(e) -> println("error {e.message()}")
+    }
+    when double("x") {
+        Ok(v)  -> println("ok {v}")
+        Err(e) -> println("error {e.message()}")
+    }
+    when find(2) {
+        Ok(v)  -> println(v)
+        Err(e) -> println(e.message())
+    }
+}
