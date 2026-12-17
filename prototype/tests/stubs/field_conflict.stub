@@ -1,6 +1,0 @@
-# The class file says `@Nullable`; without `override` a stub that says non-null is a conflict (U0401) where the field is read.
-stubs 1
-library demo:gen [1.0,2.0)
-class demo.gen.Generic
-  field annotated Ljava/lang/String;
-    type nonnull

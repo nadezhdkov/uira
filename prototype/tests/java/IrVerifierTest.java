@@ -178,18 +178,6 @@ public final class IrVerifierTest {
         Ir.File viaIface = file(UNIT, List.of(p("a", ca), p("i", ci)), new Ir.Do(new Ir.Call("interface", "t/I", "m", "()I", new Ir.Local("a", 0, ca), List.of(), INT, false)));
         that(IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of("t/A", List.of("t/I"))).isEmpty(), "a class that names an interface is accepted where it is expected");
         that(!IrVerifier.verify(viaIface, Map.of("t/A", "java/lang/Object"), Map.of()).isEmpty(), "and rejected when the hierarchy does not name it");
-        Ir.Fn annotated = new Ir.Fn("pub", "g", List.of(), UNIT, List.of());
-        java.util.function.Function<Ir.Annot, Ir.File> annFile = an -> { Ir.Annotations n = new Ir.Annotations(); n.put(annotated, "", List.of(an));
-            return new Ir.File("t", "TFile", List.of(annotated), List.of(), List.of(), List.of(), n); };
-        that(IrVerifier.verify(annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('s', "x", null, null)),
-                new Ir.AnnotElem("n", new Ir.AnnotValue('[', null, null, List.of(new Ir.AnnotValue('I', 1, null, null)))), new Ir.AnnotElem("l", new Ir.AnnotValue('e', "HI", "Lp/Level;", null)))))).isEmpty(), "a well formed annotation");
-        rejects("an annotation type that is not a descriptor", "not a class descriptor", annFile.apply(new Ir.Annot("p/Tag", true, List.of())));
-        rejects("an empty class descriptor", "not a class descriptor", annFile.apply(new Ir.Annot("L;", true, List.of())));
-        rejects("an element given twice", "twice", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('s', "x", null, null)), new Ir.AnnotElem("v", new Ir.AnnotValue('s', "y", null, null))))));
-        rejects("an Int value that is a String", "not an Integer", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('I', "x", null, null))))));
-        rejects("an enum value without its type", "malformed enum", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('e', "A", null, null))))));
-        rejects("an array without items", "without items", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('[', null, null, null))))));
-        rejects("an unknown value kind", "unknown value kind", annFile.apply(new Ir.Annot("Lp/Tag;", true, List.of(new Ir.AnnotElem("v", new Ir.AnnotValue('?', 1, null, null))))));
         rejects("a slot nobody wrote", "not in scope", file(INT, List.of(), new Ir.Return(new Ir.Local("x", 3, INT))));
         rejects("a local read with another type", "read as", file(INT, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, INT))));
         rejects("a String narrowed to ?String", "read as", file(NSTR, List.of(p("s", STR)), new Ir.Return(new Ir.Local("s", 0, NSTR))));

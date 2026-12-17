@@ -1,5 +1,0 @@
-package bad
-
-import java.lang.String
-
-class B : String {}

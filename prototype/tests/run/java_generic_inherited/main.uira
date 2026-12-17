@@ -1,8 +1,0 @@
-package java_generic_inherited
-
-import demo.gen.Boxes
-
-main() {
-    n := Boxes.Names()
-    println(n.get() ?? "null from Java")
-}

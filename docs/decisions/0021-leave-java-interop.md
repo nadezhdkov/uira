@@ -63,3 +63,13 @@ document; that document itself records that no prototype or benchmark exists.
 2. ADR 0022 and PR: the grammar of the new syntax, with accepted and rejected examples as fixtures before the parser changes. Truncation tests stay.
 3. Parser, checker and emitter migrated to the new syntax; the corpus rewritten.
 4. Remove the Java boundary; add own collections and `uira-runtime` growth.
+
+## As implemented
+
+**Step 4, first slice (2026-12-16).** The owner confirmed that the tests of the Java boundary are deleted: about 120 rejection programs and 26 run cases (annotations, stubs, Java libraries, extending and implementing Java types,
+Java arrays, overloads, Java generics and lambdas), the M2 corpus (`tests/m2`, `make m2`) and the Java library of the prototype tests (`prototype/tests/lib`). In the compiler: annotations are gone from the parser, the checker,
+the IR, the verifier and the emitter (`@Name` is U0103; U0234 to U0239 are retired), and so are `--cp`, `--stub`, the annotation reader and the classpath reader of `JavaIndex`. Programs now see only the JDK image (`--jdk`).
+Rejection programs that only imported a library by habit were kept, with the `import` line blanked so line numbers did not move.
+
+**Not yet removed** (the next slices): the JDK reader itself (`String`, `List`, `Throwable`, `IOException` come from it, with `java.base.stub`), `init` and `super(...)` for Java superclasses (then `init` can be U0103),
+Java interface implementation and SAM lambdas, `Java*` field access, the hand-written Java fixtures of M0 (`fixtures/java-lib`, `Hazards`), and the own `Error`.

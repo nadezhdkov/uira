@@ -1,7 +1,0 @@
-package stub_vs_annotation
-
-import fx.NullReturns
-
-main() {
-    println(NullReturns.orDefault("x"))
-}

@@ -1,9 +1,0 @@
-package bad
-
-import demo.gen.Handlers
-
-show(x Int) { println(x) }
-
-f() {
-    Handlers.tagged("x", { s -> s })
-}

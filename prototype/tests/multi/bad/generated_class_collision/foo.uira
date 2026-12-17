@@ -1,2 +1,0 @@
-package p
-public g() -> Int { return 1 }

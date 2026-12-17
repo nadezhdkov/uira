@@ -50,12 +50,12 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit |
 | U0309 | retired: it belonged to `try[E]`, removed on 2026-12-16 |
 | U0404 | A Java class cannot be read, or is not on the classpath |
-| U0239 | The same annotation is written twice on one declaration and is not repeatable |
-| U0238 | An annotation value is not a constant, has the wrong type for its element, or names no constant of the enum |
-| U0237 | An annotation lacks a value for an element that has no default |
-| U0236 | An annotation names an element it does not have, gives one twice, or mixes a lone value with named ones |
-| U0235 | An annotation cannot be written on this kind of declaration (its `@Target`) |
-| U0234 | `@Name` is a type of the program or a class that is not an annotation type |
+| U0239 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
+| U0238 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
+| U0237 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
+| U0236 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
+| U0235 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
+| U0234 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
 | U0233 | An interface is built like a class (`I()`) |
 | U0232 | A class does not implement a method of an interface it names (a Uira one or a Java one) |
 | U0231 | A class names a class after the first position of its supertypes (only interfaces may follow) |

@@ -11,14 +11,13 @@ public final class CompilerTest {
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
 
     /** Compiles `file`; returns the exit code and what the compiler printed to stderr. */
-    static Map.Entry<Integer, String> compile(String file, String... stubs) throws Exception {
+    static Map.Entry<Integer, String> compile(String file) throws Exception {
         PrintStream old = System.err;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setErr(new PrintStream(buf, true));
         int code;
         try {
-            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21,
-                    List.of(Path.of(System.getProperty("lib"))), Arrays.stream(stubs).map(tests::resolve).toList(), false);
+            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21, false);
         } finally { System.setErr(old); }
         return Map.entry(code, buf.toString());
     }
@@ -27,7 +26,6 @@ public final class CompilerTest {
     static String analyse(List<Compiler.Source> sources) throws Exception {
         try (JavaIndex java = new JavaIndex()) {
             java.addJdk(jdk21);
-            java.addClasspath(Path.of(System.getProperty("lib")));
             Compiler.Result r = Compiler.compile(sources, java);
             TreeSet<String> d = new TreeSet<>();
             for (Diag x : r.diags()) d.add(x.code() + " " + x.file() + ":" + x.line());
@@ -42,13 +40,13 @@ public final class CompilerTest {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setErr(new PrintStream(buf, true));
         int code;
-        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))), List.of(), false); }
+        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, false); }
         finally { System.setErr(old); }
         return Map.entry(code, buf.toString());
     }
 
-    static void rejects(String file, String code, int line, String... stubs) throws Exception {
-        var r = compile("bad/" + file + ".uira", stubs);
+    static void rejects(String file, String code, int line) throws Exception {
+        var r = compile("bad/" + file + ".uira");
         String errs = r.getValue();
         long count = errs.lines().filter(l -> l.contains(": error[")).count();
         that(r.getKey() == 1 && errs.contains("error[" + code + "]") && errs.contains(file + ".uira:" + line + ":") && count == 1,
@@ -65,7 +63,6 @@ public final class CompilerTest {
         int cuts = 0;
         try (JavaIndex java = new JavaIndex()) {
             java.addJdk(jdk21);
-            java.addClasspath(Path.of(System.getProperty("lib")));
             for (Path f : files) {
                 String src = Files.readString(f);
                 for (int k = 0; k <= src.length(); k++) {
@@ -79,17 +76,8 @@ public final class CompilerTest {
     }
 
     public static void main(String[] a) throws Exception {
-        Main.shippedStubs = false;         // these tests are about the stub mechanism itself: they want a JDK with no contracts but their own
         jdk21 = Path.of(a[0]);
         tests = Path.of(a[1]);
-
-        var ok = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/lib.stub");
-        that(ok.getKey() == 0 && ok.getValue().isEmpty(), "greetings.uira compiles with its stubs: " + ok.getValue());
-
-        // Without the stubs, the same program is rejected where a Java result is used as non-null.
-        var bare = compile("ok/greetings.uira");
-        that(bare.getKey() == 1 && bare.getValue().contains("error[U0304]") && bare.getValue().contains("error[U0301]"),
-                "without stubs every Java result is ?T: the same file fails with U0304 and U0301:\n" + bare.getValue());
 
         rejects("nullable_receiver", "U0304", 3);
         rejects("long_field", "U0901", 3);
@@ -109,7 +97,6 @@ public final class CompilerTest {
         rejects("list_wrong_elem", "U0202", 4);
         rejects("list_for_shadow", "U0206", 4);
         rejects("list_join_mismatch", "U0202", 6);
-        rejects("list_to_java", "U0203", 5);
         rejects("ifexpr_no_else", "U0101", 4);
         rejects("ifexpr_mismatch", "U0202", 3);
         rejects("ifexpr_cond", "U0202", 3);
@@ -141,7 +128,6 @@ public final class CompilerTest {
         rejects("mut_ctor_error", "U0101", 3);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
-        rejects("no_stub_chain", "U0304", 3);
         rejects("null_into_nonnull", "U0301", 3);
         rejects("type_mismatch", "U0202", 3);
         rejects("missing_return", "U0210", 2);
@@ -190,7 +176,6 @@ public final class CompilerTest {
         rejects("record_fn_clash", "U0207", 3);
         rejects("record_nullable_member", "U0304", 4);
         rejects("member_on_int", "U0202", 3);
-        rejects("java_field", "U0203", 3);         // `String` has no public field `length` (reading Java fields works since M2 PR 18)
         rejects("record_unknown_type", "U0201", 2);
         rejects("record_nullable_int", "U0901", 2);
         rejects("record_assign_component", "U0214", 4);
@@ -261,44 +246,10 @@ public final class CompilerTest {
         rejects("iface_inherited_wrong_type", "U0229", 8);
         rejects("iface_conflict", "U0229", 9);
         rejects("iface_nullable_impl", "U0229", 6);
-        rejects("ann_unknown", "U0201", 11);
-        rejects("ann_not_annotation", "U0234", 12);
-        rejects("ann_uira_type", "U0234", 12);
-        rejects("ann_target_field", "U0235", 12);
-        rejects("ann_target_param", "U0235", 11);
-        rejects("ann_target_component", "U0235", 11);
-        rejects("ann_target_fn", "U0235", 11);
-        rejects("ann_unknown_element", "U0236", 11);
-        rejects("ann_shorthand_many", "U0236", 11);
-        rejects("ann_dup_element", "U0236", 11);
-        rejects("ann_missing_value", "U0237", 11);
-        rejects("ann_missing_second", "U0237", 11);
-        rejects("ann_type_int", "U0238", 11);
-        rejects("ann_type_bool", "U0238", 11);
-        rejects("ann_type_string", "U0238", 11);
-        rejects("ann_int_range", "U0238", 11);
-        rejects("ann_enum_missing", "U0238", 11);
-        rejects("ann_enum_number", "U0238", 11);
-        rejects("ann_interpolation", "U0238", 11);
-        rejects("ann_null", "U0238", 11);
-        rejects("ann_dup", "U0239", 12);
-        rejects("ann_repeat", "U0901", 12);
-        rejects("ann_type_use", "U0901", 11);
-        rejects("ann_wide", "U0901", 11);
-        rejects("ann_compiler_attr", "U0901", 11);
-        rejects("ann_on_enum", "U0901", 11);
-        rejects("ann_array_wrong", "U0238", 11);
-        rejects("ann_huge_int", "U0238", 5);
-        rejects("ann_nested_array", "U0238", 5);
-        rejects("ann_empty_target", "U0235", 5);
-        rejects("ann_hidden", "U0234", 5);
-        rejects("ann_big_array", "U0238", 3);
-        rejects("ann_big_string", "U0238", 3);
         rejects("private_type", "U0901", 2);
         rejects("class_extend_final", "U0218", 3);
         rejects("class_extend_unknown", "U0201", 2);
         rejects("class_extend_record", "U0218", 3);
-        rejects("class_extend_java", "U0218", 5);          // a final Java class cannot be extended
         rejects("class_cycle", "U0230", 3);
         rejects("class_missing_override", "U0225", 7);
         rejects("class_override_nothing", "U0226", 7);
@@ -346,17 +297,6 @@ public final class CompilerTest {
         rejects("narrow_in_loop", "U0304", 7);
         // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
         rejects("not_in_target_jdk", "U0203", 3);
-        // The same program that failed for lack of a stub passes with it.
-        var chain = compile("bad/no_stub_chain.uira", "stubs/jdk.stub");
-        that(chain.getKey() == 0, "no_stub_chain compiles once the stub says trim() is non-null: " + chain.getValue());
-
-        // Stub diagnostics.
-        var conflict = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/conflict.stub", "stubs/lib.stub");
-        that(conflict.getKey() == 1 && conflict.getValue().contains("error[U0401]") && conflict.getValue().contains("jdk.stub:6") && conflict.getValue().contains("conflict.stub:5"),
-                "two stubs that disagree: U0401 naming both lines:\n" + conflict.getValue());
-        var nomember = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/nomember.stub", "stubs/lib.stub");
-        that(nomember.getKey() == 1 && nomember.getValue().contains("error[U0402]") && nomember.getValue().contains("trimm"), "a stub for a method the class does not have: U0402:\n" + nomember.getValue());
-
         // `name Type` without `:` (ADR 0013): the old spelling is one U0101 that says how to write it.
         rejects("colon_param", "U0101", 2);
         rejects("colon_let", "U0101", 3);
@@ -381,80 +321,9 @@ public final class CompilerTest {
         rejects("array_mismatch", "U0202", 4);            // an `Array[String]` is not an `Array[Int]`
         rejects("array_for_nullable", "U0202", 3);
         rejects("array_type_args", "U0202", 2);
-        rejects("varargs_wrong_elem", "U0203", 4);        // `String...` does not take Ints
-        rejects("array_char", "U0203", 4);                // `char[]` is not expressible yet
-        rejects("varargs_null_element", "U0301", 4);      // the elements of a packed array are `String`, not `?String`
-        rejects("array_boxed_nullable", "U0203", 4, "stubs/boxed_maybe.stub");     // `Integer[]` with nullable elements would need `?Int`
         rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
-        rejects("java_iface_missing", "U0232", 3);        // a Java interface method with no body here
-        rejects("java_iface_no_override", "U0225", 5);    // implementing a Java method needs `override`
-        rejects("java_iface_wrong_sig", "U0229", 5);      // another descriptor than Java's
-        rejects("java_iface_nullable_param", "U0229", 6); // Java may pass null: `s ?String`
-        rejects("java_iface_generic", "U0901", 3);        // generic Java interfaces come with lambdas
-        rejects("java_class_super", "U0901", 5);          // a generic Java class cannot be extended yet
-        rejects("java_super_enum", "U0218", 5);
-        rejects("java_super_private_ctor", "U0203", 5);            // no constructor a subclass can call
-        rejects("java_super_final_method", "U0229", 7);
-        rejects("java_super_no_override", "U0225", 7);
-        rejects("java_super_abstract", "U0232", 5);
-        rejects("java_super_no_default_ctor", "U0224", 6);
-        rejects("java_super_bad_args", "U0203", 6);
-        rejects("java_super_null_param", "U0229", 7);
-        rejects("java_super_use_before_super", "U0223", 8);
-        rejects("java_iface_not_implemented", "U0203", 7);// `Plain` is not a `Handler`
-        rejects("java_iface_default_nullable", "U0229", 5);        // a default promises non-null: no `?String` override
-        rejects("java_iface_merged_nullness", "U0229", 5);         // `Vague` and `Sure` declare `get`: the promise of `Sure` binds
-        rejects("java_iface_merged_nullness_rev", "U0229", 5);     // ... in either order
-        rejects("java_iface_conflicting_defaults", "U0232", 3);    // two unrelated defaults: the class must choose
-        rejects("java_iface_method_generic", "U0901", 3);          // `<T> T pick(T)`
-        rejects("java_iface_type_args", "U0229", 5);               // `MutList[Int]` for Java's `List<String>`
-        rejects("java_iface_sub_override", "U0229", 9);            // a subclass adds a non-null Java contract and overrides with `?String`
-        rejects("java_iface_inherited_nullable", "U0229", 7);      // an inherited `?String` method meets a non-null Java default
-        rejects("java_iface_overloads", "U0229", 5);               // `f(int)` is left abstract: `f(String)` has the same arity
-        rejects("java_iface_default_inherited", "U0232", 6);       // `DefA` in the superclass and `DefB` here compete
-        rejects("java_iface_nested_generic", "U0901", 3);          // `List<T> items()` through a specialized child interface
-        rejects("java_iface_accessor", "U0207", 4);                // the getter of `pub var name ?String` would override a non-null default
-        rejects("java_iface_accessor_inherited", "U0207", 7);      // ... also when the field is inherited
-        rejects("overload_ambiguous_null", "U0204", 4);            // `null` fits `String` and `StringBuilder`: neither is more specific
-        rejects("overload_ambiguous_two", "U0204", 8);             // (Handler, Object) against (Object, Handler)
-        rejects("overload_ambiguous_widening", "U0204", 4);        // (int, long) against (long, int) for (1, 2)
-        rejects("overload_ambiguous_tail", "U0204", 4);            // `String...` against `StringBuilder...` with no argument
-        rejects("lambda_two_abstract", "U0202", 8);                // `Two` has two abstract methods
-        rejects("lambda_arity", "U0216", 8);                       // `Op.apply` takes 2 parameters
-        rejects("lambda_not_iface", "U0203", 8);                   // a `String` where `Tag` is wanted
         rejects("lambda_alone", "U0202", 8);                       // a lambda has no type of its own
         rejects("lambda_user_fn", "U0202", 8);                     // only Java methods take lambdas for now
-        rejects("lambda_clash", "U0206", 9);                       // a lambda parameter hides a variable
-        rejects("lambda_contract_a", "U0301", 6);                  // `Both2` promises a non-null result, whichever interface comes first
-        rejects("lambda_contract_b", "U0301", 6);
-        rejects("lambda_default_redeclared", "U0202", 6);          // a child redeclares a parent's default as abstract: two methods to implement
-        rejects("lambda_not_public", "U0203", 6);                  // a package-private interface cannot be implemented from another package
-        rejects("lambda_break", "U0217", 7);                       // a `break` in a lambda does not reach the outer loop
-        rejects("lambda_mutable", "U0201", 9);                     // a `var` is not captured
-        rejects("lambda_generic_wildcard", "U0901", 6);            // `Function<? super String, ? extends String>`: wildcards are not read yet
-        rejects("lambda_generic_inherited", "U0901", 6);           // `UnOp<T> extends Function<T, T>`: the method comes from another generic interface
-        rejects("lambda_generic_poly", "U0901", 6);                // `<T> T poly(Supplier<T>)`: the type argument is a type variable
-        rejects("lambda_generic_result", "U0202", 6);              // `Function<String, Int>`: the lambda returns a `String`
-        rejects("lambda_generic_param", "U0202", 6);               // the parameter is a `String`, not an `Int`
-        rejects("lambda_generic_arity", "U0216", 6);               // `BiFunction.apply` takes 2 parameters
-        rejects("lambda_generic_array", "U0901", 6);               // `T[] all(T)`: a type variable inside another type
-        rejects("lambda_generic_list", "U0901", 6);                // `List<T> wrap(T)`
-        rejects("construct_type_args", "U0202", 6);                // `Cell<T>` takes one type argument
-        rejects("construct_no_type_args", "U0202", 6);             // a generic class needs its type arguments written
-        rejects("construct_abstract", "U0203", 6);
-        rejects("construct_interface", "U0203", 6);
-        rejects("construct_wrong_arg", "U0203", 6);               // no `Cell(Int)` for a `Cell[String]`
-        rejects("construct_no_overload", "U0203", 6);              // no `Counter(Bool)`
-        rejects("construct_bound", "U0202", 6);                   // `Bound<T extends Number>` does not take `String`
-        rejects("construct_bound_intersection", "U0202", 6);       // `Number & Comparable<T>`: every bound is checked
-        rejects("construct_bound_var", "U0901", 6);                // `U extends T`: not checked yet
-        rejects("construct_bound_param", "U0901", 6);              // `T extends Comparable<String>`: the type argument of a bound is not checked yet
-        rejects("construct_bound_array", "U0202", 6);              // an array does not fit a `Serializable` bound yet
-        rejects("construct_method_bound", "U0203", 6);             // `<U extends T> Loose(U)`: not expressible, so no constructor fits
-        rejects("method_type_link", "U0203", 7);                   // `<U> put(Sink<U>, U)` links two parameters: not expressible
-        rejects("method_type_shared", "U0203", 7);                 // `<U> both(U, U)`
-        rejects("method_type_bound_nested", "U0203", 7);           // `<U extends Number> bounded(Sink<U>)`: the bound is lost in a raw `Sink`
-        rejects("method_type_bound_link", "U0203", 7);             // `<U, V extends U> viaBound(Sink<U>, V)`: linked through the bound
         rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
         rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
         rejects("result_q_error_type", "U0303", 9);                // a `Throwable` error is not an `IOException`: no conversion
@@ -475,52 +344,15 @@ public final class CompilerTest {
         rejects("result_inject_let", "U0202", 3);                  // `r !Int = 5`: a plain value becomes a Result only at a return
         rejects("result_ok_no_context", "U0202", 3);               // `r := Ok(1)` has no Result type to build
         rejects("result_inject_argument", "U0202", 4);             // `g(5)` where g takes a `!Int`
-        rejects("result_ok_wrong_type", "U0202", 3);               // `Ok("x")` in a function that returns `!Int`                 // `try[E]` was removed: `try` is an unknown name
+        rejects("result_ok_wrong_type", "U0202", 3);               // `Ok("x")` in a function that returns `!Int`
+        rejects("annotation_removed", "U0103", 3);                 // `@Tag`: Uira has no annotations (ADR 0021)                 // `try[E]` was removed: `try` is an unknown name
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
         rejects("result_init_q", "U0307", 9);                      // `?` in an `init`: it returns nothing
         rejects("result_nested_inject", "U0202", 4);               // `!!Int`: the success is itself a Result, so it is not wrapped twice
-        rejects("java_field_write_final", "U0214", 7);
-        rejects("java_field_write_type", "U0202", 7);
-        rejects("java_field_write_missing", "U0203", 7);
         rejects("ctor_escape_uira", "U0223", 4);                    // a superclass's `init` cannot call an override: Uira stops it before any field is unset
-        rejects("java_super_this_method", "U0223", 6);
-        rejects("java_super_lambda_this", "U0201", 8);       // a lambda cannot see `this` at all
-        rejects("construct_inner", "U0901", 6);                    // an inner class needs its outer instance
-        rejects("construct_unknown", "U0203", 6);
-        rejects("construct_lambda_no_param", "U0202", 6);          // `Cell(T)` is not a functional interface
-        rejects("lambda_generic_nullable_in", "U0301", 6);         // `Function<?String, String>`: `s` may be null
         rejects("array_unit", "U0202", 2);
-
-        // Type paths in stubs (M2 PR 18): each contract is placed in the member's generic signature, or reported.
-        var paths = compile("ok/greetings.uira", "stubs/jdk.stub", "stubs/paths.stub", "stubs/lib.stub");
-        for (String want : List.of("paths.stub:6: there is no type argument 1 at `return<1>`", "paths.stub:7: `return[]` is not an array",
-                "paths.stub:8: `return<0>?` is not a wildcard", "paths.stub:9: `type` is for fields", "paths.stub:13: a primitive (`int`) is never null",
-                "paths.stub:14: `count` has 1 parameter: there is no `param 1`", "paths.stub:18: `param 0<0>?` has a lower bound", "paths.stub:20: `setLabel` returns void",
-                "paths.stub:22: a constructor has no `return`", "paths.stub:24: a field takes `type`, not `return`", "paths.stub:25: `demo.gen.Generic` has no field `nothing`"))
-            that(paths.getValue().contains("error[U0402]: " + want), "stub type paths: U0402 `" + want + "`:\n" + paths.getValue());
-        that(paths.getValue().contains("error[U0403]: paths.stub:10: a type path has at most 16 steps"), "a type path of 17 steps is U0403:\n" + paths.getValue());
-        that(paths.getValue().contains("error[U0403]: paths.stub:11: expected `return`"), "a malformed contract is U0403:\n" + paths.getValue());
-        that(!paths.getValue().contains("paths.stub:16") && !paths.getValue().contains("paths.stub:26"), "a valid wildcard path, and the contracts under a member already reported, say nothing:\n" + paths.getValue());
-        that(paths.getValue().contains("error[U0403]: paths.stub:28: expected `return`") && paths.getValue().contains("error[U0403]: paths.stub:29: expected `return`"),
-                "an index with a leading zero (`<01>`, `param 00`) is U0403, so one place has one spelling:\n" + paths.getValue());
-        that(paths.getValue().lines().filter(l -> l.contains("paths.stub")).count() == 15, "paths.stub: exactly 15 diagnostics:\n" + paths.getValue());
-        // `override` counts in either order of two stubs that agree.
-        for (String[] order : new String[][] {{"stubs/override_first.stub", "stubs/override_plain.stub"}, {"stubs/override_plain.stub", "stubs/override_first.stub"}}) {
-            var ov = compile("ok/java_field_override.uira", order);
-            that(ov.getKey() == 0 && ov.getValue().isEmpty(), "`override` settles the class file's @Nullable with the stubs in the order " + Arrays.toString(order) + ":\n" + ov.getValue());
-        }
-
-        // Java fields and generic signatures (M2 PR 18).
-        rejects("java_field_static", "U0203", 4);        // an instance field read from the class
-        rejects("java_field_instance", "U0203", 4);      // a static field read from an object
-        rejects("java_field_nullable", "U0301", 4);      // a mutable Java field is `?T`
-        rejects("java_field_missing", "U0203", 4);
-        rejects("java_field_conflict", "U0401", 4, "stubs/field_conflict.stub");
-        rejects("java_generic_arg", "U0202", 5);         // `List<String>` is not a `MutList[Int]`
-        rejects("java_generic_view", "U0202", 4);        // a read-only `[String]` must not reach Java code that can modify it
-        rejects("java_elem_nullable", "U0301", 6);       // `List<@Nullable String>`: the elements are `?String`
 
         // Programs of several files: each folder under multi/bad has an `expect` file with one `CODE file:line` per error, and the
         // compiler must print exactly those, in that order, every time.
@@ -562,13 +394,12 @@ public final class CompilerTest {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setOut(new PrintStream(buf, true));
         int exit;
-        try { exit = Main.run(tests.resolve("ok/greetings.uira"), Files.createTempDirectory("uirac"), jdk21, List.of(Path.of(System.getProperty("lib"))),
-                List.of(tests.resolve("stubs/jdk.stub"), tests.resolve("stubs/lib.stub")), true); }
+        try { exit = Main.run(tests.resolve("run/result_prelude/main.uira"), Files.createTempDirectory("uirac"), jdk21, true); }
         finally { System.setOut(old); }
-        Path golden = tests.resolve("ok/greetings.ir");
+        Path golden = tests.resolve("golden/result_prelude.ir");
         that(exit == 0 && !buf.toString().isEmpty(), "--ir compiles and prints");
         if ("1".equals(System.getenv("UIRA_BLESS"))) { Files.writeString(golden, buf.toString()); System.out.println("blessed " + golden + ": read `git diff`"); }
-        else that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
+        else that(buf.toString().equals(Files.readString(golden)), "the typed IR of run/result_prelude equals golden/result_prelude.ir (UIRA_BLESS=1 to regenerate)");
 
         truncations(a.length > 2 ? Path.of(a[2]) : null);
         System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");

@@ -1,7 +1,7 @@
 package bad
 
 import java.io.IOException
-import demo.gen.Boxes
+
 
 h() -> !Int { return 1 }
 

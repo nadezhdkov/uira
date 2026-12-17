@@ -1,9 +1,0 @@
-package bad
-
-import demo.gen.Handlers
-
-f() {
-    while true {
-        Handlers.runTwice { -> break }
-    }
-}

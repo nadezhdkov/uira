@@ -1,9 +1,0 @@
-package bad
-import demo.gen.Handlers
-open class Base {
-    init() { }
-    open label() -> ?String { return null }
-}
-class Child : Base, Handlers.Promising {
-    init() { }
-}

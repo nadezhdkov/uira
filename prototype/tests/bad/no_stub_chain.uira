@@ -1,4 +1,0 @@
-package bad
-f(s String) -> String {
-    return s.trim().toUpperCase()
-}

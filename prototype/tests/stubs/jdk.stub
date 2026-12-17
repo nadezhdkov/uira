@@ -1,8 +1,0 @@
-# What the JDK's documentation promises and its types do not say.
-stubs 1
-library java:java.base [21,22)
-class java.lang.String
-  fn trim ()Ljava/lang/String;
-    return nonnull
-  fn toUpperCase ()Ljava/lang/String;
-    return nonnull

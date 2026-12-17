@@ -1,8 +1,0 @@
-// case: public_field. A public mutable Java field is a ?T: Java can change it at any time.
-package public_field
-
-import fx.NullReturns
-
-main() {
-    println(NullReturns.field ?? "unset")
-}
