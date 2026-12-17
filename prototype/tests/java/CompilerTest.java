@@ -323,6 +323,11 @@ public final class CompilerTest {
         rejects("result_fail_message_for_io", "U0308", 10);        // a message builds a `Failure`, which is not an `Oops`
         rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`: a `String` is not an `Error`
         rejects("result_try_removed", "U0201", 4);
+        rejects("record_method_clash", "U0207", 4);                // a method named like a component
+        rejects("record_error_missing_cause", "U0232", 3);         // a record that names `Error` implements both methods
+        rejects("record_java_iface", "U0240", 4);                  // a record implements Uira interfaces only
+        rejects("record_field_in_body", "U0901", 4);               // a record's data is its header
+        rejects("record_open_method", "U0105", 4);                 // a record is final
         rejects("error_missing_message", "U0232", 3);              // a class that names `Error` implements `message()` (ADR 0023)
         rejects("result_error_throwable", "U0302", 4);             // a `Throwable` is not an `Error`
         rejects("error_fail_message_own", "U0308", 9);             // `fail("text")` builds a `Failure`, which is not a `Broken`

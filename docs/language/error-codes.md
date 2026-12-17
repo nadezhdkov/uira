@@ -50,7 +50,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit; `fail("text")` where the error type is not `Error` itself |
 | U0309 | retired: it belonged to `try[E]`, removed on 2026-12-16 |
 | U0404 | A Java class cannot be read, or is not on the classpath |
-| U0240 | A class names a type that is not a Uira class or interface after `:` (a Java class or interface); a class extends Uira classes and implements Uira interfaces only (ADR 0021) |
+| U0240 | A class or a record names a type that is not a Uira class or interface after `:` (a Java class or interface); a class extends Uira classes and implements Uira interfaces only (ADR 0021) |
 | U0239 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
 | U0238 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
 | U0237 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |

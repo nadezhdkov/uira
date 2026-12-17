@@ -155,6 +155,7 @@ public final class Checker {
             }
         }
         for (Syntax.ClassDecl cd : f.classes()) prepareClass(cd);
+        for (Syntax.RecordDecl r : f.records()) { Module.RecordSym rs = module.recordSymOf(r); if (rs.view != null) prepareClass(rs.view.ast); }      // the interfaces and methods of a record's body
         for (Fn fn : f.fns()) {
             if (fn.name().equals("main") && (!fn.params().isEmpty() || fn.ret() != null))
                 report(Diag.at("U0219", fn.pos(), "`main` takes no parameters and returns nothing (the prototype)", "write `fn main() { ... }`"));
@@ -191,6 +192,13 @@ public final class Checker {
             Module.RecordSym rs = module.recordSymOf(r);
             if (module.recordByClass(rs.cls) == rs) {                                                      // a duplicate is reported, not emitted
                 Ir.RecordDef def = new Ir.RecordDef(rs.cls, rs.comps);
+                if (rs.view != null) {
+                    for (Module.MethodSym m : rs.view.methods)
+                        if (m.params.isEmpty() && rs.comps.stream().anyMatch(p -> p.name().equals(m.name)))
+                            report(Diag.at("U0207", m.ast.pos(), "`" + m.name + "` is already a component of `" + rs.ast.name() + "`: the record has an accessor of that name"));
+                    Ir.ClassDef body = checkClass(rs.view);
+                    def = new Ir.RecordDef(rs.cls, rs.comps, body.ifaces(), body.methods());
+                }
                 records.add(def);
             }
         }
@@ -927,6 +935,9 @@ public final class Checker {
                 }
                 if (!env.types.containsKey(n.name()) && curClass != null && curClass.field(n.name()) != null && env.types.containsKey("this"))
                     return readField(thisLocal(env), curClass.field(n.name()), n.pos(), env, true);
+                if (!env.types.containsKey(n.name()) && curClass != null && curClass.record != null && env.types.containsKey("this"))       // a component of the record, read in its own method
+                    for (Ir.Param p : curClass.record.comps)
+                        if (p.name().equals(n.name()) && p.ty() != Ty.Prim.ERROR) return new Ir.Call("virtual", curClass.cls, p.name(), "()" + descriptor(p.ty()), thisLocal(env), List.of(), p.ty(), false);
                 if (env.uninit.contains(n.name())) report(Diag.at("U0215", n.pos(), "`" + n.name() + "` can be read before it is assigned", "assign it on every path first, or give it a value where it is declared"));
                 Ty t = env.types.get(n.name());
                 if (t == null) {
@@ -1668,6 +1679,8 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         if (module.classByClass(r.cls()) != null) return callMethod(c, module.classByClass(r.cls()), recv, args, bad, env, thisRecv);
+        if (module.recordByClass(r.cls()) != null && module.recordByClass(r.cls()).view != null && module.recordByClass(r.cls()).view.method(c.name(), args.size()) != null)
+            return callMethod(c, module.recordByClass(r.cls()).view, recv, args, bad, env, thisRecv);
         if (module.recordByClass(r.cls()) != null) {
             report(Diag.at("U0203", c.pos(), "`" + r.cls().substring(r.cls().lastIndexOf('/') + 1) + "` is a record: read a component as `x." + c.name() + "`, not `x." + c.name() + "()`"));
             return new Ir.Lit(0, Ty.Prim.ERROR);

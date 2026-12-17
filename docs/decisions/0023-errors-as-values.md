@@ -45,7 +45,7 @@ Parser PR 3 (2026-12-16) did the language surface of sections 3, 6 and 7: `Ok`/`
 - `!T` is `Result[T, Error]`; `Result[T, E]` needs `E` to be an `Error` (U0302, "must be an `Error`"); `uira.rt.Result` is `Result<T, E extends Error>`.
 - `fail("text")` builds `uira.rt.Failure`, an `Error` with a message, no cause and no stack trace, and only when the error type is `Error` itself (U0308 otherwise). `fail(x)` and `?` keep their subtype rule (U0308, U0303).
 - `IOException`, `Throwable` and the other JDK exceptions are not errors: they cannot be a `Result`'s error type. The ABI fixtures (`fixtures/abi-ref`, `CallUira`) now carry a `Failure` where they carried the JDK exception.
-- **Not done:** a record that is an `Error` (a record has no supertype or body yet): PR 2, then the fixture `ok/errors` runs. `expect` and the panic path are untouched.
+- **Records that are an `Error` (PR 2, 2026-12-17):** `record NotFound(id Int) : Error { message() -> String = ...  cause() -> ?Error = none }` works, and the fixture `tests/syntax/ok/errors` passes (with `Int` ids: the prototype has no `Long` fields). `expect` and the panic path are untouched.
 
 ## Consequences
 

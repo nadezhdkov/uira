@@ -83,8 +83,10 @@ public final class Ir {
 
     public record Param(String name, Ty ty) {}
     public record Fn(String vis, String name, List<Param> params, Ty ret, List<Stmt> body) {}
-    /** A Uira record: becomes a real Java record class `pkg/Name` (ADR 0002). */
-    public record RecordDef(String cls, List<Param> comps) {}
+    /** A Uira record: becomes a real Java record class `pkg/Name` (ADR 0002), with the interfaces it names and the methods of its body (slot 0 of each is `this`). */
+    public record RecordDef(String cls, List<Param> comps, List<String> ifaces, List<Fn> methods) {
+        public RecordDef(String cls, List<Param> comps) { this(cls, comps, List.of(), List.of()); }
+    }
     /** An enum: a sealed abstract class `cls` and one final nested class per variant, named `cls$Variant` (ADR 0002). */
     public record EnumDef(String cls, List<VariantDef> variants) {}
     public record VariantDef(String name, String cls, List<Param> comps) {}

@@ -1,0 +1,52 @@
+package record_methods
+
+interface Shape {
+    area() -> Int
+}
+
+record Rect(w Int, h Int) : Shape {
+    area() -> Int = w * h
+    describe() -> String = "rect {w}x{h} area {area()}"
+}
+
+record NotFound(id Int) : Error {
+    message() -> String = "no order {id}"
+    cause() -> ?Error = none
+}
+
+record Wrapped(what String, why Error) : Error {
+    message() -> String = "cannot load {what}"
+    cause() -> ?Error = why
+}
+
+total(a Shape, b Shape) -> Int = a.area() + b.area()
+
+find(id Int) -> Result[String, NotFound] {
+    if id == 1 { return Ok("first") }
+    return Err(NotFound(id))
+}
+
+load(id Int) -> !String {
+    order := find(id)?
+    return Ok("loaded {order}")
+}
+
+main() {
+    r := Rect(3, 4)
+    println(r.describe())
+    println(r.area())
+    println(total(Rect(1, 2), Rect(3, 3)))
+    println(r == Rect(3, 4))
+    when load(1) {
+        Ok(v) -> println(v)
+        Err(e) -> println(e.message())
+    }
+    when load(2) {
+        Ok(v) -> println(v)
+        Err(e) -> println(e.message())
+    }
+    w := Wrapped("order 9", NotFound(9))
+    println(w.message())
+    c := w.cause()
+    if c != null { println(c.message()) }
+}

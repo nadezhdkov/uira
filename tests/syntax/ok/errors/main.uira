@@ -1,7 +1,7 @@
 // case: errors: !T, Ok and Err without a prefix, ?, fail, success injection only at return, an own Error
 package errors
 
-record NotFound(id Long) : Error {
+record NotFound(id Int) : Error {
     message() -> String = "no order {id}"
     cause() -> ?Error = none
 }
@@ -18,7 +18,7 @@ double(raw String) -> !Int {
     return Ok(n * 2)
 }
 
-find(id Long) -> Result[String, NotFound] {
+find(id Int) -> Result[String, NotFound] {
     if id == 1 {
         return Ok("first")
     }

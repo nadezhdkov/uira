@@ -43,6 +43,7 @@ public final class IrVerifier {
             }
             for (Ir.Fn m : c.methods()) v.function(f, m);
         }
+        for (Ir.RecordDef r : f.records()) for (Ir.Fn m : r.methods()) v.function(f, m);
         return v.problems;
     }
 

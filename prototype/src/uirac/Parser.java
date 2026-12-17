@@ -535,7 +535,38 @@ public final class Parser {
             if (!accept(",")) break;
         }
         expect(")");
-        return new RecordDecl(kw.pos, name.text, comps);
+        List<Ref> ifaces = new ArrayList<>();
+        if (accept(":")) {
+            do { Tok n = dottedIdent(); ifaces.add(new Ref(n.pos, n.text)); } while (accept(","));
+        }
+        List<MethodDecl> methods = new ArrayList<>();
+        if (accept("{")) {
+            while (!is("}")) {
+                if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+                noAnnotation();
+                Pos p = peek().pos;
+                String vis = ""; boolean override = false;
+                while (is("pub") || is("public") || is("private") || is("override") || is("open")) {
+                    String m = toks.get(i).text;
+                    if (m.equals("pub")) throw old(peek().pos, "`pub`", "write `public`");
+                    if (m.equals("open")) throw new ParseError(Diag.at("U0105", p, "a record is final: its methods cannot be `open`", "remove `open`"));
+                    i++;
+                    if (m.equals("override")) override = true; else vis = m.equals("public") ? "pub" : m;
+                }
+                if (is("fn")) throw old(peek().pos, "`fn`", "write the method without a keyword: `name(a Int) -> Int { ... }`");
+                if (!(peek().kind.equals("id") && toks.get(i + 1).text.equals("(")))
+                    throw new ParseError(Diag.at("U0901", peek().pos, "a record has only methods in its body (`name(...) -> T`): its data is the components in the header"));
+                Tok mname = ident();
+                expect("(");
+                List<Param> ps = new ArrayList<>();
+                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
+                expect(")");
+                TypeRef ret = accept("->") ? type() : null;
+                methods.add(new MethodDecl(p, vis, override, false, mname.text, ps, ret, body(ret, mname.pos)));
+            }
+            expect("}");
+        }
+        return new RecordDecl(kw.pos, name.text, comps, ifaces, methods);
     }
 
     private Fn fn() {

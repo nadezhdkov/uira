@@ -1,6 +1,7 @@
 bindings
 classes
 control_flow
+errors
 functions
 nullable
 records_enums_when
