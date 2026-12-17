@@ -573,9 +573,9 @@ public final class Parser {
 
     private TypeRef type() {
         Pos p = peek().pos;
-        if (accept("!")) {                                                 // `!T` is `Result[T, Throwable]`
+        if (accept("!")) {                                                 // `!T` is `Result[T, Error]` (ADR 0023)
             TypeRef ok = type();
-            return new TypeRef(p, "Result", false, List.of(ok, new TypeRef(p, "java.lang.Throwable", false)));
+            return new TypeRef(p, "Result", false, List.of(ok, new TypeRef(p, "uira.rt.Error", false)));
         }
         boolean nullable = accept("?");
         if (accept("[")) {

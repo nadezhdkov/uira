@@ -29,7 +29,7 @@ public final class JarConsumer {
             AnnotatedParameterizedType result = (AnnotatedParameterizedType) find.getAnnotatedReturnType();
             Check.that(result.isAnnotationPresent(castAnno(nonNull)), "the return type carries @NonNull");
             Check.that(result.getAnnotatedActualTypeArguments()[0].isAnnotationPresent(castAnno(nonNull)), "Result<@NonNull Lookup, ...>");
-            Check.that(find.getGenericReturnType().getTypeName().contains("Result<shop.Lookup, java.lang.Throwable>"), "the Signature attribute shows Result<Lookup, Throwable> to Java");
+            Check.that(find.getGenericReturnType().getTypeName().contains("Result<shop.Lookup, uira.rt.Error>"), "the Signature attribute shows Result<Lookup, Error> to Java");
 
             Class<?> runes = loader.loadClass("shop.Runes");
             Method first = runes.getDeclaredMethod("first", String.class);

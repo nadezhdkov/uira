@@ -1,10 +1,13 @@
 package result_field
 
-import java.io.IOException
+class FieldError(text String) : Error {
+    message() -> String = text
+    cause() -> ?Error = none
+}
 
 class Holder {
     public first !Int = Ok(7)
-    public var second Result[String, IOException] = Ok("init")
+    public var second Result[String, FieldError] = Ok("init")
 }
 
 main() {

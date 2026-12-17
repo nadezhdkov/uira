@@ -1,6 +1,6 @@
 package bad
 
-import java.io.IOException
+
 
 
 h() -> !Int { return 1 }

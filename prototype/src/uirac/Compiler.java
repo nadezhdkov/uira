@@ -9,6 +9,9 @@ public final class Compiler {
 
     private Compiler() {}
 
+    /** The names every program sees without importing them and that live in the runtime jar (`uira.rt`): `Error` (ADR 0023). Checked like a file, never emitted. */
+    private static final String PRELUDE = "package uira.rt\n\ninterface Error {\n    message() -> String\n    cause() -> ?Error\n}\n";
+
     /**
      * A file that does not parse is reported and left out; the others are still checked, so one run shows every mistake it can.
      * Files are processed in name order and diagnostics are sorted by file, line and column, so the output is deterministic.
@@ -19,6 +22,8 @@ public final class Compiler {
         sources.sort(Comparator.comparing(Source::name));
         Module module = new Module();
         List<Diag> diags = new ArrayList<>();
+        module.add("prelude", Parser.parse(PRELUDE));
+        Module.Unit prelude = module.units.get(0);
         for (Source s : sources) {
             try { module.add(s.name(), Parser.parse(s.text())); }
             catch (Parser.ParseError e) { diags.add(e.diag().withFile(s.name())); }
@@ -27,10 +32,11 @@ public final class Compiler {
         diags.addAll(module.diags);
         // The class a file becomes must not already exist: the one on the classpath would be hidden, or hide ours (NoSuchMethodError).
         for (Module.Unit u : module.units)
-            if (java.find(u.internalName()).isPresent())
+            if (u != prelude && java.find(u.internalName()).isPresent())
                 diags.add(new Diag("U0501", 1, 1, "`" + u.fileName() + "` would become the class `" + u.pkg() + "." + u.className() + "`, which already exists on the classpath",
                         "rename the file", u.fileName()));
         for (Module.Unit u : module.units) {
+            if (u == prelude) continue;
             for (Syntax.EnumDecl e : u.ast().enums()) {
                 Module.EnumSym es = module.enumSymOf(e);
                 if (java.find(es.cls).isPresent() || module.units.stream().anyMatch(o -> o.internalName().equals(es.cls)))
@@ -52,6 +58,7 @@ public final class Compiler {
         for (Checker c : checkers) c.prepare();          // imports and signatures of every file first
         List<Ir.File> files = new ArrayList<>();
         for (Checker c : checkers) files.add(c.check());
+        files.remove(0);                                  // the prelude is declared, not emitted: the runtime jar holds `uira.rt.Error`
         for (Checker c : checkers) diags.addAll(c.diags());
         // A violation here is a bug of the compiler, reported as an error instead of bytes that fail to verify.
         if (diags.isEmpty())

@@ -1,0 +1,10 @@
+package bad
+
+class Broken : Error {
+    message() -> String = "x"
+    cause() -> ?Error = none
+}
+
+f() -> Result[Int, Broken] {
+    return fail("text")
+}

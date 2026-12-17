@@ -1,23 +1,28 @@
 package results
 
+public class Oops(msg String) : Error {
+    message() -> String = msg
+    cause() -> ?Error = none
+}
+
 public parse(s String) -> !Int {
     if s == "" { return fail("empty") }
     return s.length()
 }
 
-public through(r Result[Int, java.io.IOException]) -> Result[String, java.io.IOException] {
+public through(r Result[Int, Oops]) -> Result[String, Oops] {
     n := r?
     return "n={n}"
 }
 
-public describe(r Result[String, java.io.IOException]) -> String {
+public describe(r Result[String, Oops]) -> String {
     return when r {
         Result.Ok(v) -> v
         Result.Err(e) -> "err"
     }
 }
 
-public unit(r Result[Unit, java.io.IOException]) -> !Unit {
+public unit(r Result[Unit, Oops]) -> !Unit {
     r?
     return
 }

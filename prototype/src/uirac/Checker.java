@@ -114,6 +114,7 @@ public final class Checker {
         Syntax.File f = unit.ast();
         // java.lang is implicit, as in Java.
         for (String s : List.of("Object", "String", "Integer", "Math", "Boolean", "Character", "StringBuilder")) classes.put(s, "java/lang/" + s);
+        classes.put("Error", Ty.ERROR);                                                          // the prelude: `Error` needs no import (ADR 0023)
         for (Module.RecordSym r : module.recordsOf(pkg)) classes.put(r.ast.name(), r.cls);       // the records of this package, in every file
         for (Module.EnumSym e : module.enumsOf(pkg)) classes.put(e.ast.name(), e.cls);          // and its enums
         for (Module.ClassSym c : module.classesOf(pkg)) classes.put(c.ast.name(), c.cls);       // and its classes
@@ -324,14 +325,15 @@ public final class Checker {
                 yield Ty.array(elem, t.nullable());
             }
             case "Unit" -> Ty.Prim.UNIT;
+            case "uira.rt.Error" -> new Ty.Ref(Ty.ERROR, false);          // what `!T` stands for, whatever the program names its own types
             case "Result" -> {                                      // `Result[T, E]` and `!T` (ADR 0003)
-                if (t.args().size() != 2) { report(Diag.at("U0202", t.pos(), "`Result` takes 2 type arguments, not " + t.args().size(), "write `Result[Int, IOException]`, or `!Int` for any `Throwable`")); yield Ty.Prim.ERROR; }
+                if (t.args().size() != 2) { report(Diag.at("U0202", t.pos(), "`Result` takes 2 type arguments, not " + t.args().size(), "write `Result[Int, NotFound]`, or `!Int` for any `Error`")); yield Ty.Prim.ERROR; }
                 if (t.nullable()) yield unsupported(t.pos(), "`?Result`");
                 Ty ok = type(t.args().get(0)), err = type(t.args().get(1));
                 if (ok == Ty.Prim.ERROR || err == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
                 if (ok == Ty.Prim.NULL || ok.isNullableRef()) yield unsupported(t.args().get(0).pos(), "a `?T` success type in a `Result`");
-                if (!(err instanceof Ty.Ref er) || er.nullable() || er.isList() || er.isArray() || !isSub(er.cls(), "java/lang/Throwable")) {
-                    report(Diag.at("U0302", t.args().get(1).pos(), "the error type of a `Result` must be a throwable class, not `" + err.show() + "`"));
+                if (!(err instanceof Ty.Ref er) || er.nullable() || er.isList() || er.isArray() || !isSub(er.cls(), Ty.ERROR)) {
+                    report(Diag.at("U0302", t.args().get(1).pos(), "the error type of a `Result` must be an `Error`, not `" + err.show() + "`", "a class implements it: `class NotFound(id Int) : Error { ... }`"));
                     yield Ty.Prim.ERROR;
                 }
                 yield new Ty.Ref(Ty.RESULT, false, List.of(ok, err), false);
@@ -1366,7 +1368,7 @@ public final class Checker {
         return new Ir.Propagate(operand, slot, ok, okValue(slot, r), e2.cls());
     }
 
-    /** `return fail(e)`: an `Err` for the function's `Result`. A `String` becomes a `Failure` when the error type admits it; a throwable must be a subtype of the error type. */
+    /** `return fail(e)`: an `Err` for the function's `Result`. A `String` becomes a `Failure` when the error type is `Error`; an error must be a subtype of the error type. */
     private Ir.Expr failExpr(Call c, Ty ret, Env env) {
         Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
         if (!isResult(ret)) { report(Diag.at("U0308", c.pos(), "`fail` is only for a function that returns a `Result`, this one returns `" + ret.show() + "`", "declare it `-> !T`")); return bad; }
@@ -1374,16 +1376,16 @@ public final class Checker {
         Ir.Expr a = expr(c.args().get(0), env);
         if (a.ty() == Ty.Prim.ERROR) return bad;
         Ty.Ref e = (Ty.Ref) ((Ty.Ref) ret).args().get(1);
-        Ir.Expr error;                                 // `Failure` is a `RuntimeException`, written in the runtime jar (the class path does not hold it)
+        Ir.Expr error;                                 // `Failure` is an `Error` written in the runtime jar
         if (a.ty() instanceof Ty.Ref ar && ar.cls().equals("java/lang/String") && !ar.nullable()) {
-            if (!e.cls().equals("uira/rt/Failure") && !java.subtype("java/lang/RuntimeException", e.cls())) { report(Diag.at("U0308", c.pos(), "`fail(\"...\")` builds a `Failure`, which is not a `" + e.show() + "`", "pass a `" + e.show() + "` to `fail`")); return bad; }
-            error = new Ir.Cast(new Ir.New("uira/rt/Failure", "(Ljava/lang/String;)V", List.of(a), new Ty.Ref("uira/rt/Failure", false)), new Ty.Ref("java/lang/Throwable", false));
+            if (!e.cls().equals(Ty.ERROR)) { report(Diag.at("U0308", c.pos(), "`fail(\"...\")` builds a `Failure`, which is not a `" + e.show() + "`", "pass a `" + e.show() + "` to `fail`")); return bad; }
+            error = new Ir.Cast(new Ir.New("uira/rt/Failure", "(Ljava/lang/String;)V", List.of(a), new Ty.Ref("uira/rt/Failure", false)), new Ty.Ref(Ty.ERROR, false));
         } else if (a.ty() instanceof Ty.Ref ar && !ar.nullable() && !ar.isList() && !ar.isArray() && isSub(ar.cls(), e.cls())) error = a;
         else {
             report(Diag.at("U0308", c.args().get(0).pos(), "`fail` takes a message or a `" + e.show() + "`, found `" + a.ty().show() + "`"));
             return bad;
         }
-        return new Ir.Call("static", Ty.RESULT, "err", "(Ljava/lang/Throwable;)L" + Ty.RESULT + ";", null, List.of(error), ret, false);
+        return new Ir.Call("static", Ty.RESULT, "err", "(L" + Ty.ERROR + ";)L" + Ty.RESULT + ";", null, List.of(error), ret, false);
     }
 
     /** `match` on a `Result`: arms `Result.Ok(x)` and `Result.Err(e)` (or `_`), both covered. The payload is read, checked and typed in the arm. */
@@ -1427,7 +1429,7 @@ public final class Checker {
                     if (armEnv.types.containsKey(name)) report(Diag.at("U0206", p.binderPos().get(0), "`" + name + "` is already defined here"));
                     else {
                         int raw = armEnv.next++;
-                        Ty rawTy = isOk ? OBJ_NN : new Ty.Ref("java/lang/Throwable", false);
+                        Ty rawTy = isOk ? OBJ_NN : new Ty.Ref(Ty.ERROR, false);
                         bindings.add(new Ir.Binding(raw, name + "$raw", rawTy, isOk ? "value" : "error"));
                         int slot = armEnv.next; armEnv.next += payload.width();
                         armEnv.types.put(name, payload); armEnv.declared.put(name, payload); armEnv.slots.put(name, slot);

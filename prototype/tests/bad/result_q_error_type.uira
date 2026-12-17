@@ -1,11 +1,14 @@
 package bad
 
-import java.io.IOException
+class Oops : Error {
+    message() -> String = "oops"
+    cause() -> ?Error = none
+}
 
 
 h() -> !Int { return 1 }
 
-f() -> Result[Int, IOException] {
+f() -> Result[Int, Oops] {
     y := h()?
     return y
 }

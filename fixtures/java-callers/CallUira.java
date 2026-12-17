@@ -7,6 +7,7 @@ import shop.Order;
 import shop.OrdersFile;
 import uira.rt.BoundaryViolation;
 import uira.rt.Panic;
+import uira.rt.Error;
 import uira.rt.Result;
 import uira.rt.Unit;
 
@@ -18,27 +19,27 @@ public final class CallUira {
         Order ana = new Order(1, "Ana");
 
         // Success: a Lookup inside an Ok.
-        Result<Lookup, Throwable> found = OrdersFile.find(returning(ana), "1");
+        Result<Lookup, Error> found = OrdersFile.find(returning(ana), "1");
         Check.that(found.isOk(), "find returns Ok for a row");
-        Check.that(found instanceof Result.Ok<Lookup, Throwable> ok && ok.value() instanceof Lookup.Found f && f.order().equals(ana),
+        Check.that(found instanceof Result.Ok<Lookup, Error> ok && ok.value() instanceof Lookup.Found f && f.order().equals(ana),
                 "the Ok holds Found(order)");
 
         // The row is null: Missing, the singleton.
-        Result<Lookup, Throwable> missing = OrdersFile.find(returning(null), "1");
-        Check.that(((Result.Ok<Lookup, Throwable>) missing).value() == Lookup.Missing.INSTANCE, "a null row is Missing.INSTANCE");
+        Result<Lookup, Error> missing = OrdersFile.find(returning(null), "1");
+        Check.that(((Result.Ok<Lookup, Error>) missing).value() == Lookup.Missing.INSTANCE, "a null row is Missing.INSTANCE");
 
         // Invalid input is a value, not an exception.
-        Result<Lookup, Throwable> bad = OrdersFile.find(returning(ana), "x");
-        Check.that(((Result.Ok<Lookup, Throwable>) bad).value() instanceof Lookup.Invalid i && i.reason().equals("bad id: x"),
+        Result<Lookup, Error> bad = OrdersFile.find(returning(ana), "x");
+        Check.that(((Result.Ok<Lookup, Error>) bad).value() instanceof Lookup.Invalid i && i.reason().equals("bad id: x"),
                 "bad input is Invalid, inside an Ok");
 
-        // A Java exception keeps its object and stack trace.
+        // A JDK exception becomes an error value: a message, a null cause and no stack trace (ADR 0023).
         SQLException boom = new SQLException("down");
-        StackTraceElement[] traceBefore = boom.getStackTrace().clone();
-        Result<Lookup, Throwable> failed = OrdersFile.find(id -> { throw boom; }, "1");
+        Result<Lookup, Error> failed = OrdersFile.find(id -> { throw boom; }, "1");
         Check.that(!failed.isOk(), "a thrown SQLException becomes Err");
-        Check.that(((Result.Err<Lookup, Throwable>) failed).error() == boom, "Err holds the original exception object");
-        Check.that(Arrays.equals(boom.getStackTrace(), traceBefore), "its stack trace is untouched");
+        Error held = ((Result.Err<Lookup, Error>) failed).error();
+        Check.that(held.message().equals("down") && held.cause() == null, "Err holds an Error with the message and no cause");
+        Check.that(held.getClass().getName().equals("uira.rt.Failure") && !(held instanceof Throwable), "it is a Failure, not a Throwable");
 
         // Any other exception is not caught.
         IllegalStateException unexpected = new IllegalStateException("bug");
@@ -46,12 +47,12 @@ public final class CallUira {
                 "an unexpected exception propagates") == unexpected, "it propagates unchanged");
 
         // `?`: the same Err object comes back, retyped, with nothing allocated.
-        Result<String, Throwable> described = OrdersFile.describe(id -> { throw boom; }, "1");
-        Check.that(((Result.Err<String, Throwable>) described).error() == boom, "describe forwards the error");
-        Result<Lookup, Throwable> input = new Result.Err<>(boom);
+        Result<String, Error> described = OrdersFile.describe(id -> { throw boom; }, "1");
+        Check.that(((Result.Err<String, Error>) described).error().message().equals("down"), "describe forwards the error");
+        Result<Lookup, Error> input = new Result.Err<>(held);
         Check.that((Object) OrdersFile.describeFrom(input) == input, "`?` returns the very same Err object, retyped, not a copy");
-        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(ana), "1")).value().equals("found 1"), "describe on success");
-        Check.that(((Result.Ok<String, Throwable>) OrdersFile.describe(returning(null), "1")).value().equals("missing"), "describe on a null row");
+        Check.that(((Result.Ok<String, Error>) OrdersFile.describe(returning(ana), "1")).value().equals("found 1"), "describe on success");
+        Check.that(((Result.Ok<String, Error>) OrdersFile.describe(returning(null), "1")).value().equals("missing"), "describe on a null row");
 
         // Java passes null into an API promised non-null: the boundary catches it before use.
         BoundaryViolation v = Check.throwsA(BoundaryViolation.class, () -> OrdersFile.find(returning(ana), null), "null argument");

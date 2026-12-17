@@ -1,8 +1,14 @@
 package uira.rt;
 
-/** The error `fail("message")` builds when the function's error type admits it (`!T`, or `Result[T, Throwable]`): an exception with a message and no checked-ness. */
-public final class Failure extends RuntimeException {
-    private static final long serialVersionUID = 1L;
+/** The error `fail("message")` builds when the function's error type is `Error`: a message and no cause, and no stack trace (ADR 0023). */
+public final class Failure implements Error {
+    private final String message;
 
-    public Failure(String message) { super(message); }
+    public Failure(String message) { this.message = Boundary.nonNull(message, "Failure.message"); }
+
+    @Override public String message() { return message; }
+
+    @Override public @Nullable Error cause() { return null; }
+
+    @Override public String toString() { return "Failure(" + message + ")"; }
 }
