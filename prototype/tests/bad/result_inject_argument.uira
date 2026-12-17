@@ -1,0 +1,5 @@
+package bad
+g(r !Int) { }
+f() {
+    g(5)
+}

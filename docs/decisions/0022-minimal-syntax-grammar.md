@@ -130,6 +130,12 @@ Not built here. Its rules are fixed by this ADR only where they affect parsing: 
   (`class Empty`). It is read as the `init` the checker already knows (one per shorter list of arguments), so `A(1)` and `A()` follow the old rules (U0216, U0224). A class with a primary constructor and an `init` is U0101.
   `open` goes on a method; overriding a Uira method that is not `open` is **U0227**; an interface requirement needs no `override` (U0225 is only for a superclass method). The old `iface_missing_override` test was
   removed for that reason. No modifier means public for everything (only `private` ever changed what the compiler does). In the corpus, every method of an `open class` was marked `open`, which keeps the old behaviour.
+- **Errors (PR 3).** `Ok(x)`, `Err(e)` and `Ok()` are constructors of the library `Result`, in the prelude (no prefix) and in patterns (`Ok(v)`, `Err(e)`, `Ok`); `Result.Ok` still works. Their `Result` type comes from where they are written: a `return`
+  (also through `if`, `when` and `??`), a binding with a type, an assignment, a field initializer; anywhere else (a bare `r := Ok(1)`, an argument) it is U0202 with a help line. `none` is `null` and `some(x)` is `x`: the prototype has no `?T` for a
+  value of a primitive type, so `v := some(1)` is an `Int`, not a `?Int`. **Success injection is narrow (ADR 0023):** a plain `T` becomes `Ok(value)` only at the `return` of a function (and the tail `when` / expression body, which are returns);
+  in a typed binding, an argument, a field or after `??` it is U0202, help `write Ok(...)`. A `Result` inside a `Result` is written `Ok(...)` too.
+- **Not done: the own `Error`.** `!T` is still `Result[T, Throwable]` and `Failure` a `RuntimeException`. The own `Error` (ADR 0023, section 1) changes the runtime ABI and the bound of `Result`, and a user class implements it through the Java-interface
+  machinery that the removal of the Java boundary replaces; doing it first would be done twice. It comes right after that removal. The fixture `ok/errors` (a record that is an `Error`) stays pending until then.
 - **Still interim: `init`.** A class without a primary constructor can still write `init(...)` and `super(...)`; making it U0103 waits for the removal of the Java boundary, because about 50 tests of `init` rules
   (field assignment, `self` escape, `super` order) pin the Java superclass cases that go away with it, and rewriting them first is wasted work. `bad/old_init` stays pending until then.
 - The whole corpus (`tests/`, `prototype/tests/`, `fixtures/uira/`) was rewritten to this syntax line by line, so error line numbers did not change. `make syntax` runs the fixtures the parser passes
@@ -138,5 +144,5 @@ Not built here. Its rules are fixed by this ADR only where they affect parsing: 
 ## Plan
 
 1. This PR: the ADR, the translated proposal, the fixtures and `make syntax` (checks that the fixtures are well formed; nothing is compiled).
-2. Parser and checker migrated to this grammar, in several PRs, fixtures first: **PR 1 done** (syntax of functions, bindings, `when`, `self`; corpus rewritten); **PR 2 done** (primary constructor, defaults, `open` methods, public default, `when` on values; `init` stays until the Java boundary goes); PR 3 errors (`Ok`/`Err` prelude, `Error`, narrow injection); then the removal of the Java boundary.
+2. Parser and checker migrated to this grammar, in several PRs, fixtures first: **PR 1 done** (syntax of functions, bindings, `when`, `self`; corpus rewritten); **PR 2 done** (primary constructor, defaults, `open` methods, public default, `when` on values; `init` stays until the Java boundary goes); **PR 3 done** (`Ok`/`Err` prelude, narrow injection; the own `Error` is not in it); then the removal of the Java boundary, then the own `Error`, then `init` as U0103.
 3. The formatter, after the parser.

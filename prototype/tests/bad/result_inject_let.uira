@@ -1,0 +1,4 @@
+package bad
+f() {
+    r !Int = 5
+}

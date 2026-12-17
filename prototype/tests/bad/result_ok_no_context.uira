@@ -1,0 +1,4 @@
+package bad
+f() {
+    r := Ok(1)
+}

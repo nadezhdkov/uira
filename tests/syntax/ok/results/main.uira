@@ -1,0 +1,36 @@
+// case: results: !T, Ok and Err without a prefix, ?, fail, success injection only at return
+package results
+
+toInt(raw String) -> !Int {
+    if raw == "7" {
+        return 7
+    }
+    return fail("not a number: {raw}")
+}
+
+double(raw String) -> !Int {
+    n := toInt(raw)?
+    return Ok(n * 2)
+}
+
+check(n Int) -> !Int {
+    if n < 0 {
+        return Err("negative")
+    }
+    return Ok(n)
+}
+
+main() {
+    when double("7") {
+        Ok(v) -> println("ok {v}")
+        Err(e) -> println("failed")
+    }
+    when double("x") {
+        Ok(v) -> println("ok {v}")
+        Err(e) -> println("failed")
+    }
+    when check(0 - 1) {
+        Ok(v) -> println("ok {v}")
+        Err(e) -> println("failed")
+    }
+}

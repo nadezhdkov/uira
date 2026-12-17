@@ -225,6 +225,7 @@ public final class Checker {
     private Module.ClassSym curClass;          // the class whose members are being checked, or null
     private boolean inInit;                    // checking the body of an `init`
     private Ty curRet = Ty.Prim.UNIT;          // the return type of the function (method, lambda) being checked: `?` needs it to be a `Result`
+    private final Map<Expr, Ty> expected = new IdentityHashMap<>();    // the `Result` type a value is written for (a `return`, a binding with a type): what `Ok(...)` and `Err(...)` need
     private boolean beforeSuper;               // checking the arguments of `super(...)`: `this` does not exist yet
     private Set<String> maybeSet = new HashSet<>();   // `let` fields possibly assigned on some path to here (inside an `init`)
     private final Deque<boolean[]> loops = new ArrayDeque<>();    // one flag per enclosing loop: did a `break` target it
@@ -654,8 +655,9 @@ public final class Checker {
             if (terminates) { report(Diag.at("U0211", s.pos(), "unreachable code: nothing before it lets control get here", "remove it, or the `return`, `break` or `continue` before it")); return true; }
             switch (s) {
                 case Let l -> {
-                    Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
                     Ty declared = l.type() == null ? null : type(l.type());
+                    if (declared != null && l.init() != null) markExpected(l.init(), declared);
+                    Ir.Expr init = l.init() == null ? null : expr(l.init(), env);
                     Ty ty = declared != null ? declared : (init.ty() == Ty.Prim.NULL ? nullUntyped(l) : init.ty());
                     if (declared != null && init != null) { assign(declared, init.ty(), l.init().pos()); init = widen(declared, init); }
                     if (ty == Ty.Prim.UNIT) { report(Diag.at("U0202", l.pos(), "a `Unit` value cannot be stored in `" + l.name() + "`")); ty = Ty.Prim.ERROR; }
@@ -690,6 +692,7 @@ public final class Checker {
                 case SuperCall sc -> report(Diag.at("U0224", sc.pos(), "`super(...)` must be the first statement of an `init`"));
                 case Assign a -> {
                     Ty t = env.declared.get(a.name());
+                    if (t != null) markExpected(a.value(), t);
                     Ir.Expr v = expr(a.value(), env);
                     if (t == null) report(Diag.at("U0201", a.pos(), "unknown name `" + a.name() + "`"));
                     else {
@@ -814,9 +817,10 @@ public final class Checker {
                     } else if (r.value() instanceof Call fc && fc.recv() == null && fc.name().equals("fail") && !isDeclared("fail")) {
                         out.add(new Ir.Return(failExpr(fc, ret, env)));
                     } else {
+                        markExpected(r.value(), ret);
                         Ir.Expr v = expr(r.value(), env);
                         if (ret == Ty.Prim.UNIT) report(Diag.at("U0202", r.pos(), "this function returns nothing, but `return` has a value"));
-                        else { assign(ret, v.ty(), r.value().pos()); v = widen(ret, v); }
+                        else v = returned(ret, v, r.value().pos());
                         out.add(new Ir.Return(v));
                     }
                     terminates = true;
@@ -892,11 +896,8 @@ public final class Checker {
 
     private void assign(Ty to, Ty from, Syntax.Pos at) {
         if (to == Ty.Prim.ERROR || from == Ty.Prim.ERROR) return;
-        if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // success injection (ADR 0003): a `T` where a `Result[T, E]` is expected, wrapped once
-            Ty ok = ((Ty.Ref) to).args().get(0);
-            if (ok == Ty.Prim.UNIT) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result[Unit, E]` is returned with a bare `return`")); return; }
-            if (isResult(ok)) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "a `Result` inside a `Result` is never wrapped for you: it needs `Result.Ok(...)`, which is not supported yet")); return; }
-            assign(ok, from, at);
+        if (isResult(to) && !isResult(from) && from != Ty.Prim.NULL && from != Ty.Prim.UNIT) {      // a `T` is wrapped only at a `return` (ADR 0023): anywhere else the program writes `Ok(...)`
+            report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`", "write `Ok(...)`: a plain value becomes a `Result` only at the `return` of a function"));
             return;
         }
         if (to instanceof Ty.Ref t && from == Ty.Prim.NULL) {
@@ -922,12 +923,56 @@ public final class Checker {
         if (to != from) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`"));
     }
 
+    /**
+     * The value of a `return`: success injection (ADR 0023, narrow): in a function that returns a `Result[T, E]`, a plain `T` becomes `Result.ok(value)`, once. A `Result`
+     * inside a `Result` is never wrapped for you (write `Ok(...)`); a `Result[Unit, E]` is returned with a bare `return` or `Ok()`.
+     */
+    private Ir.Expr returned(Ty ret, Ir.Expr v, Syntax.Pos at) {
+        if (isResult(ret) && !isResult(v.ty()) && v.ty() != Ty.Prim.NULL && v.ty() != Ty.Prim.UNIT && v.ty() != Ty.Prim.ERROR) {
+            Ty ok = ((Ty.Ref) ret).args().get(0);
+            if (ok == Ty.Prim.UNIT) { report(Diag.at("U0202", at, "expected `" + ret.show() + "`, found `" + v.ty().show() + "`", "a `Result[Unit, E]` is returned with a bare `return` or `return Ok()`")); return v; }
+            if (isResult(ok)) { report(Diag.at("U0202", at, "expected `" + ret.show() + "`, found `" + v.ty().show() + "`", "a `Result` inside a `Result` is never wrapped for you: write `Ok(...)`")); return v; }
+            assign(ok, v.ty(), at);
+            Ir.Expr boxedOk = boxed(widen(ok, v));
+            return new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null, List.of(boxedOk), ret, false);
+        }
+        assign(ret, v.ty(), at);
+        return widen(ret, v);
+    }
+
+    /** `e` is written for a value of type `t`: `Ok(...)` and `Err(...)` read their `Result` type from here, also through `if`, `when` and `??`. */
+    private void markExpected(Expr e, Ty t) {
+        if (!isResult(t)) return;
+        expected.put(e, t);
+        if (e instanceof IfExpr x) { markExpected(x.then(), t); markExpected(x.otherwise(), t); }
+        else if (e instanceof Match m) for (Arm a : m.arms()) markExpected(a.body(), t);
+        else if (e instanceof Coalesce c) markExpected(c.right(), t);
+    }
+
+    /** `Ok(value)` and `Err(error)`: constructors of the library `Result`; the type comes from where they are written (a `return` or a binding with a type). */
+    private Ir.Expr resultCtor(Call c, Env env) {
+        Ir.Expr bad = new Ir.Lit(0, Ty.Prim.ERROR);
+        Ty want = expected.get(c);
+        if (want == null) {
+            report(Diag.at("U0202", c.pos(), "`" + c.name() + "(...)` needs to know which `Result` it builds", "write it at a `return`, or give the binding a type: `r Result[Int, Error] = " + c.name() + "(...)`"));
+            for (Expr a : c.args()) expr(a, env);
+            return bad;
+        }
+        if (c.name().equals("Err")) return failExpr(c, want, env);
+        Ty ok = ((Ty.Ref) want).args().get(0);
+        int want1 = ok == Ty.Prim.UNIT ? 0 : 1;
+        if (c.args().size() != want1) { report(Diag.at("U0204", c.pos(), "`Ok` takes " + want1 + " argument" + (want1 == 1 ? "" : "s") + ", not " + c.args().size(), ok == Ty.Prim.UNIT ? "a `Result[Unit, E]` is `Ok()`" : null)); for (Expr a : c.args()) expr(a, env); return bad; }
+        if (ok == Ty.Prim.UNIT)
+            return new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null,
+                    List.of(new Ir.JavaField(null, "uira/rt/Unit", "INSTANCE", "Luira/rt/Unit;", new Ty.Ref("uira/rt/Unit", false), false)), want, false);
+        Ir.Expr a = expr(c.args().get(0), env);
+        if (a.ty() == Ty.Prim.ERROR) return bad;
+        assign(ok, a.ty(), c.args().get(0).pos());
+        return new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null, List.of(boxed(widen(ok, a))), want, false);
+    }
+
     /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
     private static Ir.Expr widen(Ty to, Ir.Expr v) {
-        if (isResult(to) && !isResult(v.ty()) && v.ty() != Ty.Prim.NULL && v.ty() != Ty.Prim.UNIT) {          // success injection: `Result.ok(value)`
-            Ir.Expr ok = boxed(widen(((Ty.Ref) to).args().get(0), v));
-            return new Ir.Call("static", Ty.RESULT, "ok", "(Ljava/lang/Object;)L" + Ty.RESULT + ";", null, List.of(ok), to, false);
-        }
         return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v;
     }
 
@@ -1316,6 +1361,7 @@ public final class Checker {
 
     /** `recv.f = value`: a `let` only in an `init` (once), a `var` anywhere in its class, or through the public setter from outside. */
     private void assignField(Ir.Expr recv, Module.FieldSym f, Syntax.Pos at, Expr valueAst, boolean viaThis, Env env, List<Ir.Stmt> out) {
+        markExpected(valueAst, f.ty);
         Ir.Expr v = expr(valueAst, env);
         boolean own = curClass == f.owner;
         boolean wasUninit = own && viaThis && inInit && env.uninit.contains("this." + f.name) && !maybeSet.contains(f.name) && loops.isEmpty();
@@ -1596,6 +1642,7 @@ public final class Checker {
         }
         for (Module.FieldSym f : cs.fields) {
             if (f.ast.init() == null) continue;
+            markExpected(f.ast.init(), f.ty);
             Ir.Expr v = expr(f.ast.init(), env);
             assign(f.ty, v.ty(), f.ast.init().pos());
             if (f.ty != Ty.Prim.ERROR && v.ty() != Ty.Prim.ERROR) out.add(new Ir.SetField(thisLocal(env), cs.cls, f.name, f.ty, widen(f.ty, v)));
@@ -2129,6 +2176,7 @@ public final class Checker {
     }
 
     private Ir.Expr call0(Call c, Env env) {
+        if (c.recv() == null && (c.name().equals("Ok") || c.name().equals("Err")) && !isDeclared(c.name()) && !isRecordName(c.name()) && classes.get(c.name()) == null) return resultCtor(c, env);
         List<Ir.Expr> args = new ArrayList<>();
         for (Expr a : c.args()) args.add(a instanceof Lambda ? new Ir.Lit(null, Ty.Prim.NULL) : expr(a, env));
         boolean bad = args.stream().anyMatch(a -> a.ty() == Ty.Prim.ERROR);

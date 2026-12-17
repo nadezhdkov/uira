@@ -3,14 +3,14 @@ package result_field
 import java.io.IOException
 
 class Holder {
-    public first !Int = 7
-    public var second Result[String, IOException] = "init"
+    public first !Int = Ok(7)
+    public var second Result[String, IOException] = Ok("init")
     init() {}
 }
 
 main() {
     h := Holder()
-    h.second = "changed"
+    h.second = Ok("changed")
     when h.first {
         Result.Ok(v) -> println("first {v}")
         Result.Err(e) -> println("err")
