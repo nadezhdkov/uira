@@ -32,7 +32,6 @@ show(v ?Box) -> String {
 
 class Counter {
     public var n Int = 0
-    init() { }
     hit(v ?String) -> ?String {
         n = n + 1
         return v

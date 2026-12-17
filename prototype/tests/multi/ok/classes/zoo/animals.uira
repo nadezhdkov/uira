@@ -5,25 +5,17 @@ interface Named {
     rename(to String) -> ?String
 }
 
-open class Animal {
-    public var energy Int = 0
-    public name String
+open class Animal(public name String, public var energy Int) {
     public var nick ?String = null
-    init(name String, energy Int) {
-        self.name = name
-        self.energy = energy
-    }
     open sound() -> String { return "..." }
     open describe() -> String { return "{name} says {sound()}" }
 }
 
-class Dog : Animal {
-    init(name String) { super(name, 10) }
+class Dog(name String) : Animal(name, 10) {
     override sound() -> String { return "woof" }
 }
 
-class Pet : Animal, Named {
-    init() { super("pet", 1) }
+class Pet : Animal("pet", 1), Named {
     override title() -> String { return "Pet" }
     override rename(to String) -> ?String { return null }
 }

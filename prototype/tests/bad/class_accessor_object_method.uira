@@ -1,6 +1,0 @@
-package bad
-import java.lang.Class
-class A {
-    public Class Class
-    init(c Class) { self.Class = c }
-}

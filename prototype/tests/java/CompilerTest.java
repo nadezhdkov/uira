@@ -212,17 +212,14 @@ public final class CompilerTest {
         rejects("variant_no_parens_allowed", "U0216", 8);
         rejects("variant_arg_type", "U0202", 8);
         rejects("enum_compare_other", "U0202", 9);
-        rejects("class_this_in_super", "U0223", 6);
-        rejects("class_virtual_in_open_init", "U0223", 3);
+        rejects("class_this_in_super", "U0223", 4);
         rejects("class_accessor_override", "U0207", 6);
         rejects("class_accessor_clash", "U0207", 4);
         rejects("class_object_method", "U0207", 3);
         rejects("class_cycle_use", "U0230", 3);
-        rejects("class_let_maybe", "U0214", 6);
         rejects("class_private_override", "U0229", 6);
-        rejects("class_unit_param", "U0202", 3);
-        rejects("class_super_inherited_field", "U0223", 7);
-        rejects("class_accessor_object_method", "U0207", 4);
+        rejects("class_unit_param", "U0202", 2);
+        rejects("class_super_inherited_field", "U0223", 4);
         rejects("class_this_param", "U0206", 3);
         rejects("class_override_private_super", "U0226", 6);
         rejects("iface_not_implemented", "U0232", 5);
@@ -255,28 +252,17 @@ public final class CompilerTest {
         rejects("class_override_nothing", "U0226", 7);
         rejects("class_override_signature", "U0229", 7);
         rejects("class_field_unassigned", "U0222", 2);
-        rejects("class_field_unassigned_branch", "U0222", 4);
-        rejects("class_this_before_init", "U0223", 5);
-        rejects("class_this_escape", "U0223", 5);
-        rejects("class_read_before_assign", "U0215", 6);
-        rejects("class_super_not_first", "U0224", 9);
-        rejects("class_super_no_parent", "U0224", 4);
-        rejects("class_super_missing", "U0224", 6);
-        rejects("class_super_arity", "U0224", 6);
+        rejects("class_super_missing", "U0224", 4);
         rejects("class_private_field", "U0228", 6);
         rejects("class_private_method", "U0228", 6);
         rejects("class_let_assign", "U0214", 6);
-        rejects("class_let_twice", "U0214", 6);
         rejects("class_let_in_method", "U0214", 5);
         rejects("class_field_unknown", "U0203", 4);
         rejects("class_method_unknown", "U0203", 4);
-        rejects("class_ctor_arity", "U0216", 6);
-        rejects("class_dup_init", "U0207", 4);
         rejects("class_dup_method", "U0207", 4);
         rejects("class_dup_field", "U0206", 4);
         rejects("class_fn_clash", "U0207", 3);
         rejects("class_class_clash", "U0501", 2);
-        rejects("class_return_in_init", "U0901", 4);
         rejects("class_unit_field", "U0202", 3);
         rejects("class_field_type", "U0202", 3);
         rejects("class_nullable_receiver", "U0304", 6);
@@ -334,7 +320,7 @@ public final class CompilerTest {
         rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
         rejects("result_try_removed", "U0201", 4);
         rejects("class_primary_arity", "U0216", 4);                // `A()` where the primary constructor takes an Int
-        rejects("class_primary_init", "U0101", 3);                 // a primary constructor and an `init`
+        rejects("class_primary_init", "U0103", 3);                 // `init` next to a primary constructor
         rejects("class_default_order", "U0101", 2);                // `y Int` after a parameter with a default
         rejects("class_super_args", "U0224", 3);                   // `: A()` where A's constructor takes an Int
         rejects("open_override_final", "U0227", 6);                // overriding a method that is not `open`
@@ -349,9 +335,7 @@ public final class CompilerTest {
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`
-        rejects("result_init_q", "U0307", 9);                      // `?` in an `init`: it returns nothing
         rejects("result_nested_inject", "U0202", 4);               // `!!Int`: the success is itself a Result, so it is not wrapped twice
-        rejects("ctor_escape_uira", "U0223", 4);                    // a superclass's `init` cannot call an override: Uira stops it before any field is unset
         rejects("array_unit", "U0202", 2);
 
         // Programs of several files: each folder under multi/bad has an `expect` file with one `CODE file:line` per error, and the

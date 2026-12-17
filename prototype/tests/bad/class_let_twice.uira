@@ -1,8 +1,0 @@
-package bad
-class A {
-    x Int
-    init() {
-        self.x = 1
-        self.x = 2
-    }
-}

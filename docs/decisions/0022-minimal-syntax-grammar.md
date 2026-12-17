@@ -136,10 +136,11 @@ Not built here. Its rules are fixed by this ADR only where they affect parsing: 
   in a typed binding, an argument, a field or after `??` it is U0202, help `write Ok(...)`. A `Result` inside a `Result` is written `Ok(...)` too.
 - **Not done: the own `Error`.** `!T` is still `Result[T, Throwable]` and `Failure` a `RuntimeException`. The own `Error` (ADR 0023, section 1) changes the runtime ABI and the bound of `Result`, and a user class implements it through the Java-interface
   machinery that the removal of the Java boundary replaces; doing it first would be done twice. It comes right after that removal. The fixture `ok/errors` (a record that is an `Error`) stays pending until then.
-- **Still interim: `init`.** A class without a primary constructor can still write `init(...)` and `super(...)`; making it U0103 waits for the removal of the Java boundary, because about 50 tests of `init` rules
-  (field assignment, `self` escape, `super` order) pin the Java superclass cases that go away with it, and rewriting them first is wasted work. `bad/old_init` stays pending until then.
+- **`init` is U0103 (done after the removal of the first Java slice).** A class has only the primary constructor; `init(...)` and `super(...)` are gone, `: Super(args)` is the superclass call. The tests that only exercised the body of an `init`
+  (a `let` field assigned on some paths, `self` escaping, `super` not first, `return` or `?` in an `init`, two `init`s) were deleted with it: there is no constructor body to check. What a field initializer or a header argument can do with
+  `self` is still checked (U0223, `class_this_in_super`, `class_super_inherited_field`). Two diagnostics at one place and with one code are reported once (a primary-constructor parameter is also a field).
 - The whole corpus (`tests/`, `prototype/tests/`, `fixtures/uira/`) was rewritten to this syntax line by line, so error line numbers did not change. `make syntax` runs the fixtures the parser passes
-  (`tests/syntax/passing*.txt`): 7 of 9 programs and 17 of 18 rejections today.
+  (`tests/syntax/passing*.txt`): 9 of 10 programs and 18 of 18 rejections today.
 
 ## Plan
 

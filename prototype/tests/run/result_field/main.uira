@@ -5,7 +5,6 @@ import java.io.IOException
 class Holder {
     public first !Int = Ok(7)
     public var second Result[String, IOException] = Ok("init")
-    init() {}
 }
 
 main() {

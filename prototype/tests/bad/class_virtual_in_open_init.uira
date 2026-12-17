@@ -1,5 +1,0 @@
-package bad
-open class A {
-    init() { check() }
-    open check() -> Int { return 0 }
-}

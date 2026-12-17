@@ -1,9 +1,0 @@
-package bad
-class A {
-    var x Int
-    init() {
-        helper()
-        self.x = 1
-    }
-    helper() {}
-}

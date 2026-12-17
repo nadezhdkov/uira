@@ -9,14 +9,11 @@ interface Scored {
     label() -> ?String
 }
 
-open class Animal {
-    public var energy Int = 0
-    init(energy Int) { self.energy = energy }
+open class Animal(public var energy Int) {
     open sound() -> String { return "..." }
 }
 
-class Dog : Animal, Named, Scored {
-    init() { super(10) }
+class Dog : Animal(10), Named, Scored {
     override name() -> String { return "dog" }
     override sound() -> String { return "woof" }
     override score(bonus Int) -> Int { return energy + bonus }
@@ -27,13 +24,9 @@ open class Plain : Named {
     override open name() -> String { return "plain" }
 }
 
-class Cat : Plain {
-    init() {}
-}
+class Cat : Plain
 
-class Robot : Named {
-    id Int
-    init(id Int) { self.id = id }
+class Robot(id Int) : Named {
     override name() -> String { return "robot {id}" }
 }
 

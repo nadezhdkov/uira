@@ -1,6 +1,0 @@
-package bad
-class B {
-    init() {
-        super()
-    }
-}

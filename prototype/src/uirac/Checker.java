@@ -104,7 +104,7 @@ public final class Checker {
 
     public List<Diag> diags() { return diags; }
 
-    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x)) diags.add(x); }       // a field initializer is checked once per constructor
+    private void report(Diag d) { Diag x = d.withFile(unit.fileName()); if (!diags.contains(x) && diags.stream().noneMatch(o -> o.code().equals(x.code()) && o.line() == x.line() && o.col() == x.col())) diags.add(x); }       // a field initializer is checked once per constructor; a primary-constructor parameter is also a field: one error for one place
 
     /**
      * First pass over this file: its imports and the signatures of its functions. Every file is prepared before any body is checked,

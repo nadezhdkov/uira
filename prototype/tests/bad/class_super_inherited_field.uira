@@ -1,8 +1,4 @@
 package bad
-open class A {
-    public x Int = 1
-    init(n Int) {}
-}
-class B : A {
-    init() { super(self.x) }
-}
+open class A(public x Int = 1, n Int = 0)
+
+class B : A(self.x)

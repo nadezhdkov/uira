@@ -1,7 +1,0 @@
-package bad
-class A {
-    var x Int
-    init(c Bool) {
-        if c { self.x = 1 }
-    }
-}

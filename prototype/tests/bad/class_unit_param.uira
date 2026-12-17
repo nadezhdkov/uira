@@ -1,4 +1,2 @@
 package bad
-class A {
-    init(x Unit) {}
-}
+class A(x Unit)
