@@ -58,25 +58,6 @@ public final class JavaIndex implements AutoCloseable {
 
     public boolean isFinal(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.FINAL)).orElse(false); }
 
-    /** An enum, an annotation, a record or an interface: a class the program cannot extend. */
-    public boolean isSpecialKind(String internalName) {
-        return find(internalName).map(m -> m.flags().has(AccessFlag.ENUM) || m.flags().has(AccessFlag.ANNOTATION) || m.flags().has(AccessFlag.INTERFACE)
-                || m.superclass().map(x -> x.asInternalName().equals("java/lang/Record")).orElse(false)).orElse(false);
-    }
-
-    public Optional<String> superclassOf(String internalName) { return find(internalName).flatMap(m -> m.superclass().map(x -> x.asInternalName())); }
-
-    /** Does a subclass in another package have a constructor to call: a public or a protected one? */
-    public boolean hasSubclassConstructor(String internalName) {
-        return find(internalName).map(m -> m.methods().stream().anyMatch(mm -> mm.methodName().stringValue().equals("<init>")
-                && (mm.flags().has(AccessFlag.PUBLIC) || mm.flags().has(AccessFlag.PROTECTED)))).orElse(false);
-    }
-
-    /** The Java interfaces a class declares itself (not those of its superclasses). */
-    public List<String> directInterfaces(String internalName) {
-        return find(internalName).map(m -> m.interfaces().stream().map(x -> x.asInternalName()).toList()).orElse(List.of());
-    }
-
     public boolean isInterface(String internalName) { return find(internalName).map(m -> m.flags().has(AccessFlag.INTERFACE)).orElse(false); }
 
     public Optional<ClassModel> find(String internalName) {
@@ -135,83 +116,8 @@ public final class JavaIndex implements AutoCloseable {
         return seen.contains(b);
     }
 
-    /** Every interface `iface` extends, directly or not (not `iface` itself). */
-    public Set<String> superInterfaces(String iface) {
-        Set<String> out = new LinkedHashSet<>();
-        Deque<String> todo = new ArrayDeque<>(List.of(iface));
-        while (!todo.isEmpty()) {
-            Optional<ClassModel> m = find(todo.pop());
-            if (m.isEmpty()) continue;
-            for (var s : m.get().interfaces()) if (out.add(s.asInternalName())) todo.add(s.asInternalName());
-        }
-        return out;
-    }
-
-    /**
-     * A public instance method an interface declares (abstract or default), with the interface that declares it. `method` is null when the prototype
-     * cannot express it; `methodGeneric` when it has type parameters of its own (`<T> T get()`) or mentions its interface's (`T get()`);
-     * `ownTypeParams` only the first; `nestedVars` when a parameter or the result builds a type from the interface's type parameters (`List<T> items()`).
-     */
-    public record IfaceMethod(Method method, boolean isAbstract, boolean methodGeneric, String declaring, String name, String desc, boolean ownTypeParams, boolean nestedVars, boolean isFinal) {}
-
-    /**
-     * Every public instance method of the interface `iface` and of its superinterfaces, one entry per declaration (the same name and descriptor
-     * declared twice appears twice), without the `Object` methods an interface may redeclare (`equals`, `hashCode`, `toString`).
-     */
-    public List<IfaceMethod> interfaceMethods(String iface) {
-        List<IfaceMethod> out = new ArrayList<>();
-        Set<String> all = new LinkedHashSet<>(List.of(iface));
-        all.addAll(superInterfaces(iface));
-        for (String c : all) {
-            Optional<ClassModel> m = find(c);
-            if (m.isEmpty()) continue;
-            for (MethodModel mm : m.get().methods()) {
-                if (mm.flags().has(AccessFlag.STATIC) || !mm.flags().has(AccessFlag.PUBLIC) || mm.methodName().stringValue().startsWith("<")) continue;
-                String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
-                String key = name + desc;
-                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
-                List<String> tps = typeParams(m.get());          // the class's own type parameters: any mention, nested ones too (`List<T> items()`), makes the method generic
-                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
-                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
-                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
-                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
-                out.add(new IfaceMethod(describe(c, true, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested, false));
-            }
-        }
-        return out;
-    }
-
-    /**
-     * Every instance method a subclass in another package can override or must implement, declared by the class `cls` and its superclasses up to
-     * (not including) `Object`: public or protected, not static, not a constructor, one entry per declaration. The `Object` methods are left out.
-     */
-    public List<IfaceMethod> classMethods(String cls) {
-        List<IfaceMethod> out = new ArrayList<>();
-        for (String c = cls; c != null && !c.equals("java/lang/Object"); c = superclassOf(c).orElse(null)) {
-            Optional<ClassModel> m = find(c);
-            if (m.isEmpty()) break;
-            for (MethodModel mm : m.get().methods()) {
-                boolean vis = mm.flags().has(AccessFlag.PUBLIC) || mm.flags().has(AccessFlag.PROTECTED);
-                if (mm.flags().has(AccessFlag.STATIC) || !vis || mm.flags().has(AccessFlag.BRIDGE) || mm.methodName().stringValue().startsWith("<")) continue;
-                String name = mm.methodName().stringValue(), desc = mm.methodType().stringValue();
-                String key = name + desc;
-                if (key.equals("equals(Ljava/lang/Object;)Z") || key.equals("hashCode()I") || key.equals("toString()Ljava/lang/String;")) continue;
-                List<String> tps = typeParams(m.get());
-                Optional<MethodSignature> msg = mm.findAttribute(Attributes.signature()).map(a -> MethodSignature.parseFrom(a.signature().stringValue()));
-                boolean own = msg.map(ms -> !ms.typeParameters().isEmpty()).orElse(false);
-                boolean generic = own || msg.map(ms -> !tps.isEmpty() && (mentions(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> mentions(x, tps)))).orElse(false);
-                boolean nested = msg.map(ms -> !tps.isEmpty() && (nestedMention(ms.result(), tps) || ms.arguments().stream().anyMatch(x -> nestedMention(x, tps)))).orElse(false);
-                out.add(new IfaceMethod(describe(c, false, mm, m.get()), mm.flags().has(AccessFlag.ABSTRACT), generic, c, name, desc, own, nested, mm.flags().has(AccessFlag.FINAL)));
-            }
-        }
-        return out;
-    }
-
     /** Methods called `name` visible on `owner`: its own, then its superclasses and interfaces. */
-    public List<Method> methods(String owner, String name) { return methods(owner, name, false); }
-
-    /** As above; `protectedToo` also reads protected methods (the constructors a subclass calls with `super(...)`). */
-    public List<Method> methods(String owner, String name, boolean protectedToo) {
+    public List<Method> methods(String owner, String name) {
         List<Method> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Deque<String> todo = new ArrayDeque<>(List.of(owner));
@@ -222,7 +128,7 @@ public final class JavaIndex implements AutoCloseable {
             if (m.isEmpty()) continue;
             boolean iface = m.get().flags().has(AccessFlag.INTERFACE);
             for (MethodModel mm : m.get().methods()) {
-                if (!mm.methodName().stringValue().equals(name) || !(mm.flags().has(AccessFlag.PUBLIC) || protectedToo && mm.flags().has(AccessFlag.PROTECTED))) continue;
+                if (!mm.methodName().stringValue().equals(name) || !mm.flags().has(AccessFlag.PUBLIC)) continue;
                 if (iface && mm.flags().has(AccessFlag.STATIC) && !c.equals(owner)) continue;     // static interface methods are not inherited
                 Method jm = describe(c, iface, mm, m.get());
                 // The same method seen again through a supertype is an override, not another overload: the first (most specific) wins.
@@ -308,9 +214,6 @@ public final class JavaIndex implements AutoCloseable {
 
     /** How many type parameters the class declares (`Function<T, R>` is 2), 0 when it is not generic or not found. */
     public int typeParamCount(String cls) { return find(cls).map(m -> typeParams(m).size()).orElse(0); }
-
-    /** Does the signature build a type from the class's type parameters (`List<T>`, `T[]`), as opposed to being one (`T`) or not mentioning them? */
-    private static boolean nestedMention(Signature s, List<String> tps) { return !(s instanceof Signature.TypeVarSig) && mentions(s, tps); }
 
     /** Does the signature mention one of the class's type parameters anywhere inside it? */
     private static boolean mentions(Signature s, List<String> tps) {

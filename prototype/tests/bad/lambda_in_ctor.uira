@@ -1,0 +1,5 @@
+package bad
+import java.lang.Thread
+f() {
+    t := Thread({ -> println(1) })
+}

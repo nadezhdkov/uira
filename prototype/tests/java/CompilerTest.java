@@ -308,8 +308,12 @@ public final class CompilerTest {
         rejects("array_for_nullable", "U0202", 3);
         rejects("array_type_args", "U0202", 2);
         rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
-        rejects("lambda_alone", "U0202", 8);                       // a lambda has no type of its own
-        rejects("lambda_user_fn", "U0202", 8);                     // only Java methods take lambdas for now
+        rejects("lambda_alone", "U0901", 8);                       // there are no function types yet (ADR 0021)
+        rejects("lambda_user_fn", "U0901", 8);
+        rejects("lambda_in_ctor", "U0901", 4);                     // nor a Java functional interface to convert a lambda to
+        rejects("class_extend_java", "U0240", 3);                  // a class extends only Uira classes (ADR 0021)
+        rejects("class_implement_java_first", "U0240", 3);
+        rejects("class_implement_java", "U0240", 4);
         rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
         rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
         rejects("result_q_error_type", "U0303", 9);                // a `Throwable` error is not an `IOException`: no conversion
