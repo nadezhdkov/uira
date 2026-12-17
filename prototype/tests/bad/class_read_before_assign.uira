@@ -1,9 +1,0 @@
-package bad
-class A {
-    var x Int
-    var y Int
-    init() {
-        self.y = self.x
-        self.x = 1
-    }
-}

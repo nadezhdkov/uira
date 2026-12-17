@@ -1,7 +1,4 @@
 package bad
-open class A {
-    init(a Object) {}
-}
-class B : A {
-    init() { super(self) }
-}
+open class A(a Object)
+
+class B : A(self)

@@ -1,27 +1,19 @@
 package classes
 
-open class Animal {
-    public var energy Int = 0
-    name String
-    init(name String, energy Int) {
-        self.name = name
-        self.energy = energy
-    }
+open class Animal(name String, public var energy Int) {
     open eat(n Int) { energy = energy + n }
     open sound() -> String { return "..." }
     open describe() -> String { return "{name} says {sound()} with {energy}" }
 }
 
-class Dog : Animal {
+class Dog(name String) : Animal(name, 10) {
     var tricks Int = 0
-    init(name String) { super(name, 10) }
     override sound() -> String { return "woof" }
     learn() { tricks = tricks + 1 }
     tricksLearned() -> Int { return tricks }
 }
 
-class Cat : Animal {
-    init(name String) { super(name, 7) }
+class Cat(name String) : Animal(name, 7) {
     override sound() -> String { return "meow" }
 }
 
@@ -51,13 +43,8 @@ class Box {
     }
 }
 
-class Node {
-    public value Int
-    public var next ?Node
-    init(value Int) {
-        self.value = value
-        self.next = null
-    }
+class Node(public value Int) {
+    public var next ?Node = null
 }
 
 main() {
@@ -95,8 +82,8 @@ main() {
     println(UsesHelper().f())
     println(PrivSub().g())
     println(PrivSub().f())
-    println(TwoPaths(true).get())
-    println(TwoPaths(false).get())
+    println(TwoPaths(1).get())
+    println(TwoPaths(2).get())
 }
 
 private helper() -> Int { return 7 }
@@ -114,10 +101,6 @@ class PrivSub : PrivBase {
     f() -> Int { return 2 }
 }
 
-class TwoPaths {
-    x Int
-    init(b Bool) {
-        if b { x = 1 } else { x = 2 }
-    }
+class TwoPaths(x Int) {
     get() -> Int { return x }
 }

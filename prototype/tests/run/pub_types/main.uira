@@ -11,9 +11,7 @@ public interface Named {
 public open class Base : Named {
     override open name() -> String { return "base" }
 }
-public class Derived : Base {
-    init() {}
-}
+public class Derived : Base
 
 main() {
     println(Point(1, 2))

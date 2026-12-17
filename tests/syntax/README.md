@@ -4,7 +4,7 @@ Programs written in the minimal syntax of [ADR 0022](../../docs/decisions/0022-m
 [M1 corpus](../m1/README.md): `ok/<case>/` has `*.uira` and `expected.out`; `bad/<case>/` has `*.uira` and `expect` (one `CODE file:line` per line, exactly these errors).
 
 **Status:** `make syntax` checks that the cases are well formed, then runs the ones the parser passes (`passing.txt`, `passing-bad.txt`); the others are pending, not failing, and join the lists
-with the PR that implements them. Today (parser PR 3): 9 of 10 programs and 17 of 18 rejections. Pending: `errors` (a record that is an own `Error`: after the Java boundary is removed) and `bad/old_init` (when `init` goes with it). The expected outputs and error lines were written by hand from the ADR and checked against the parser;
+with the PR that implements them. Today: 9 of 10 programs and 18 of 18 rejections. Pending: `errors` (a record that is an own `Error`: after the Java boundary is removed). The expected outputs and error lines were written by hand from the ADR and checked against the parser;
 a change to a fixture is a change to the ADR.
 
 | Case | What it pins down |

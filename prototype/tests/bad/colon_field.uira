@@ -1,5 +1,4 @@
 package bad
 class Box {
     public var size: Int
-    init() { size = 0 }
 }

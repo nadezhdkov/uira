@@ -1,20 +1,17 @@
 // case: classes. Final by default, `open` to extend, interface implementation, explicit constructor, mutable fields, methods.
-// syntax: `init(...)` and `override` are provisional decisions of PR 9 (see the matrix), awaiting the owner.
+// syntax: the primary constructor and `override` (ADR 0022).
 package classes
 
 interface Named {
     name() -> String
 }
 
-open class Animal {
-    public var energy Int
-    init(energy Int) { self.energy = energy }
+open class Animal(public var energy Int) {
     open eat(n Int) { energy = energy + n }
     open sound() -> String { return "..." }
 }
 
-class Dog : Animal, Named {
-    init() { super(10) }
+class Dog : Animal(10), Named {
     override name() -> String { return "dog" }
     override sound() -> String { return "woof" }
 }

@@ -1,6 +1,0 @@
-package bad
-
-open class Base {
-    init() { announce() }
-    open announce() {}
-}

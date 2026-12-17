@@ -302,23 +302,17 @@ public final class Parser {
             }
             if (is("fn")) throw old(peek().pos, "`fn`", "write the method without a keyword: `name(a Int) -> Int { ... }`");
             if (is("let")) throw old(peek().pos, "`let`", "write the field as `name Type` (or `var name Type`)");
-            boolean method = peek().kind.equals("id") && toks.get(i + 1).text.equals("(") && (!is("init") || override) && !is("var");      // `override init()` is a Java method named init
+            boolean method = peek().kind.equals("id") && toks.get(i + 1).text.equals("(") && !is("var");
             if (openMember && !method) throw new ParseError(Diag.at("U0105", p, "`open` goes on a method that a subclass may override", "remove `open` here"));
             if (iface && openMember) throw new ParseError(Diag.at("U0105", p, "the methods of an interface are open already", "remove `open`"));
-            if (iface && !method) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`name(...) -> T`): fields and `init` are not supported in interfaces"));
+            if (iface && !method) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`name(...) -> T`): fields are not supported in interfaces"));
             if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
-            if (is("var") || !method && !is("init") && peek().kind.equals("id") && !RESERVED.contains(peek().text)) {
+            if (is("init") && toks.get(i + 1).text.equals("(")) throw old(peek().pos, "`init`", "put the parameters in the class header: `class Name(a Int, var b Int = 0) { ... }`; a field can have an initial value: `n Int = 5`");
+            if (is("var") || !method && peek().kind.equals("id") && !RESERVED.contains(peek().text)) {
                 boolean mutable = accept("var");
                 Tok fname = ident();
                 TypeRef t = typeOf(fname);
                 fields.add(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null));
-            } else if (is("init") && !override) {
-                i++;
-                expect("(");
-                List<Param> ps = new ArrayList<>();
-                while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
-                expect(")");
-                inits.add(new InitDecl(p, ps, block()));
             } else if (method) {
                 Tok mname = ident();
                 expect("(");
@@ -328,7 +322,7 @@ public final class Parser {
                 TypeRef ret = accept("->") ? type() : null;
                 if (iface && (is("{") || is("="))) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
                 methods.add(new MethodDecl(p, vis, override, openMember, mname.text, ps, ret, iface ? null : body(ret, mname.pos)));
-            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`name Type` or `var name Type`), `init` or a method in a class, found `" + peek().text + "`"));
+            } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`name Type` or `var name Type`) or a method in a class, found `" + peek().text + "`"));
         }
         if (hasBody) expect("}");
         if (cps != null || superArgs != null) {

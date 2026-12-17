@@ -1,8 +1,0 @@
-package bad
-class A {
-    x Int
-    init(b Bool) {
-        if b { x = 1 }
-        x = 2
-    }
-}

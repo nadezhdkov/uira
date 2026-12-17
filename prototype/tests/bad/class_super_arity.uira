@@ -1,7 +1,0 @@
-package bad
-open class A {
-    init(n Int) {}
-}
-class B : A {
-    init() { super() }
-}

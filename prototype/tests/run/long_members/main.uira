@@ -4,7 +4,6 @@ enum Sz { Small  Big }
 
 class Acc {
     public var count Int = 0
-    init() { }
     add(a Long, b Int, c Long) -> Long {
         r := a + b + c
         count = count + 1
