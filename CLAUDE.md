@@ -1,7 +1,8 @@
 # Uira
 
-A statically typed language for the JVM, for backend services. Today this repository is the design: `CHARTER.md`,
-`docs/`, `docs/decisions/` (ADRs). Code arrives with milestone M0 (`CHARTER.md`, section 5).
+A statically typed language for the JVM, for backend services. This repository holds the design (`CHARTER.md`, `docs/`,
+`docs/decisions/`) and a prototype compiler written in Java 25 (`prototype/`, `runtime/`, tests in `prototype/tests/` and
+`tests/`). Java interop is not a goal (ADR 0021).
 
 ## Rules
 
