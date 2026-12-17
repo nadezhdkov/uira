@@ -2,7 +2,7 @@ package bad
 import demo.gen.Handlers
 open class Base {
     init() { }
-    get() -> ?String { return null }
+    open get() -> ?String { return null }
 }
 class Child : Base, Handlers.Sure {
     init() { }

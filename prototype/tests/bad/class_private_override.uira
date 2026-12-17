@@ -1,6 +1,6 @@
 package bad
 open class A {
-    f() -> Int { return 1 }
+    open f() -> Int { return 1 }
 }
 class B : A {
     private override f() -> Int { return 2 }

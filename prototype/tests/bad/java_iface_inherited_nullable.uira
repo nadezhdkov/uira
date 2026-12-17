@@ -2,7 +2,7 @@ package bad
 import demo.gen.Handlers
 open class Base {
     init() { }
-    label() -> ?String { return null }
+    open label() -> ?String { return null }
 }
 class Child : Base, Handlers.Promising {
     init() { }

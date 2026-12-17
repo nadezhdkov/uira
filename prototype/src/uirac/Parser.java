@@ -324,33 +324,49 @@ public final class Parser {
         boolean open = !iface && accept("open");
         Tok kw = iface ? expect("interface") : expect("class");
         Tok name = ident();
-        String superName = null; Pos superPos = null;
+        String superName = null; Pos superPos = null; List<Expr> superArgs = null;
         List<Ref> ifaces = new ArrayList<>();
+        List<CtorParam> cps = null;                                  // the primary constructor: `class A(name String, var energy Int = 100)`
+        if (!iface && is("(") && peek().pos.line() == lastLine()) {
+            i++;
+            cps = new ArrayList<>();
+            while (!is(")")) { cps.add(ctorParam()); if (!accept(",")) break; }
+            expect(")");
+            boolean seenDefault = false;
+            for (CtorParam c : cps) {
+                if (c.def() != null) seenDefault = true;
+                else if (seenDefault) throw new ParseError(Diag.at("U0101", c.pos(), "`" + c.name() + "` follows a parameter with a default and has none", "the parameters with a default come last"));
+            }
+        }
         if (accept(":")) {
             if (iface) throw new ParseError(Diag.at("U0901", peek().pos, "an interface extending interfaces is not supported yet"));
             Tok s = dottedIdent(); superName = s.text; superPos = s.pos;
+            if (is("(") && peek().pos.line() == lastLine()) { i++; superArgs = args(); }          // `: Animal(name, 100)`: the superclass and the arguments of its constructor
             while (accept(",")) { Tok n = dottedIdent(); ifaces.add(new Ref(n.pos, n.text)); }
         }
-        expect("{");
         List<FieldDecl> fields = new ArrayList<>();
         List<InitDecl> inits = new ArrayList<>();
         List<MethodDecl> methods = new ArrayList<>();
-        while (!is("}")) {
+        boolean hasBody = is("{");
+        if (hasBody || iface) expect("{");
+        while (hasBody && !is("}")) {
             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
             List<Annot> as = annots();
             Pos p = peek().pos;
-            String vis = ""; boolean override = false;
-            while (is("pub") || is("public") || is("private") || is("override")) {
+            String vis = ""; boolean override = false, openMember = false;
+            while (is("pub") || is("public") || is("private") || is("override") || is("open")) {
                 String m = toks.get(i).text;
                 if (m.equals("pub")) throw old(peek().pos, "`pub`", "write `public`");
                 Pos mp = peek().pos;
                 i++;
                 if (is(":") && !m.equals("override")) throw new ParseError(Diag.at("U0105", mp, "a visibility section (`" + m + ":`) is not part of the syntax", "write `" + m + "` on each declaration (ADR 0022)"));
-                if (m.equals("override")) override = true; else vis = m.equals("public") ? "pub" : m;
+                if (m.equals("override")) override = true; else if (m.equals("open")) openMember = true; else vis = m.equals("public") ? "pub" : m;
             }
             if (is("fn")) throw old(peek().pos, "`fn`", "write the method without a keyword: `name(a Int) -> Int { ... }`");
             if (is("let")) throw old(peek().pos, "`let`", "write the field as `name Type` (or `var name Type`)");
             boolean method = peek().kind.equals("id") && toks.get(i + 1).text.equals("(") && (!is("init") || override) && !is("var");      // `override init()` is a Java method named init
+            if (openMember && !method) throw new ParseError(Diag.at("U0105", p, "`open` goes on a method that a subclass may override", "remove `open` here"));
+            if (iface && openMember) throw new ParseError(Diag.at("U0105", p, "the methods of an interface are open already", "remove `open`"));
             if (iface && !method) throw new ParseError(Diag.at("U0901", peek().pos, "an interface has only methods (`name(...) -> T`): fields and `init` are not supported in interfaces"));
             if (iface && !vis.isEmpty() || iface && override) throw new ParseError(Diag.at("U0901", p, "an interface method is public and has no modifier"));
             if (is("var") || !method && !is("init") && peek().kind.equals("id") && !RESERVED.contains(peek().text)) {
@@ -373,11 +389,54 @@ public final class Parser {
                 expect(")");
                 TypeRef ret = accept("->") ? type() : null;
                 if (iface && (is("{") || is("="))) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
-                methods.add(noted(new MethodDecl(p, vis, override, mname.text, ps, ret, iface ? null : body(ret, mname.pos)), as));
+                methods.add(noted(new MethodDecl(p, vis, override, openMember, mname.text, ps, ret, iface ? null : body(ret, mname.pos)), as));
             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`name Type` or `var name Type`), `init` or a method in a class, found `" + peek().text + "`"));
         }
-        expect("}");
+        if (hasBody) expect("}");
+        if (cps != null || superArgs != null) {
+            if (!inits.isEmpty()) throw new ParseError(Diag.at("U0101", inits.get(0).pos(), "a class with a primary constructor has no `init`", "put the parameters in the class header: `class " + name.text + "(a Int)`"));
+            primaryConstructor(kw.pos, cps == null ? List.of() : cps, superArgs, fields, inits);
+        }
         return new ClassDecl(kw.pos, name.text, open, superName, superPos, fields, inits, methods, iface, ifaces);
+    }
+
+    /** A parameter of the primary constructor: `[public] [var] name Type [= default]`; it is a field, private unless `public`. */
+    private record CtorParam(Pos pos, boolean pub, boolean var, String name, TypeRef type, Expr def) {}
+
+    private CtorParam ctorParam() {
+        boolean pub = false, var = false;
+        Pos p = peek().pos;
+        while (is("pub") || is("public") || is("private") || is("var")) {
+            String m = toks.get(i++).text;
+            if (m.equals("pub")) throw old(toks.get(i - 1).pos, "`pub`", "write `public`");
+            if (m.equals("public")) pub = true; else if (m.equals("var")) var = true;
+        }
+        Tok n = ident();
+        TypeRef t = typeOf(n);
+        return new CtorParam(n.pos, pub, var, n.text, t, accept("=") ? expr() : null);
+    }
+
+    /**
+     * The primary constructor is read as what the checker already knows: each parameter is a field (before the fields of the body), and `init` declarations
+     * assign them, after the `super(...)` call of the header. A parameter with a default adds one `init` for each shorter list of arguments (ADR 0022).
+     */
+    private void primaryConstructor(Pos at, List<CtorParam> cps, List<Expr> superArgs, List<FieldDecl> fields, List<InitDecl> inits) {
+        List<FieldDecl> own = new ArrayList<>();
+        for (CtorParam c : cps) own.add(new FieldDecl(c.pos(), c.pub(), c.var(), c.name(), c.type(), null));
+        fields.addAll(0, own);
+        int first = cps.size();
+        while (first > 0 && cps.get(first - 1).def() != null) first--;
+        for (int k = cps.size(); k >= first; k--) {
+            List<Param> ps = new ArrayList<>();
+            List<Stmt> body = new ArrayList<>();
+            if (superArgs != null) body.add(new SuperCall(at, superArgs));
+            for (int q = 0; q < cps.size(); q++) {
+                CtorParam c = cps.get(q);
+                if (q < k) ps.add(new Param(c.pos(), c.name(), c.type()));
+                body.add(new AssignMember(c.pos(), new Name(c.pos(), "this"), c.name(), q < k ? new Name(c.pos(), c.name()) : c.def()));
+            }
+            inits.add(new InitDecl(at, ps, body));
+        }
     }
 
     private EnumDecl enumDecl() {
@@ -428,14 +487,11 @@ public final class Parser {
         Expr scrutinee;
         try { scrutinee = expr(); } finally { lambdaBan--; }
         expect("{");
+        if (peek().kind.equals("int") || peek().kind.equals("long") || peek().kind.equals("str") || is("true") || is("false") || is("-")) return whenValues(kw, scrutinee);
         List<Arm> arms = new ArrayList<>();
         while (!is("}")) {
             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
             Pos p = peek().pos;
-            if (peek().kind.equals("int") || peek().kind.equals("long") || peek().kind.equals("str") || is("true") || is("false") || is("-")) {
-                if (toks.get(i + 1).text.equals("=>")) throw old(toks.get(i + 1).pos, "`=>`", "an arm is written `pattern -> value`");
-                throw new ParseError(Diag.at("U0901", p, "a `when` on a number, a string or a `Bool` is not supported yet", "`when` takes an enum value, a `Result` or a `?T`; use `if` for the rest (ADR 0022, a later change)"));
-            }
             Tok first = ident();
             Pattern pat;
             if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
@@ -462,6 +518,40 @@ public final class Parser {
         }
         expect("}");
         return new Match(kw.pos, scrutinee, arms);
+    }
+
+    /** A subject that can be read again for every arm: a name, a field of a name, or a literal. */
+    private static boolean simpleSubject(Expr e) {
+        return e instanceof Name || e instanceof IntLit || e instanceof LongLit || e instanceof StrLit || e instanceof BoolLit
+                || e instanceof Member m && simpleSubject(m.recv());
+    }
+
+    /** `when x { 200 -> a  "no" -> b  _ -> c }`: arms are literals (`Int`, `Long`, `String`, `Bool`); read as `if x == 200 { a } else ...`. The subject is a name, so it is read once per arm without a side effect. */
+    private Expr whenValues(Tok kw, Expr subject) {
+        if (!simpleSubject(subject)) throw new ParseError(Diag.at("U0901", subject.pos(), "a `when` on numbers or strings takes a name as its subject", "bind it first: `value := ...`, then `when value { ... }`"));
+        List<Expr> conds = new ArrayList<>(), vals = new ArrayList<>();
+        Expr rest = null;
+        while (!is("}")) {
+            if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
+            Pos p = peek().pos;
+            boolean wildcard = is("_") && toks.get(i + 1).text.equals("->");
+            Expr lit = null;
+            if (wildcard) i++;
+            else {
+                lit = unary();
+                if (!(lit instanceof IntLit || lit instanceof LongLit || lit instanceof StrLit || lit instanceof BoolLit))
+                    throw new ParseError(Diag.at("U0101", p, "a pattern of this `when` is a literal or `_`"));
+            }
+            arrow();
+            Expr v = expr();
+            if (rest != null) throw new ParseError(Diag.at("U0211", p, "unreachable arm: an earlier `_` covers everything"));
+            if (wildcard) rest = v; else { conds.add(new Bin(p, "==", subject, lit)); vals.add(v); }
+        }
+        expect("}");
+        if (rest == null) throw new ParseError(Diag.at("U0212", kw.pos, "a `when` on numbers or strings needs a `_` arm", "add `_ -> value` as the last arm"));
+        Expr out = rest;
+        for (int k = conds.size() - 1; k >= 0; k--) out = new IfExpr(conds.get(k).pos(), conds.get(k), vals.get(k), out);
+        return out;
     }
 
     /** The `->` of a `when` arm; the `=>` of the old `match` is one clear error. */

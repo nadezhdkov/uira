@@ -1,5 +1,7 @@
 bindings
+classes
 control_flow
 functions
 records_enums_when
 visibility
+when_values

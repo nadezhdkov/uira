@@ -119,20 +119,24 @@ Not built here. Its rules are fixed by this ADR only where they affect parsing: 
 
 ## As implemented
 
-**Parser PR 1 (2026-12-16)**, the prototype now reads the grammar of sections 1 to 3, 6 and 8, with these interim differences, each removed by a later PR:
+**Parser PRs 1 and 2 (2026-12-16)**, the prototype now reads the grammar of sections 1 to 3, 6 and 8, with these interim differences, each removed by a later PR:
 
-- **Classes still use `init` and a body-only header** (`class A : B { ... }`): the primary constructor, defaults, `open` / `override` rules and the public default are PR 2. A visibility written `public`
-  is read as before `pub`; **no modifier still means module-internal**, not public (ADR 0004's default), so no program changed meaning in PR 1. A method called `init` needs `override`.
-- **`when` takes an enum value, a `Result` or a `?T`**; on a number, a string or a `Bool` it is U0901. `when { cond -> v ... _ -> v }` works (read as nested `if` expressions; `_` is required, U0212).
-  `Ok`/`Err`/`some`/`none` without a prefix are PR 3; the prototype still writes absence as `null` and `Result.Ok(x)`.
+- **`when` takes an enum value, a `Result` or a `?T`**, or literals (`Int`, `Long`, `String`, `Bool`) when its subject is a name or a field of a name (a call is U0901: bind it first). `when { cond -> v ... _ -> v }` works too.
+  Both literal forms are read as nested `if` expressions, and `_` is required (U0212). `Ok`/`Err`/`some`/`none` without a prefix are PR 3; the prototype still writes absence as `null` and `Result.Ok(x)`.
 - **The old grammar gives U0103** for `fn`, `let`, `match`, `=>`, `pub` and `this`; a visibility section is U0105; a function declared in a body is U0104; `x: Int` is still U0101.
 - **`self` is the receiver** (the checker still calls it `this` internally); `this` is U0103. `+=`, `-=`, `*=`, `/=` and `%=` are read as `x = x + v`.
 - The reserved words are not usable as names: `none`, `self`, `class`... (a field named `class` became `Class` in one test). `Double` literals, `Long` record components and `?.` do not exist in the prototype, so the fixtures use `Int` and `Long` values.
+- **Classes (PR 2).** The primary constructor works: parameters are fields (private unless `public`, `var` for mutable), a trailing parameter may have a default, `: Super(args)` is the superclass call, a class may have no body
+  (`class Empty`). It is read as the `init` the checker already knows (one per shorter list of arguments), so `A(1)` and `A()` follow the old rules (U0216, U0224). A class with a primary constructor and an `init` is U0101.
+  `open` goes on a method; overriding a Uira method that is not `open` is **U0227**; an interface requirement needs no `override` (U0225 is only for a superclass method). The old `iface_missing_override` test was
+  removed for that reason. No modifier means public for everything (only `private` ever changed what the compiler does). In the corpus, every method of an `open class` was marked `open`, which keeps the old behaviour.
+- **Still interim: `init`.** A class without a primary constructor can still write `init(...)` and `super(...)`; making it U0103 waits for the removal of the Java boundary, because about 50 tests of `init` rules
+  (field assignment, `self` escape, `super` order) pin the Java superclass cases that go away with it, and rewriting them first is wasted work. `bad/old_init` stays pending until then.
 - The whole corpus (`tests/`, `prototype/tests/`, `fixtures/uira/`) was rewritten to this syntax line by line, so error line numbers did not change. `make syntax` runs the fixtures the parser passes
-  (`tests/syntax/passing*.txt`): 5 of 9 programs and 15 of 18 rejections today.
+  (`tests/syntax/passing*.txt`): 7 of 9 programs and 17 of 18 rejections today.
 
 ## Plan
 
 1. This PR: the ADR, the translated proposal, the fixtures and `make syntax` (checks that the fixtures are well formed; nothing is compiled).
-2. Parser and checker migrated to this grammar, in several PRs, fixtures first: **PR 1 done** (syntax of functions, bindings, `when`, `self`; corpus rewritten); PR 2 classes and visibility (primary constructor, public default, `open`/`override`, `when` on values); PR 3 errors (`Ok`/`Err` prelude, `Error`, narrow injection); then the removal of the Java boundary.
+2. Parser and checker migrated to this grammar, in several PRs, fixtures first: **PR 1 done** (syntax of functions, bindings, `when`, `self`; corpus rewritten); **PR 2 done** (primary constructor, defaults, `open` methods, public default, `when` on values; `init` stays until the Java boundary goes); PR 3 errors (`Ok`/`Err` prelude, `Error`, narrow injection); then the removal of the Java boundary.
 3. The formatter, after the parser.

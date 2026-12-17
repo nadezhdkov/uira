@@ -1,5 +1,5 @@
 package bad
 open class A {
     init() { check() }
-    check() -> Int { return 0 }
+    open check() -> Int { return 0 }
 }

@@ -1,0 +1,6 @@
+package bad
+f() -> Int { return 1 }
+g() -> String = when f() {
+    1 -> "a"
+    _ -> "b"
+}

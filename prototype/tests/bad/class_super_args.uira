@@ -1,0 +1,3 @@
+package bad
+open class A(x Int)
+class B : A()
