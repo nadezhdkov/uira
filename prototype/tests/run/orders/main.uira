@@ -1,0 +1,44 @@
+package orders
+
+record Order(id Int, customer String)
+
+record NotFound(id Int) : Error {
+    message() -> String = "no order {id}"
+    cause() -> ?Error = none
+}
+
+enum Lookup {
+    Found(order Order)
+    Missing
+}
+
+parse(raw String) -> !Int {
+    if raw == "1" { return 1 }
+    if raw == "2" { return 2 }
+    if raw == "9" { return 9 }
+    return fail("not a number: {raw}")
+}
+
+find(id Int) -> Result[Lookup, NotFound] = when id {
+    1 -> Ok(Lookup.Found(Order(1, "Ana")))
+    2 -> Ok(Lookup.Missing)
+    _ -> Err(NotFound(id))
+}
+
+describe(raw String) -> !String {
+    id := parse(raw)?
+    lookup := find(id)?
+    return when lookup {
+        Lookup.Found(o) -> Ok("found {o.customer}")
+        Lookup.Missing  -> Ok("missing")
+    }
+}
+
+main() {
+    for raw in ["1", "2", "9", "x"] {
+        when describe(raw) {
+            Ok(text) -> println(text)
+            Err(e)   -> println(e.message())
+        }
+    }
+}
