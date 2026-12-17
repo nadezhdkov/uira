@@ -1,0 +1,6 @@
+package bad
+record Item(name String)
+f() {
+    xs := MutList[Item]()
+    xs.sort()
+}

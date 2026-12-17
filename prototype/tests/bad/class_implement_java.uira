@@ -1,4 +1,0 @@
-package bad
-import java.lang.Comparable
-interface I {}
-class C : I, Comparable {}

@@ -12,13 +12,6 @@ enum Lookup {
     Missing
 }
 
-parse(raw String) -> !Int {
-    if raw == "1" { return 1 }
-    if raw == "2" { return 2 }
-    if raw == "9" { return 9 }
-    return fail("not a number: {raw}")
-}
-
 find(id Int) -> Result[Lookup, NotFound] = when id {
     1 -> Ok(Lookup.Found(Order(1, "Ana")))
     2 -> Ok(Lookup.Missing)
@@ -26,7 +19,7 @@ find(id Int) -> Result[Lookup, NotFound] = when id {
 }
 
 describe(raw String) -> !String {
-    id := parse(raw)?
+    id := Int.parse(raw)?
     lookup := find(id)?
     return when lookup {
         Lookup.Found(o) -> Ok("found {o.customer}")

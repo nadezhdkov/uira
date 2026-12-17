@@ -1,6 +1,4 @@
 package bad
-import java.lang.Throwable
-
-f() -> Result[Int, Throwable] {
-    return 1
+class Oops {}
+f(r Result[Int, Oops]) {
 }

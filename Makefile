@@ -56,40 +56,39 @@ m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and t
 roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 and check what it rejects (M0 task 5)
 	@rm -rf $(RT) && mkdir -p $(RT)/compiler $(RT)/rt $(RT)/out $(RT)/test
 	$(JAVA25)/javac -Xlint:all -d $(RT)/compiler prototype/src/uirac/*.java
-	cp prototype/src/uirac/java.base.stub $(RT)/compiler/uirac/
 	$(JAVAC) --release 21 -d $(RT)/rt runtime/src/uira/rt/*.java
 	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
 	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
 	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt
-	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests tests/syntax/ok
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test CompilerTest prototype/tests tests/syntax/ok
 	mkdir -p $(RT)/multi
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/calls
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/multi prototype/tests/multi/ok/private_shadow
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/multi prototype/tests/multi/ok/calls
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/multi prototype/tests/multi/ok/private_shadow
 	$(JAVAC) --release 21 -cp $(RT)/multi:$(RT)/rt -d $(RT)/test prototype/tests/java/MultiCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/multi:$(RT)/rt MultiCaller
 	mkdir -p $(RT)/records
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/records prototype/tests/multi/ok/records
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/records prototype/tests/multi/ok/records
 	$(JAVAC) --release 21 -cp $(RT)/records:$(RT)/rt -d $(RT)/test prototype/tests/java/RecordCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/records:$(RT)/rt RecordCaller
 	mkdir -p $(RT)/enums
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/enums prototype/tests/multi/ok/enums
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/enums prototype/tests/multi/ok/enums
 	$(JAVAC) --release 21 -cp $(RT)/enums:$(RT)/rt -d $(RT)/test prototype/tests/java/EnumCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/enums:$(RT)/rt EnumCaller
 	mkdir -p $(RT)/classes
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/classes prototype/tests/multi/ok/classes
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/classes prototype/tests/multi/ok/classes
 	$(JAVAC) --release 21 -cp $(RT)/classes:$(RT)/rt -d $(RT)/test prototype/tests/java/ClassCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/classes:$(RT)/rt ClassCaller
 	mkdir -p $(RT)/results
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) -d $(RT)/results prototype/tests/multi/ok/results
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main -d $(RT)/results prototype/tests/multi/ok/results
 	$(JAVAC) --release 21 -cp $(RT)/results:$(RT)/rt -d $(RT)/test prototype/tests/java/ResultCaller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/results:$(RT)/rt ResultCaller
 	@echo '--- the command line'
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/hello | diff - tests/m1/ok/hello/expected.out
-	$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch 2>/dev/null; test $$? -eq 1
+	$(JAVA25)/java -cp $(RT)/compiler uirac.Main check tests/m1/ok/hello
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check tests/m1/bad/type_mismatch 2>/dev/null; test $$? -eq 1
 	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) --rt $(RT)/rt tests/m1/ok/panic_div_zero >/dev/null 2>&1; test $$? -eq 1
 	@env -u UIRA_RT $(JAVA25)/java -cp $(RT)/compiler uirac.Main run --jdk $(JDK21) tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --cp 2>/dev/null; test $$? -eq 2
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) --bogus tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/bad/type_mismatch tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
-	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --jdk $(JDK21) tests/m1/ok/hello -- x 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --cp 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check --bogus tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check tests/m1/bad/type_mismatch tests/m1/ok/hello 2>/dev/null; test $$? -eq 2
+	@$(JAVA25)/java -cp $(RT)/compiler uirac.Main check tests/m1/ok/hello -- x 2>/dev/null; test $$? -eq 2

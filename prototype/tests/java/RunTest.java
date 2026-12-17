@@ -28,7 +28,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, false); } finally { System.setErr(oldErr); }
         if (code != 0) { that(false, label + ": does not compile:\n" + cerr); return; }
         String entryPkg;
         Path mainFile;
@@ -59,7 +59,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, false); } finally { System.setErr(oldErr); }
         try {
         List<String> got = new ArrayList<>();
         var m = java.util.regex.Pattern.compile("(?m)^(\\S+?):(\\d+):\\d+: error\\[(U\\d+)\\]").matcher(cerr.toString());

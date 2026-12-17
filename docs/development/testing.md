@@ -40,7 +40,7 @@ Compiles `fixtures/java-lib` (a hostile Java library), `fixtures/abi-ref` (the A
 
 `Check.that` and `Check.throwsA` are **acceptance checks** (what Uira must do). `Check.control` shows that Java really is hostile in that way, so a
 nearby acceptance check is not vacuous; it never counts as proof about Uira. These fixtures are frozen: Java interop is not a goal
-([ADR 0021](../decisions/0021-leave-java-interop.md)), and they go away when the JDK reader does.
+([ADR 0021](../decisions/0021-leave-java-interop.md)), and the compiler no longer reads Java: they stay as the record of the ABI of ADR 0002 until a pull request removes them.
 
 ## Continuous integration
 

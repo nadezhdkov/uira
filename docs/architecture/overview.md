@@ -8,7 +8,7 @@ Uira turns `.uira` source into JVM class files directly: no Java source in betwe
 ```text
 source ──parser──▶ AST ──checker──▶ typed IR ──verifier──▶ emitter ──▶ class files ──▶ jar
                           ▲
-              prelude (`Error`) and the JDK image (temporary)
+              prelude (`Error`) and the `Core` table
 ```
 
 | Stage | What it does |
@@ -20,7 +20,7 @@ source ──parser──▶ AST ──checker──▶ typed IR ──verifier�
 | IR verifier | Checks the invariants the emitter relies on. A violation is U0999, a compiler bug, never emitted bytes. |
 | Emitter | IR to class files (Java 21 target) with the JDK's own class-file API, following [ADR 0002](../decisions/0002-jvm-target-and-abi.md). |
 | Runtime | `uira-runtime`: `Result`, `Error`, `Failure`, `Panic`, `Boundary`, `Unit`, marker annotations. No dependencies. |
-| JDK reader (temporary) | Reads the target JDK's class files so that `String`, lists and the `Mut*` collections work. [ADR 0021](../decisions/0021-leave-java-interop.md) removes it when the runtime has its own types. |
+| Core table | A closed table in the compiler of `String`, the boxes and the collections behind `[T]`, `MutList`, `MutMap` and `MutSet`, with the members a program may call. The compiler reads no JDK class ([ADR 0021](../decisions/0021-leave-java-interop.md)); own types replace the table in M3. |
 | Tooling | `uirac build`, `check` and `run` only. A `uira` command, a formatter and a language server are not started. |
 
 ## What is fixed already

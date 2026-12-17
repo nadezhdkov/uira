@@ -1,0 +1,10 @@
+41 is 42 after one
+-7 is -6 after one
++5 is 6 after one
+not an Int, 0 chars: 14
+not an Int, 3 chars: 17
+not an Int, 2 chars: 16
+2147483646 is 2147483647 after one
+not an Int, 10 chars: 24
+not an Int, 1 chars: 15
+9

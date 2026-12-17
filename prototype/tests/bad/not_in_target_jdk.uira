@@ -1,4 +1,0 @@
-package bad
-f() -> Int {
-    return Math.powExact(2, 3)
-}

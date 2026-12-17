@@ -1,6 +1,6 @@
 # Error codes
 
-**Status: the M0 prototype compiler produces U0101 to U0105, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0227, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0240, U0301 to U0309, U0401 to U0404, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
+**Status: the M0 prototype compiler produces U0101 to U0105, U0201 to U0204, U0206, U0207, U0208, U0210, U0211, U0212, U0214, U0215, U0216, U0217, U0219, U0218, U0220, U0221, U0222, U0223, U0224, U0225, U0226, U0227, U0228, U0229, U0230, U0231, U0232, U0233, U0234, U0235, U0236, U0237, U0238, U0239, U0240, U0301 to U0309, U0501 to U0503 and U0901; the checker proper comes with M1.** Every error has a code, a span and, when possible, a `help` line. Codes are
 never reused. The compiler never crashes on bad input: a feature it does not support yet is an error that names the milestone.
 
 | Range | Area |
@@ -12,16 +12,16 @@ never reused. The compiler never crashes on bad input: a feature it does not sup
 | `U05xx` | Files, packages, modules and visibility |
 | `U09xx` | Not supported yet (names the milestone) |
 
-The codes below are produced by the M0 prototype compiler (`prototype/`); the rest are reserved from the design (U0401 to U0403 are already produced by the stub prototype):
+The codes below are produced by the M0 prototype compiler (`prototype/`); the rest are reserved from the design. U0401 to U0404 are retired (ADR 0021): the compiler reads no Java class and no stub, and the codes are not reused:
 
 | Code | Meaning |
 | ---- | ------- |
 | U0301 | `?T` used where `T` is required |
 | U0302 | `Result[T, E]` where `E` is not an `Error` (a JDK exception is not one) |
 | U0303 | `?` where the error type is not a subtype of the function's |
-| U0401 | Two stubs disagree about a place, a stub disagrees with a Java annotation (unless the stub says `override`), or one Java member is annotated both non-null and nullable; the last two are reported where the member is called or the field read ([ADR 0008](../decisions/0008-stubs.md)) |
-| U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
-| U0403 | Syntax error in a stub file |
+| U0401 | **Retired** (ADR 0021): it reported stubs, Java annotations or Java classes, which the compiler no longer reads |
+| U0402 | **Retired** (ADR 0021): it reported stubs, Java annotations or Java classes, which the compiler no longer reads |
+| U0403 | **Retired** (ADR 0021): it reported stubs, Java annotations or Java classes, which the compiler no longer reads |
 | U0101 | Unexpected character or token (parser) |
 | U0102 | A bad literal: unknown escape, unterminated string, integer that does not fit `Int` |
 | U0103 | Syntax of the previous grammar (`fn`, `let`, `match`, `=>`, `pub`, `this`; `init` follows with the primary constructor): the `help` line writes the new form ([ADR 0022](../decisions/0022-minimal-syntax-grammar.md)) |
@@ -34,7 +34,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0205 | (unused: merged into U0207; codes are never reused) |
 | U0206 | Name already defined in this scope |
 | U0207 | Two declarations of the same name in one package, in one file or two |
-| U0208 | An import names nothing: no function of the program and no class on the classpath |
+| U0208 | An import names nothing: no function or type of the program. A Java class cannot be imported (ADR 0021) |
 | U0210 | A function can end without returning its value |
 | U0211 | Unreachable code |
 | U0212 | A `match` does not cover every variant of its enum and has no `_` arm |
@@ -49,8 +49,8 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0307 | `?` on something that is not a `Result`, or in a function that does not return one |
 | U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit; `fail("text")` where the error type is not `Error` itself |
 | U0309 | retired: it belonged to `try[E]`, removed on 2026-12-16 |
-| U0404 | A Java class cannot be read, or is not on the classpath |
-| U0240 | A class or a record names a type that is not a Uira class or interface after `:` (a Java class or interface); a class extends Uira classes and implements Uira interfaces only (ADR 0021) |
+| U0404 | **Retired** (ADR 0021): it reported stubs, Java annotations or Java classes, which the compiler no longer reads |
+| U0240 | A class or a record names a type after `:` that is not a Uira class or interface (a record or an enum): a class extends Uira classes and implements Uira interfaces only (ADR 0021). A Java class is U0208 (import) or U0201 (unknown name) |
 | U0239 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
 | U0238 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |
 | U0237 | retired: it belonged to annotations, removed on 2026-12-16 (ADR 0021); `@Name` is U0103 |

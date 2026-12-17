@@ -1,6 +1,0 @@
-package bad
-main() {
-    a := MutMap[String, String]()
-    b := MutMap[String, Long]()
-    b.putAll(a)
-}

@@ -1,6 +1,6 @@
 package collections
 
-import java.util.Collections
+
 
 record Item(name String, price Int)
 
@@ -19,7 +19,7 @@ main() {
     names.add("carol")
     names.add("alice")
     names.add("bob")
-    Collections.sort(names)
+    names.sort()
     println(names)
     println("{names.size()} {names.contains("bob")} {names.contains("zed")}")
     println(firstOr(names, "none"))
