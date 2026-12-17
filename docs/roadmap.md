@@ -6,8 +6,8 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | --- | ------- | ------ |
 | M0 | The first milestone: an interop experiment, then the compiler's language | done (Java 25, [ADR 0010](decisions/0010-compiler-language.md)) |
 | M1 | Executable core | gate passes (item 15); several syntax choices still wait for the owner, see the changelogs |
-| M2 | Close the boundary | **closed as built** by [ADR 0021](decisions/0021-leave-java-interop.md) (proposed): items 17 to 23 are done and frozen, item 24 dropped; was in progress: plan and gate (`make m2`) in [the M2 plan](#m2-plan); items 20 to 24 cut to the sound subset by [ADR 0015](decisions/0015-independent-language.md) |
-| M3 | Uira core | not started; first the new syntax ([proposals](proposals/README.md), [ADR 0022](decisions/0022-minimal-syntax-grammar.md) proposed, fixtures in `tests/syntax/`) and removing the Java boundary: generics, nested `match`, inference, own collections, `uira` CLI, formatter |
+| M2 | Close the boundary | **closed as built** by [ADR 0021](decisions/0021-leave-java-interop.md) (accepted): items 17 to 23 are done and frozen, item 24 dropped; was in progress: plan and gate (`make m2`) in [the M2 plan](#m2-plan); items 20 to 24 cut to the sound subset by [ADR 0015](decisions/0015-independent-language.md) |
+| M3 | Uira core | not started; first the new syntax ([proposals](proposals/README.md), [ADR 0022](decisions/0022-minimal-syntax-grammar.md) accepted, fixtures in `tests/syntax/`) and removing the Java boundary: generics, nested `match`, inference, own collections, `uira` CLI, formatter |
 | M4 | Runtime and standard library | not started: IO, text, time, JSON, scopes, tasks, channels |
 | M5 | Distribution | not started: packages, published JARs, editor support |
 | M6 | v1.0 | not started |

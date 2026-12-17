@@ -12,12 +12,12 @@ does is in [prototype/README.md](../prototype/README.md).
 | 1 | Purpose, guarantees, limitations | written: [01-purpose.md](01-purpose.md) |
 | 2 | A tour in one service | written: [02-tour.md](02-tour.md) |
 | 3 | Installation and first project | to write; today: `make roundtrip` and the [README](../README.md) |
-| 4 | Files, packages, modules, visibility | proposed: ADR 0004, ADR 0022 (public by default); implemented in the prototype |
+| 4 | Files, packages, modules, visibility | ADR 0004 (provisional), ADR 0022 (accepted: public by default); implemented in the prototype |
 | 5 | Bindings, expressions, control flow | to write |
 | 6 | Numbers, strings, Unicode | proposed: ADR 0005 |
 | 7 | Functions, arguments, returns | to write |
 | 8 | Nullability and patterns | proposed: ADR 0001 |
-| 9 | Results, recovery, panics | proposed: ADR 0003, ADR 0023 (own `Error`); implemented in the prototype |
+| 9 | Results, recovery, panics | ADR 0003 (amended), ADR 0023 (accepted: own `Error`); implemented in the prototype |
 | 10 | Records, enums, matching | to write; records, enums and `when` run today, see the [tour](02-tour.md) |
 | 11 | Collections and mutation | ADR 0006 (JDK views) is replaced by own collections, see the [proposals](proposals/README.md) |
 | 12 | Classes, interfaces, initialization | ADR 0022 (primary constructors, `open`, `override`); implemented in the prototype |

@@ -1,6 +1,7 @@
 # 0001: Guarantees at the Java boundary
 
 Status: proposed (agreed in rounds 2-5; details marked TODO are for M0).
+Its Java parts (nullness of Java values, Java exceptions, the boundary checks) are **superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17); its exceptions part is amended by [ADR 0023](0023-errors-as-values.md). The rest (a `T` is never null, absence is `?T`) stands.
 
 ## Context
 Java is full of null and unchecked exceptions. The language promises that `T` is never null in our code.

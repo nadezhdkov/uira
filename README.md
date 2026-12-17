@@ -31,7 +31,7 @@ not a goal ([ADR 0021](docs/decisions/0021-leave-java-interop.md)).
 > **A prototype compiler exists, and the language is not ready.** It reads the syntax below, checks it and writes JVM
 > class files, but there is no standard library, no concurrency, no formatter and no `uira` command yet. The design
 > is in the [charter](CHARTER.md) and the [decisions](docs/decisions/), the [roadmap](docs/roadmap.md) says what comes
-> next, and the decisions of the owner that are still marked *proposed* are noted as such.
+> next, and every page says whether a decision is accepted, proposed or provisional.
 
 ## The promise
 
@@ -106,9 +106,9 @@ More in the syntax [fixtures](tests/syntax/README.md) and in the [grammar](docs/
 | Piece | State |
 | ----- | ----- |
 | Charter, decisions, documentation structure | written (drafts; decisions are marked proposed, provisional or accepted) |
-| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | decided by the owner, still marked proposed; the Java boundary is being removed from the compiler |
-| The minimal syntax ([ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md)): functions without a keyword, `:=`, `when`, public by default, primary constructors | decided by the owner, still marked proposed; the parser reads it, fixtures in [`tests/syntax/`](tests/syntax/README.md) (`make syntax`) |
-| Errors as values with an own `Error` ([ADR 0023](docs/decisions/0023-errors-as-values.md)) | decided by the owner, still marked proposed; implemented in the prototype |
+| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | accepted; the Java boundary is being removed from the compiler |
+| The minimal syntax ([ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md)): functions without a keyword, `:=`, `when`, public by default, primary constructors | accepted; the parser reads it, fixtures in [`tests/syntax/`](tests/syntax/README.md) (`make syntax`) |
+| Errors as values with an own `Error` ([ADR 0023](docs/decisions/0023-errors-as-values.md)) | accepted; implemented in the prototype |
 | Prototype compiler in Java 25: parser, checker, typed IR, verifier, JVM class files ([`prototype/`](prototype/README.md)) | works for the subset above: `Int`, `Long`, `Bool`, `String`, `?T`, records, enums with data, classes and interfaces, `when`, `!T`, lists; `make roundtrip` |
 | Runtime jar without dependencies ([`runtime/`](runtime/README.md)) | small: `Result`, `Error`, `Failure`, checks, `Panic` |
 | JDK-backed collections (`MutList`, `MutMap`, `MutSet`) | work, and are to be replaced by own collections (M3) |

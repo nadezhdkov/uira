@@ -3,6 +3,7 @@
 Status: proposed, **not frozen**. The format is implemented as a prototype checker (`fixtures/stubs/StubReader.java`) and
 tested by `StubTest` (42 checks, M0 task 3). The compiler will read the same format from class files instead of by
 reflection. A review by Codex (round 10) found the gaps listed under "Not frozen"; what could be fixed now is in the text.
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17): Java interop is not a goal, `--stub` is gone. Kept as the record of what was learned.
 
 ## Context
 

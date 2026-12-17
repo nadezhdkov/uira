@@ -1,6 +1,6 @@
 # 0013: Declaration syntax: `name Type`, `->` results, `:` for supertypes
 
-Status: **accepted** by the owner on 2026-12-08; the declaration syntax is replaced by [ADR 0022](0022-minimal-syntax-grammar.md) once that is accepted (the name-then-type rule stays). Input: round 34 with Codex (`rounds/34-*`) and a file of side-by-side
+Status: **accepted** by the owner on 2026-12-08; the declaration syntax is **replaced by [ADR 0022](0022-minimal-syntax-grammar.md)** (accepted 2026-12-17; the name-then-type rule stays). Input: round 34 with Codex (`rounds/34-*`) and a file of side-by-side
 examples the owner compared (styles A to D: `name: Type`, `name Type`, `Type name`, and a hybrid).
 
 ## Decision

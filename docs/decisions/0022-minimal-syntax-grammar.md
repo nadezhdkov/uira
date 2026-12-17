@@ -1,8 +1,8 @@
 # 0022: The grammar of the minimal syntax
 
-Status: **proposed** (2026-12-16). Every choice below was answered by the owner on 2026-12-16 or is taken from the owner's
-[Minimal Syntax proposal](../proposals/minimal-syntax.md); none is implemented. This ADR is the contract for the parser migration (ADR 0021, plan step 3):
-the accepted and rejected programs are in [`tests/syntax/`](../../tests/syntax/README.md) and are written **before** the parser changes.
+Status: **accepted** (owner, 2026-12-17). Every choice below was answered by the owner on 2026-12-16 or is taken from the owner's
+[Minimal Syntax proposal](../proposals/minimal-syntax.md). It was the contract for the parser migration (ADR 0021, plan step 3), which is done: see "As implemented" below for what the prototype reads and what it still differs in.
+The accepted and rejected programs are in [`tests/syntax/`](../../tests/syntax/README.md) and were written **before** the parser changed.
 It replaces the declaration syntax of [ADR 0013](0013-declaration-syntax.md) (`fn`, `let`, `match`, `=>`, `pub`, `init`, `this`) and the visibility
 spelling of [ADR 0004](0004-visibility.md); the error model is [ADR 0023](0023-errors-as-values.md).
 

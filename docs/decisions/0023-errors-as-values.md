@@ -1,8 +1,8 @@
 # 0023: Errors are values of an own `Error` type; `Result`, `Ok` and `Err` are library
 
-Status: **proposed** (2026-12-16). Confirmed by the owner: `!T` stays, `try[E]` is removed (done, ADR 0003), the error type is an own `Error`, not `Throwable`, success
+Status: **accepted** (owner, 2026-12-17). Confirmed by the owner on 2026-12-16: `!T` stays, `try[E]` is removed (done, ADR 0003), the error type is an own `Error`, not `Throwable`, success
 injection is narrow and `?` does not convert errors. This ADR amends [ADR 0003](0003-results-and-success-injection.md) and the exceptions part of
-[ADR 0001](0001-boundary-guarantees.md) once accepted. The syntax in the examples is illustrative until ADR 0022 (grammar).
+[ADR 0001](0001-boundary-guarantees.md). The syntax of the examples is the grammar of [ADR 0022](0022-minimal-syntax-grammar.md). Sections 1 to 4, 6 and 7 are implemented (see "As implemented").
 
 ## Context
 
