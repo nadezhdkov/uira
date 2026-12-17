@@ -1,4 +1,4 @@
 package bad
-fn f(x: Int) -> Int {
+f(x: Int) -> Int {
     return x
 }

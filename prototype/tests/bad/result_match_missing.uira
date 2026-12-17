@@ -3,10 +3,10 @@ package bad
 import java.io.IOException
 import demo.gen.Boxes
 
-fn h() -> !Int { return 1 }
+h() -> !Int { return 1 }
 
-fn f() -> Int {
-    return match h() {
-        Result.Ok(v) => v
+f() -> Int {
+    return when h() {
+        Result.Ok(v) -> v
     }
 }

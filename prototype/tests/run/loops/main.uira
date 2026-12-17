@@ -1,6 +1,6 @@
 package loops
 
-fn sumTo(n Int) -> Int {
+sumTo(n Int) -> Int {
     var total = 0
     var i = 1
     while i <= n {
@@ -10,7 +10,7 @@ fn sumTo(n Int) -> Int {
     return total
 }
 
-fn firstSquareOver(limit Int) -> Int {
+firstSquareOver(limit Int) -> Int {
     var i = 0
     while true {
         if i * i > limit { return i }
@@ -18,7 +18,7 @@ fn firstSquareOver(limit Int) -> Int {
     }
 }
 
-fn find(limit Int) -> Int {
+find(limit Int) -> Int {
     var found = -1
     for i in 0..limit {
         if i * i == 49 {
@@ -29,7 +29,7 @@ fn find(limit Int) -> Int {
     return found
 }
 
-fn main() {
+main() {
     println(sumTo(10))
     println(sumTo(0))
     println(firstSquareOver(50))

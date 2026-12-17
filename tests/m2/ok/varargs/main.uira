@@ -3,7 +3,7 @@ package varargs
 
 import fx.Hostile
 
-fn main() {
+main() {
     println(Hostile.varargsLength())
     println(Hostile.varargsLength("a"))
     println(Hostile.varargsLength("a", "b", "c"))

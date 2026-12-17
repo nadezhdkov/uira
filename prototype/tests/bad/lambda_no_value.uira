@@ -2,8 +2,8 @@ package bad
 
 import demo.gen.Handlers
 
-fn show(x Int) { println(x) }
+show(x Int) { println(x) }
 
-fn f() {
+f() {
     Handlers.fold({ a, b -> println(a) }, 1, 2)
 }

@@ -1,7 +1,7 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 class C : I {
-    override fn m() -> String { return "x" }
+    override m() -> String { return "x" }
 }

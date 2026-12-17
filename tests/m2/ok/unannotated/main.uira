@@ -3,7 +3,7 @@ package unannotated
 
 import fx.NullReturns
 
-fn main() {
+main() {
     println(NullReturns.unannotated() ?? "default")
     println(NullReturns.declaredNullable() ?? "declared")
     println(NullReturns.orDefault(null))

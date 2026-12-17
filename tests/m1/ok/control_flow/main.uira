@@ -2,13 +2,13 @@
 // syntax: `for i in a..b` (b exclusive) is proposed; PR 6 freezes it.
 package control_flow
 
-fn sign(n Int) -> Int {
+sign(n Int) -> Int {
     if n < 0 { return -1 }
     if n > 0 { return 1 }
     return 0
 }
 
-fn firstOver(limit Int) -> Int {
+firstOver(limit Int) -> Int {
     var i = 0
     while true {
         if i * i > limit { return i }
@@ -16,7 +16,7 @@ fn firstOver(limit Int) -> Int {
     }
 }
 
-fn main() {
+main() {
     println("{sign(-5)} {sign(0)} {sign(9)}")
     var total = 0
     for i in 0..10 {

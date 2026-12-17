@@ -9,4 +9,4 @@ import demo.ann.Rep
 import demo.ann.TypeUse
 import demo.ann.Wide
 @Tag(value = "a{1}")
-fn f() {}
+f() {}

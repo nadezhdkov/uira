@@ -1,21 +1,21 @@
 package pub_types
 
-pub record Point(x Int, y Int)
-pub enum Color {
+public record Point(x Int, y Int)
+public enum Color {
     Red
     Green
 }
-pub interface Named {
-    fn name() -> String
+public interface Named {
+    name() -> String
 }
-pub open class Base : Named {
-    override fn name() -> String { return "base" }
+public open class Base : Named {
+    override name() -> String { return "base" }
 }
-pub class Derived : Base {
+public class Derived : Base {
     init() {}
 }
 
-fn main() {
+main() {
     println(Point(1, 2))
     println(Color.Green)
     println(Derived().name())

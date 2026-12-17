@@ -4,19 +4,19 @@ import shop.Item
 import shop.Order
 import shop.total
 
-pub fn make() -> Item {
+public make() -> Item {
     return Item("pen", 3, null)
 }
 
-pub fn order() -> Order {
+public order() -> Order {
     return Order(make(), 2)
 }
 
-pub fn price() -> Int {
+public price() -> Int {
     return total(make())
 }
 
-fn main() {
+main() {
     println(order())
     println(price())
 }

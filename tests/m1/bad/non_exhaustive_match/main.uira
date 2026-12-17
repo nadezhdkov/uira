@@ -1,8 +1,8 @@
 package bad
 enum Color { Red  Green  Blue }
-fn name(c Color) -> String {
-    match c {
-        Color.Red   => "r"
-        Color.Green => "g"
+name(c Color) -> String {
+    when c {
+        Color.Red   -> "r"
+        Color.Green -> "g"
     }
 }

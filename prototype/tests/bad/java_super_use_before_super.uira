@@ -3,7 +3,7 @@ package bad
 import demo.gen.Widget
 
 class A : Widget {
-    let n Int
+    n Int
     init() {
         super("{n}")
         n = 1

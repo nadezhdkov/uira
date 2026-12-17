@@ -2,7 +2,7 @@ package record_named_print
 
 record print(x Int)
 
-fn main() {
+main() {
     println(print(7))
     println(7)
 }

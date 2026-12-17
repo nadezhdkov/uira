@@ -1,6 +1,6 @@
 package int_ops
 
-fn main() {
+main() {
     println(7 / 2)
     println(-7 / 2)
     println(7 % 3)
@@ -14,7 +14,7 @@ fn main() {
     println(2 + 3 * 4)
     println((2 + 3) * 4)
     println(10 - 4 - 3)
-    let x = 5
+    x := 5
     println(-x)
     println(- -x)
 }

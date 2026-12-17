@@ -1,13 +1,13 @@
 package result_coalesce
 
-fn pick(m MutMap[String, !Int], key String) -> !Int {
+pick(m MutMap[String, !Int], key String) -> !Int {
     return m.get(key) ?? 1
 }
 
-fn main() {
-    let m = MutMap[String, !Int]()
-    match pick(m, "x") {
-        Result.Ok(v) => println("fallback {v}")
-        Result.Err(e) => println("err")
+main() {
+    m := MutMap[String, !Int]()
+    when pick(m, "x") {
+        Result.Ok(v) -> println("fallback {v}")
+        Result.Err(e) -> println("err")
     }
 }

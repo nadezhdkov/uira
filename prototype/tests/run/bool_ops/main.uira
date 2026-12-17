@@ -1,16 +1,16 @@
 package bool_ops
 
-fn t(s String) -> Bool {
+t(s String) -> Bool {
     print(s)
     return true
 }
 
-fn f(s String) -> Bool {
+f(s String) -> Bool {
     print(s)
     return false
 }
 
-fn main() {
+main() {
     println(!true)
     println(!false)
     println(t("a") && f("b"))
@@ -19,7 +19,7 @@ fn main() {
     println(f("g") || t("h"))
     println(true || false && false)
     println(!f("i") && !f("j"))
-    let ok = 1 < 2 && 2 < 3
+    ok := 1 < 2 && 2 < 3
     println(ok)
     if f("k") || t("l") { println("then") } else { println("else") }
     if t("m") && f("n") { println("then") } else { println("else") }

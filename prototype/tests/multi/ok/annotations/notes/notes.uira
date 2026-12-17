@@ -16,7 +16,7 @@ record Point(@Tag("x") x Int, @OnlyField y Int, @OnlyParam z Int)
 @OnlyType
 open class Service {
     @Tag("field") @OnlyField
-    pub var count Int = 0
+    public var count Int = 0
 
     @Tag("init")
     init(@Tag("p") @OnlyParam label String) {
@@ -26,19 +26,19 @@ open class Service {
     @Tag(value = "method", on = false)
     @Gone
     @Deprecated
-    fn run(@Tag("arg") n Int, @Invisible plain Int) -> Int { return n + plain + count }
+    run(@Tag("arg") n Int, @Invisible plain Int) -> Int { return n + plain + count }
 }
 
 @Tag("iface")
 @demo.ann.Outer.Inner("nested")
 interface Job {
     @Tag("abstract")
-    fn go(@Tag("job-arg") n Int) -> Int
+    go(@Tag("job-arg") n Int) -> Int
 }
 
 @Tag("function")
 @java.lang.Deprecated(since = "1", forRemoval = true)
-pub fn helper(@Tag("fn-arg") a Int) -> Int { return a }
+public helper(@Tag("fn-arg") a Int) -> Int { return a }
 
-pub fn make() -> Service { return Service("hi") }
-pub fn point() -> Point { return Point(1, 2, 3) }
+public make() -> Service { return Service("hi") }
+public point() -> Point { return Point(1, 2, 3) }

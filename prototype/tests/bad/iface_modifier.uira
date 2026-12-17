@@ -1,4 +1,4 @@
 package bad
 interface I {
-    private fn m()
+    private m()
 }

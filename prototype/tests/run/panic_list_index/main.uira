@@ -1,7 +1,7 @@
 package panic_list_index
 
-fn main() {
-    let xs = ["a", "b"]
+main() {
+    xs := ["a", "b"]
     println(xs.get(1))
     println(xs.get(2))
 }

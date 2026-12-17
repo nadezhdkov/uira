@@ -8,4 +8,4 @@ import demo.ann.Required
 import demo.ann.Rep
 import demo.ann.TypeUse
 import demo.ann.Wide
-fn f(@OnlyField a Int) {}
+f(@OnlyField a Int) {}

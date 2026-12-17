@@ -1,25 +1,25 @@
 // case: optionals. ?T, `??`, narrowing by `if x == null`, `some`/`none` patterns, `.expect()` (ADR 0001).
 package optionals
 
-fn describe(s ?String) -> String {
+describe(s ?String) -> String {
     if s == null { return "nothing" }
     return "got {s}"                 // narrowed to String here
 }
 
-fn firstWord(text String) -> ?String {
-    let i = text.indexOf(" ")
+firstWord(text String) -> ?String {
+    i := text.indexOf(" ")
     if i < 0 { return null }
     return text.substring(0, i)
 }
 
-fn main() {
+main() {
     println(describe(null))
     println(describe("x"))
     println(firstWord("hello world") ?? "-")
     println(firstWord("single") ?? "-")
-    match firstWord("a b") {
-        some(w) => println("word {w}")
-        none    => println("no word")
+    when firstWord("a b") {
+        some(w) -> println("word {w}")
+        none    -> println("no word")
     }
     println(firstWord("p q").expect("has a space"))
 }

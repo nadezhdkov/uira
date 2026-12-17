@@ -3,9 +3,9 @@ package bad
 import java.io.IOException
 import demo.gen.Boxes
 
-fn h() -> !Int { return 1 }
+h() -> !Int { return 1 }
 
-fn f() -> Result[Int, IOException] {
-    let y = h()?
+f() -> Result[Int, IOException] {
+    y := h()?
     return y
 }

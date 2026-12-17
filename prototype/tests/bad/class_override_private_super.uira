@@ -1,7 +1,7 @@
 package bad
 open class A {
-    private fn f() -> Int { return 1 }
+    private f() -> Int { return 1 }
 }
 class B : A {
-    override fn f() -> Int { return 2 }
+    override f() -> Int { return 2 }
 }

@@ -5,11 +5,11 @@ main() {
     name := "Rick"
     limit Int = 10
     var counter = 0
-    var balance Double = 100.0
+    var balance Long = 100L
     var later Int
     later = 5
     counter += 1
     counter += 2
-    balance -= 10.5
+    balance -= 10L
     println("{name} {limit} {counter} {balance} {later}")
 }

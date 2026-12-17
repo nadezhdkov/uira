@@ -1,6 +1,6 @@
 package panic_long_add
 
-fn main() {
-    let x = 9223372036854775807L
+main() {
+    x := 9223372036854775807L
     println(x + 1L)
 }

@@ -1,6 +1,6 @@
 package panic_long_mul
 
-fn main() {
-    let x = 4294967296L
+main() {
+    x := 4294967296L
     println(x * x)
 }

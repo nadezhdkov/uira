@@ -1,4 +1,4 @@
 package bad
 interface I {
-    fn toString() -> String
+    toString() -> String
 }

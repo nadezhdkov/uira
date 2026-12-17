@@ -2,7 +2,7 @@ package util
 
 import model.Item
 
-pub fn total(items [Item]) -> Int {
+public total(items [Item]) -> Int {
     var sum = 0
     for it in items { sum = sum + it.price }
     return sum

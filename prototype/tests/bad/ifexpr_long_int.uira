@@ -1,5 +1,5 @@
 package bad
-fn f(b Bool) -> Long {
+f(b Bool) -> Long {
     return if b { 1L } else { 2 }
 }
-fn main() {}
+main() {}

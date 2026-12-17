@@ -3,22 +3,22 @@ package subclass
 import demo.gen.Widget
 import java.io.Serializable
 
-pub class Late : Widget {
+public class Late : Widget {
     var title String = "unset"
-    pub init() {
+    public init() {
         super("late")
         title = "set"
     }
-    override fn render() -> String { return title }
+    override render() -> String { return title }
 }
 
-pub fn make() -> Late { return Late() }
+public make() -> Late { return Late() }
 
 // Java's deserialization builds an object without running any constructor: a field it leaves unset is never read as a value.
-pub class Saved : Serializable {
-    let name String
-    pub init(n String) { name = n }
-    pub fn describe() -> String { return "saved {name}" }
+public class Saved : Serializable {
+    name String
+    public init(n String) { name = n }
+    public describe() -> String { return "saved {name}" }
 }
 
-pub fn saved() -> Saved { return Saved("ok") }
+public saved() -> Saved { return Saved("ok") }

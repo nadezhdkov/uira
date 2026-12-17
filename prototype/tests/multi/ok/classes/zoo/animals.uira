@@ -1,29 +1,29 @@
 package zoo
 
 interface Named {
-    fn title() -> String
-    fn rename(to String) -> ?String
+    title() -> String
+    rename(to String) -> ?String
 }
 
 open class Animal {
-    pub var energy Int = 0
-    pub let name String
-    pub var nick ?String = null
+    public var energy Int = 0
+    public name String
+    public var nick ?String = null
     init(name String, energy Int) {
-        this.name = name
-        this.energy = energy
+        self.name = name
+        self.energy = energy
     }
-    fn sound() -> String { return "..." }
-    fn describe() -> String { return "{name} says {sound()}" }
+    sound() -> String { return "..." }
+    describe() -> String { return "{name} says {sound()}" }
 }
 
 class Dog : Animal {
     init(name String) { super(name, 10) }
-    override fn sound() -> String { return "woof" }
+    override sound() -> String { return "woof" }
 }
 
 class Pet : Animal, Named {
     init() { super("pet", 1) }
-    override fn title() -> String { return "Pet" }
-    override fn rename(to String) -> ?String { return null }
+    override title() -> String { return "Pet" }
+    override rename(to String) -> ?String { return null }
 }

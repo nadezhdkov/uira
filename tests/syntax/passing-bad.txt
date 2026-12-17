@@ -1,0 +1,15 @@
+local_function
+old_arrow
+old_colon_type
+old_fn
+old_let
+old_match
+old_pub
+old_this
+private_other_file
+reassign_immutable
+return_value_without_arrow
+shadowing
+unit_body_with_value
+visibility_section
+when_not_exhaustive

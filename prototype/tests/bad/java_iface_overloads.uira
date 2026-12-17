@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Over {
     init() { }
-    override fn f(s String) -> String { return s }
+    override f(s String) -> String { return s }
 }

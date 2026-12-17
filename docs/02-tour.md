@@ -16,31 +16,31 @@ enum Lookup {
     Invalid(reason String)
 }
 
-fn find(db Db, raw String) -> !Lookup {
-    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
-    let order = db.find(id)                           // Java returns Order or null, so db.find gives ?Order
-    match order {
-        some(o) => Lookup.Found(o)                    // the enclosing tail match receives success injection
-        none    => Lookup.Missing
+find(db Db, raw String) -> !Lookup {
+    id := raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    order := db.find(id)                           // Java returns Order or null, so db.find gives ?Order
+    when order {
+        some(o) -> Lookup.Found(o)                    // the enclosing tail `when` receives success injection
+        none    -> Lookup.Missing
     }
 }
 
 @Route("GET", r"/orders/{id}")
-pub fn getOrder(req Request, db Db) -> !Response {
-    let lookup = find(db, req.param("id") ?? "")?
-    match lookup {
-        Lookup.Found(o)       => Response.json(200, o)
-        Lookup.Missing        => Response.json(404, "not found")
-        Lookup.Invalid(why)   => Response.json(400, why)
+public getOrder(req Request, db Db) -> !Response {
+    lookup := find(db, req.param("id") ?? "")?
+    when lookup {
+        Lookup.Found(o)       -> Response.json(200, o)
+        Lookup.Missing        -> Response.json(404, "not found")
+        Lookup.Invalid(why)   -> Response.json(400, why)
     }
 }
 ```
 
-- `let` binds once; `var` can change. A newline ends a complete statement, except inside parentheses or brackets or
+- `:=` binds once; `var` can change. A newline ends a complete statement, except inside parentheses or brackets or
   after a continuation token; there are no semicolons.
 - `{raw}` inside a string interpolates; `r"..."` is raw, so route templates keep their braces.
 - `?` returns early with the error; `??` falls back, and its right side runs only if needed.
 - `db.find` is assumed to return a nullable `Order` (a Java fixture or stub says so). `Route`, `Request` and `Response`
   are placeholders for a web framework's types. `@Route` alone does not make the static method discoverable: the
   framework needs an adapter, or the handler lives in a class. Success injection is provisional (ADR 0003).
-- A `match` over an enum must cover every variant.
+- A `when` over an enum must cover every variant.

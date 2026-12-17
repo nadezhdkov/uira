@@ -1,4 +1,4 @@
 package p
-fn f( -> Int {
+f( -> Int {
     return 1
 }

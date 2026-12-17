@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Handler {
     init() { }
-    fn handle(input String) -> String { return input }
+    handle(input String) -> String { return input }
 }

@@ -1,5 +1,5 @@
 package bad
-fn main() {
-    let x = 1
+main() {
+    x := 1
     for x in [1, 2] { println(x) }
 }

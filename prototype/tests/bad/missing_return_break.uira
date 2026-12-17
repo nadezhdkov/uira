@@ -1,4 +1,4 @@
 package bad
-fn f() -> Int {
+f() -> Int {
     while true { break }
 }

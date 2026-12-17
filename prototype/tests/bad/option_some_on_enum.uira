@@ -1,9 +1,9 @@
 package bad
 enum E { A  B }
-fn f(s E) -> Int {
-    return match s {
-        some(x) => 1
-        _ => 0
+f(s E) -> Int {
+    return when s {
+        some(x) -> 1
+        _ -> 0
     }
 }
-fn main() {}
+main() {}

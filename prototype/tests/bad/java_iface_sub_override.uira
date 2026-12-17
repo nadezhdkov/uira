@@ -2,9 +2,9 @@ package bad
 import demo.gen.Handlers
 open class Base {
     init() { }
-    fn get() -> ?String { return null }
+    get() -> ?String { return null }
 }
 class Child : Base, Handlers.Sure {
     init() { }
-    override fn get() -> ?String { return null }
+    override get() -> ?String { return null }
 }

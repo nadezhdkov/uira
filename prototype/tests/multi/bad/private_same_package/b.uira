@@ -1,4 +1,4 @@
 package one
-fn f() -> Int {
+f() -> Int {
     return secret()
 }

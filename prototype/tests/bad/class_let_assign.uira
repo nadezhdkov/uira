@@ -1,7 +1,7 @@
 package bad
 class A {
-    pub let x Int = 0
+    public x Int = 0
 }
-fn f(a A) {
+f(a A) {
     a.x = 1
 }

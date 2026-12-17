@@ -32,8 +32,11 @@ bytecode: ## Emit the probe classes with ASM and the JDK 25 Class-File API and v
 	$(JAVA) -Xverify:all -cp $(BC)/tools:$(BC)/rt Verify $(BC)/cfa Class-File-API
 	$(JAVA25)/java -cp $(BC)/tools25:$(ASM) MergeProbe
 
-syntax: ## Check that the grammar fixtures of ADR 0022 are well formed (nothing is compiled: the parser migration comes later)
+syntax: roundtrip ## The syntax corpus of ADR 0022: its shape, then the cases the parser already passes (tests/syntax/passing*.txt)
 	@tests/m1/check.sh tests/syntax
+	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest corpus $(JDK21) tests/syntax $(RT)/rt $(RT)/lib.jar ""
+	@ok=$$(ls tests/syntax/ok | wc -l); okpass=$$(grep -c . tests/syntax/passing.txt); bad=$$(ls tests/syntax/bad | wc -l); badpass=$$(grep -c . tests/syntax/passing-bad.txt); \
+	echo "syntax: $$okpass/$$ok programs and $$badpass/$$bad rejections pass; the rest wait for the next parser PRs"
 
 corpus: ## Check that the M1 acceptance corpus is well formed (it does not compile anything yet)
 	@tests/m1/check.sh
@@ -61,7 +64,7 @@ roundtrip: ## Compile a .uira with the prototype compiler, call it from Java 21 
 	$(JAVA25)/javac -cp $(RT)/compiler -d $(RT)/test prototype/tests/java/CompilerTest.java prototype/tests/java/IrVerifierTest.java prototype/tests/java/RunTest.java
 	$(JAVA25)/java -ea -cp $(RT)/compiler:$(RT)/test IrVerifierTest
 	$(JAVA25)/java -cp $(RT)/compiler:$(RT)/test RunTest $(JDK21) prototype/tests tests/m1 $(RT)/rt $(RT)/lib.jar
-	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests
+	$(JAVA25)/java -Dlib=$(RT)/lib.jar -cp $(RT)/compiler:$(RT)/test CompilerTest $(JDK21) prototype/tests tests/syntax/ok
 	$(JAVA25)/java -cp $(RT)/compiler uirac.Main --jdk $(JDK21) --cp $(RT)/lib.jar --stub prototype/tests/stubs/jdk.stub --stub prototype/tests/stubs/lib.stub -d $(RT)/out prototype/tests/ok/greetings.uira
 	$(JAVAC) --release 21 -cp $(RT)/out:$(RT)/rt:$(RT)/lib.jar -d $(RT)/test prototype/tests/java/Caller.java
 	$(JAVA) -Xverify:all -cp $(RT)/test:$(RT)/out:$(RT)/rt:$(RT)/lib.jar Caller

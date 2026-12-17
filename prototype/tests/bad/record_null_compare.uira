@@ -1,5 +1,5 @@
 package bad
 record P(x Int)
-fn f(p P) -> Bool {
+f(p P) -> Bool {
     return p == null
 }

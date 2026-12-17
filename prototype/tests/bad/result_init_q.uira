@@ -2,10 +2,10 @@ package bad
 
 import java.io.IOException
 
-fn r() -> !Int { return 1 }
+r() -> !Int { return 1 }
 
 class C {
     init() {
-        let x = r()?
+        x := r()?
     }
 }

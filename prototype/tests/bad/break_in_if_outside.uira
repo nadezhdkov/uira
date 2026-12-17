@@ -1,4 +1,4 @@
 package bad
-fn f(c Bool) {
+f(c Bool) {
     if c { break }
 }

@@ -1,8 +1,8 @@
 package bad
-fn f(s ?String) -> Int {
-    return match s {
-        some(x) => 1
-        none => "zero"
+f(s ?String) -> Int {
+    return when s {
+        some(x) -> 1
+        none -> "zero"
     }
 }
-fn main() {}
+main() {}

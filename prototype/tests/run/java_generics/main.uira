@@ -4,19 +4,19 @@ import demo.gen.Generic
 import demo.gen.FieldC
 
 // Java generic signatures are typed collections; public fields are read; contracts on type paths refine the elements.
-fn main() {
-    let names = Generic.names()                // MutList[String] (the stub says the list itself is non-null)
+main() {
+    names := Generic.names()                // MutList[String] (the stub says the list itself is non-null)
     for n in names { print("{n} ") }
     println("")
     names.add("caio")
     println(Generic.count(names))
-    let groups = Generic.groups()
+    groups := Generic.groups()
     if groups != null {
-        let odd = groups.get("odd")
+        odd := groups.get("odd")
         if odd != null { for x in odd { print("{x + 1} ") } }
         println("")
     }
-    let maybe = Generic.maybeNames()
+    maybe := Generic.maybeNames()
     if maybe != null { for m in maybe { print("{m ?? "none"} ") } }
     println("")
     println(Generic.label ?? "no label")
@@ -29,6 +29,6 @@ fn main() {
     var items = Generic.items()               // ?Iterable[String]
     items = ["x", "y"]                       // a read-only `[String]` is an `Iterable[String]`
     println(Generic.joinAll(items))           // narrowed to `Iterable[String]` by the assignment
-    let g = Generic.make()                    // the stub says non-null
+    g := Generic.make()                    // the stub says non-null
     println("{g.size} {g.name ?? "?"}")
 }

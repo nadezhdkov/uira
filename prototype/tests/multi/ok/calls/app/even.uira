@@ -1,7 +1,7 @@
 package app
 
 // Mutual recursion across two files of one package, with no import between them.
-pub fn even(n Int) -> Bool {
+public even(n Int) -> Bool {
     if n == 0 { return true }
     return odd(n - 1)
 }

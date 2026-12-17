@@ -55,6 +55,29 @@ public final class CompilerTest {
                 file + ": exactly one error, " + code + " at line " + line + ", got:\n" + errs);
     }
 
+    /** The compiler never crashes or hangs on bad input: every one-file program of the corpus, cut at every character, ends in diagnostics or a result, never an exception. */
+    static void truncations(Path syntax) throws Exception {
+        List<Path> files = new ArrayList<>();
+        for (Path root : Arrays.asList(tests.resolve("run"), syntax))
+            if (root != null && Files.isDirectory(root))
+                try (var walk = Files.walk(root)) { walk.filter(p -> p.getFileName().toString().equals("main.uira")).filter(p -> p.getParent().getParent().getFileName().toString().equals(root.getFileName().toString()) || p.getParent().getParent().getFileName().toString().equals("ok")).forEach(files::add); }
+        Collections.sort(files);
+        int cuts = 0;
+        try (JavaIndex java = new JavaIndex()) {
+            java.addJdk(jdk21);
+            java.addClasspath(Path.of(System.getProperty("lib")));
+            for (Path f : files) {
+                String src = Files.readString(f);
+                for (int k = 0; k <= src.length(); k++) {
+                    cuts++;
+                    try { Compiler.compile(List.of(new Compiler.Source("probe.uira", src.substring(0, k))), java); }
+                    catch (Throwable t) { that(false, "truncation of " + f + " at " + k + ": " + t); break; }
+                }
+            }
+        }
+        that(files.size() > 10, "truncations: " + files.size() + " programs cut, " + cuts + " cuts, no exception");
+    }
+
     public static void main(String[] a) throws Exception {
         Main.shippedStubs = false;         // these tests are about the stub mechanism itself: they want a JDK with no contracts but their own
         jdk21 = Path.of(a[0]);
@@ -536,6 +559,7 @@ public final class CompilerTest {
         if ("1".equals(System.getenv("UIRA_BLESS"))) { Files.writeString(golden, buf.toString()); System.out.println("blessed " + golden + ": read `git diff`"); }
         else that(buf.toString().equals(Files.readString(golden)), "the typed IR of greetings.uira equals ok/greetings.ir (UIRA_BLESS=1 to regenerate)");
 
+        truncations(a.length > 2 ? Path.of(a[2]) : null);
         System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);
     }

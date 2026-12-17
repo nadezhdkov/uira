@@ -1,6 +1,6 @@
 package bad
-fn f() -> Int {
-    return match 1 {
-        _ => 2
+f() -> Int {
+    return when 1 {
+        _ -> 2
     }
 }

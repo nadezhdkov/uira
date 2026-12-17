@@ -117,8 +117,22 @@ Not built here. Its rules are fixed by this ADR only where they affect parsing: 
 - Costs: **whitespace decides `?T` and `[T]` after a binding name** (small, and the formatter owns it); no module-internal visibility; one exception to qualified variants.
 - Not decided here and not started: lambdas, `init` and extra constructors, `?.`, named arguments, top-level constants, annotations (`@Test`), `scope`/`spawn`, string format specs (`{price:.2}`), the `uira fmt` layout.
 
+## As implemented
+
+**Parser PR 1 (2026-12-16)**, the prototype now reads the grammar of sections 1 to 3, 6 and 8, with these interim differences, each removed by a later PR:
+
+- **Classes still use `init` and a body-only header** (`class A : B { ... }`): the primary constructor, defaults, `open` / `override` rules and the public default are PR 2. A visibility written `public`
+  is read as before `pub`; **no modifier still means module-internal**, not public (ADR 0004's default), so no program changed meaning in PR 1. A method called `init` needs `override`.
+- **`when` takes an enum value, a `Result` or a `?T`**; on a number, a string or a `Bool` it is U0901. `when { cond -> v ... _ -> v }` works (read as nested `if` expressions; `_` is required, U0212).
+  `Ok`/`Err`/`some`/`none` without a prefix are PR 3; the prototype still writes absence as `null` and `Result.Ok(x)`.
+- **The old grammar gives U0103** for `fn`, `let`, `match`, `=>`, `pub` and `this`; a visibility section is U0105; a function declared in a body is U0104; `x: Int` is still U0101.
+- **`self` is the receiver** (the checker still calls it `this` internally); `this` is U0103. `+=`, `-=`, `*=`, `/=` and `%=` are read as `x = x + v`.
+- The reserved words are not usable as names: `none`, `self`, `class`... (a field named `class` became `Class` in one test). `Double` literals, `Long` record components and `?.` do not exist in the prototype, so the fixtures use `Int` and `Long` values.
+- The whole corpus (`tests/`, `prototype/tests/`, `fixtures/uira/`) was rewritten to this syntax line by line, so error line numbers did not change. `make syntax` runs the fixtures the parser passes
+  (`tests/syntax/passing*.txt`): 5 of 9 programs and 15 of 18 rejections today.
+
 ## Plan
 
 1. This PR: the ADR, the translated proposal, the fixtures and `make syntax` (checks that the fixtures are well formed; nothing is compiled).
-2. Parser and checker migrated to this grammar, the corpus and `docs/` rewritten, in several PRs, fixtures first.
+2. Parser and checker migrated to this grammar, in several PRs, fixtures first: **PR 1 done** (syntax of functions, bindings, `when`, `self`; corpus rewritten); PR 2 classes and visibility (primary constructor, public default, `open`/`override`, `when` on values); PR 3 errors (`Ok`/`Err` prelude, `Error`, narrow injection); then the removal of the Java boundary.
 3. The formatter, after the parser.

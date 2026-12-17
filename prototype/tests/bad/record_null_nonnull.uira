@@ -1,5 +1,5 @@
 package bad
 record P(s String)
-fn f() -> P {
+f() -> P {
     return P(null)
 }

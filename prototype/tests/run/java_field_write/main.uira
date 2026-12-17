@@ -2,8 +2,8 @@ package java_field_write
 
 import demo.gen.Widget
 
-fn main() {
-    let w = Widget()
+main() {
+    w := Widget()
     println(w.seen.expect("seen"))
     w.seen = "changed"
     println(w.seen.expect("seen"))

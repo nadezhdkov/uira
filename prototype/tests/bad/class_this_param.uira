@@ -1,4 +1,4 @@
 package bad
 class A {
-    fn f(this String) -> Int { return 1 }
+    f(self String) -> Int { return 1 }
 }

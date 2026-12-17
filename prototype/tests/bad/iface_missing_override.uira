@@ -1,7 +1,7 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 class C : I {
-    fn m() -> Int { return 1 }
+    m() -> Int { return 1 }
 }

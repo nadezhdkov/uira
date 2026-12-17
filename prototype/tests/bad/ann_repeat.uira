@@ -10,4 +10,4 @@ import demo.ann.TypeUse
 import demo.ann.Wide
 @Rep("a")
 @Rep("b")
-fn f() {}
+f() {}

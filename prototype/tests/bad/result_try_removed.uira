@@ -1,6 +1,6 @@
 package bad
 
-fn f() -> !Int {
-    let n = try 4
+f() -> !Int {
+    n := try 4
     return n
 }

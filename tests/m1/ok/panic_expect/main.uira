@@ -1,8 +1,8 @@
 // case: panic_expect. A panic ends the program with exit code 1 and a message that starts with "panic:".
 package panic_expect
 
-fn find(k String) -> ?String { return null }
+find(k String) -> ?String { return null }
 
-fn main() {
+main() {
     println(find("k").expect("k must exist"))
 }

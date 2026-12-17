@@ -2,8 +2,8 @@ package panic_array_index
 
 import demo.gen.Arr
 
-fn main() {
-    let xs = Arr.names()
+main() {
+    xs := Arr.names()
     if xs == null { return }
     println(xs.get(2))
     println(xs.get(3))

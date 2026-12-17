@@ -1,8 +1,8 @@
 package bad
 interface I {
-    fn m() -> Int
+    m() -> Int
 }
 class C {}
-fn f() -> I {
+f() -> I {
     return C()
 }

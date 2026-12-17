@@ -1,2 +1,2 @@
 package p
-pub fn two() -> Int { return 2 }
+public two() -> Int { return 2 }

@@ -12,20 +12,20 @@ enum Lookup {
     Invalid(reason String)
 }
 
-fn find(db Db[Order], raw String) -> !Lookup {
-    let id = raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
-    let order = db.find(id)
-    match order {
-        some(o) => Lookup.Found(o)
-        none    => Lookup.Missing
+find(db Db[Order], raw String) -> !Lookup {
+    id := raw.toLongOrNull() ?? return Lookup.Invalid("bad id: {raw}")
+    order := db.find(id)
+    when order {
+        some(o) -> Lookup.Found(o)
+        none    -> Lookup.Missing
     }
 }
 
-fn describe(db Db[Order], raw String) -> !String {
-    let l = find(db, raw)?
-    match l {
-        Lookup.Found(f)   => "found {f.order.id}"
-        Lookup.Missing    => "missing"
-        Lookup.Invalid(i) => "invalid {i.reason}"
+describe(db Db[Order], raw String) -> !String {
+    l := find(db, raw)?
+    when l {
+        Lookup.Found(f)   -> "found {f.order.id}"
+        Lookup.Missing    -> "missing"
+        Lookup.Invalid(i) -> "invalid {i.reason}"
     }
 }

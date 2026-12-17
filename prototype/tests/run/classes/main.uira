@@ -1,31 +1,31 @@
 package classes
 
 open class Animal {
-    pub var energy Int = 0
-    let name String
+    public var energy Int = 0
+    name String
     init(name String, energy Int) {
-        this.name = name
-        this.energy = energy
+        self.name = name
+        self.energy = energy
     }
-    fn eat(n Int) { energy = energy + n }
-    fn sound() -> String { return "..." }
-    fn describe() -> String { return "{name} says {sound()} with {energy}" }
+    eat(n Int) { energy = energy + n }
+    sound() -> String { return "..." }
+    describe() -> String { return "{name} says {sound()} with {energy}" }
 }
 
 class Dog : Animal {
     var tricks Int = 0
     init(name String) { super(name, 10) }
-    override fn sound() -> String { return "woof" }
-    fn learn() { tricks = tricks + 1 }
-    fn tricksLearned() -> Int { return tricks }
+    override sound() -> String { return "woof" }
+    learn() { tricks = tricks + 1 }
+    tricksLearned() -> Int { return tricks }
 }
 
 class Cat : Animal {
     init(name String) { super(name, 7) }
-    override fn sound() -> String { return "meow" }
+    override sound() -> String { return "meow" }
 }
 
-fn make(flag Bool) -> Animal {
+make(flag Bool) -> Animal {
     var a Animal = Dog("d")
     if flag { a = Cat("c") }
     return a
@@ -33,7 +33,7 @@ fn make(flag Bool) -> Animal {
 
 class Counter {
     var n Int = 0
-    fn inc() -> Int {
+    inc() -> Int {
         n = n + 1
         return n
     }
@@ -42,35 +42,35 @@ class Counter {
 class Box {
     var v Int = 5
     var label ?String = null
-    fn value() -> Int { return v }
-    fn same(other Box) -> Bool { return other.v == v }
-    fn name() -> String {
-        let l = label
+    value() -> Int { return v }
+    same(other Box) -> Bool { return other.v == v }
+    name() -> String {
+        l := label
         if l == null { return "unnamed" }
         return l
     }
 }
 
 class Node {
-    pub let value Int
-    pub var next ?Node
+    public value Int
+    public var next ?Node
     init(value Int) {
-        this.value = value
-        this.next = null
+        self.value = value
+        self.next = null
     }
 }
 
-fn main() {
-    let d = Dog("rex")
+main() {
+    d := Dog("rex")
     d.eat(5)
     println(d.describe())
     println(d.energy)
     d.energy = 99
     println(d.energy)
-    let a Animal = d
+    a Animal = d
     println(a.sound())
     println(a == d)
-    let c = Counter()
+    c := Counter()
     c.inc()
     println(c.inc())
     d.learn()
@@ -80,14 +80,14 @@ fn main() {
     println(pet.describe())
     pet = Dog("fido")
     println(pet.describe())
-    let b = Box()
+    b := Box()
     println(b.value())
     println(b.name())
     println(b.same(Box()))
-    let n1 = Node(1)
-    let n2 = Node(2)
+    n1 := Node(1)
+    n2 := Node(2)
     n1.next = n2
-    let nx = n1.next
+    nx := n1.next
     if nx != null { println(nx.value) }
     println(n2.next == null)
     println(make(true).describe())
@@ -99,25 +99,25 @@ fn main() {
     println(TwoPaths(false).get())
 }
 
-private fn helper() -> Int { return 7 }
+private helper() -> Int { return 7 }
 
 class UsesHelper {
-    fn f() -> Int { return helper() }
+    f() -> Int { return helper() }
 }
 
 open class PrivBase {
-    private fn f() -> Int { return 1 }
-    fn g() -> Int { return f() }
+    private f() -> Int { return 1 }
+    g() -> Int { return f() }
 }
 
 class PrivSub : PrivBase {
-    fn f() -> Int { return 2 }
+    f() -> Int { return 2 }
 }
 
 class TwoPaths {
-    let x Int
+    x Int
     init(b Bool) {
         if b { x = 1 } else { x = 2 }
     }
-    fn get() -> Int { return x }
+    get() -> Int { return x }
 }

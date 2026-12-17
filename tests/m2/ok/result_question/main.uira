@@ -1,23 +1,23 @@
 // case: result_question. Result, !T, ? propagation and success injection in plain Uira (ADR 0003).
 package result_question
 
-fn parse(s String) -> !Int {
+parse(s String) -> !Int {
     if s == "" { return fail("empty") }
     return s.length()
 }
 
-fn twice(s String) -> !Int {
-    let n = parse(s)?
+twice(s String) -> !Int {
+    n := parse(s)?
     return n * 2
 }
 
-fn main() {
-    match twice("abc") {
-        Result.Ok(v)  => println("ok {v}")
-        Result.Err(e) => println("err {e.getMessage()}")
+main() {
+    when twice("abc") {
+        Result.Ok(v)  -> println("ok {v}")
+        Result.Err(e) -> println("err {e.getMessage()}")
     }
-    match twice("") {
-        Result.Ok(v)  => println("ok {v}")
-        Result.Err(e) => println("err {e.getMessage()}")
+    when twice("") {
+        Result.Ok(v)  -> println("ok {v}")
+        Result.Err(e) -> println("err {e.getMessage()}")
     }
 }

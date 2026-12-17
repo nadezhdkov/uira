@@ -5,14 +5,14 @@ import demo.gen.Handlers
 class Shout : Handlers.Handler {
     init() { }
 
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         println("in handle")
         return input.toUpperCase()
     }
 }
 
 // Java passes null to a `String` parameter: it is stopped on entry, the body never runs.
-fn main() {
+main() {
     println(Handlers.call(Shout(), "a") ?? "")
     println(Handlers.callNull(Shout()) ?? "")
 }

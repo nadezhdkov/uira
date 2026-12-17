@@ -4,15 +4,15 @@ package interop_java
 import java.util.ArrayList
 import java.util.Collections
 
-fn main() {
-    let list = MutList[String]()
+main() {
+    list := MutList[String]()
     list.add("b")
     list.add("a")
     list.add("c")
     Collections.sort(list)
     println("{list}")
-    let digits = "42"
+    digits := "42"
     println("{Integer.parseInt(digits) + 1}")
-    let padded = "  padded "
+    padded := "  padded "
     println("{padded.trim().length()}")      // trim() is non-null by a shipped stub
 }

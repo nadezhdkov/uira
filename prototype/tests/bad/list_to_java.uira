@@ -1,6 +1,6 @@
 package bad
 import java.util.Collections
-fn main() {
-    let xs = [3, 1, 2]
+main() {
+    xs := [3, 1, 2]
     Collections.reverse(xs)
 }

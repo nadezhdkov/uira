@@ -70,8 +70,10 @@ public final class Syntax {
     public record If(Pos pos, Expr cond, List<Stmt> then, List<Stmt> otherwise) implements Stmt {}
     public record Return(Pos pos, Expr value) implements Stmt {}
     public record Do(Pos pos, Expr expr) implements Stmt {}
+    /** The body `= expr` of a function with no `->`: it returns `Unit`, so `expr` must have type `Unit` (ADR 0022). */
+    public record UnitBody(Pos pos, Expr expr) implements Stmt {}
 
-    /** `vis` is "pub", "private" or "" (module-internal, the default of ADR 0004). */
+    /** `vis` is "pub" (written `public`), "private" or "" (module-internal: the interim default until ADR 0022's public-by-default lands). */
     public record Fn(Pos pos, String vis, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
     public record Import(Pos pos, String name) {}
     /** `record Point(x: Int, y: Int)`: immutable, structural equality, a real Java record in the class file. */

@@ -1,5 +1,5 @@
 package bad
-fn total(xs Array[Int]) -> Int { return 0 }
-fn f(ys Array[String]) -> Int {
+total(xs Array[Int]) -> Int { return 0 }
+f(ys Array[String]) -> Int {
     return total(ys)
 }

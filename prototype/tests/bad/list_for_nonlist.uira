@@ -1,4 +1,4 @@
 package bad
-fn main() {
+main() {
     for x in 5 { println(x) }
 }

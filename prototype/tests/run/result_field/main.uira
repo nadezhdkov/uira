@@ -3,20 +3,20 @@ package result_field
 import java.io.IOException
 
 class Holder {
-    pub let first !Int = 7
-    pub var second Result[String, IOException] = "init"
+    public first !Int = 7
+    public var second Result[String, IOException] = "init"
     init() {}
 }
 
-fn main() {
-    let h = Holder()
+main() {
+    h := Holder()
     h.second = "changed"
-    match h.first {
-        Result.Ok(v) => println("first {v}")
-        Result.Err(e) => println("err")
+    when h.first {
+        Result.Ok(v) -> println("first {v}")
+        Result.Err(e) -> println("err")
     }
-    match h.second {
-        Result.Ok(v) => println(v)
-        Result.Err(e) => println("err")
+    when h.second {
+        Result.Ok(v) -> println(v)
+        Result.Err(e) -> println("err")
     }
 }

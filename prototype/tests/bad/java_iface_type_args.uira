@@ -2,5 +2,5 @@ package bad
 import demo.gen.Handlers
 class A : Handlers.Names {
     init() { }
-    override fn names(input MutList[String]) -> MutList[Int] { return MutList[Int]() }
+    override names(input MutList[String]) -> MutList[Int] { return MutList[Int]() }
 }

@@ -1,6 +1,6 @@
 package hello
 
-fn main() {
+main() {
     println("hello, uira")
     print("no newline")
     print(" here")

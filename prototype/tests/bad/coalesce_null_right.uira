@@ -1,5 +1,5 @@
 package bad
-fn f(s ?String) -> ?String {
+f(s ?String) -> ?String {
     return s ?? null
 }
-fn main() {}
+main() {}

@@ -5,13 +5,13 @@ import fx.Callbacks
 
 class Shout : Callbacks.Handler {
     init() { }
-    override fn handle(input String) -> String {
+    override handle(input String) -> String {
         println("in handle")
         return input.toUpperCase()
     }
 }
 
-fn main() {
+main() {
     println(Callbacks.call(Shout(), "ok"))
     println(Callbacks.callWithNull(Shout()))
 }

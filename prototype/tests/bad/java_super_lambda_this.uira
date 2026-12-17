@@ -3,9 +3,9 @@ package bad
 import java.lang.Thread
 
 class A : Thread {
-    let n Int
+    n Int
     init() {
-        super({ -> println(this.n) })
+        super({ -> println(self.n) })
         n = 1
     }
 }

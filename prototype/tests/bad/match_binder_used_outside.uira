@@ -4,10 +4,10 @@ enum Shape {
     Rect(w Int, h Int)
     Empty
 }
-fn f(s Shape) -> Int {
-    match s {
-        Shape.Circle(r) => r
-        _ => 0
+f(s Shape) -> Int {
+    when s {
+        Shape.Circle(r) -> r
+        _ -> 0
     }
     return r
 }

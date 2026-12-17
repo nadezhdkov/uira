@@ -4,5 +4,5 @@ import demo.gen.Widget
 
 class A : Widget {
     init() {}
-    override fn maybe(s String) -> String { return s }
+    override maybe(s String) -> String { return s }
 }

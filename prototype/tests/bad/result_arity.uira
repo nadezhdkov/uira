@@ -3,6 +3,6 @@ package bad
 import java.io.IOException
 import demo.gen.Boxes
 
-fn f() -> Result[Int] {
+f() -> Result[Int] {
     return 1
 }

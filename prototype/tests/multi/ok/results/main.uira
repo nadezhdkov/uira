@@ -1,23 +1,23 @@
 package results
 
-pub fn parse(s String) -> !Int {
+public parse(s String) -> !Int {
     if s == "" { return fail("empty") }
     return s.length()
 }
 
-pub fn through(r Result[Int, java.io.IOException]) -> Result[String, java.io.IOException] {
-    let n = r?
+public through(r Result[Int, java.io.IOException]) -> Result[String, java.io.IOException] {
+    n := r?
     return "n={n}"
 }
 
-pub fn describe(r Result[String, java.io.IOException]) -> String {
-    return match r {
-        Result.Ok(v) => v
-        Result.Err(e) => "err"
+public describe(r Result[String, java.io.IOException]) -> String {
+    return when r {
+        Result.Ok(v) -> v
+        Result.Err(e) -> "err"
     }
 }
 
-pub fn unit(r Result[Unit, java.io.IOException]) -> !Unit {
+public unit(r Result[Unit, java.io.IOException]) -> !Unit {
     r?
     return
 }

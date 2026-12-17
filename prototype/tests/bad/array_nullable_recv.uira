@@ -1,4 +1,4 @@
 package bad
-fn f(xs ?Array[String]) -> Int {
+f(xs ?Array[String]) -> Int {
     return xs.size()
 }

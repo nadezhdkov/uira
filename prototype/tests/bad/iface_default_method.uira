@@ -1,4 +1,4 @@
 package bad
 interface I {
-    fn m() -> Int { return 1 }
+    m() -> Int { return 1 }
 }

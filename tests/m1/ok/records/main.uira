@@ -4,15 +4,15 @@ package records
 record Point(x Int, y Int)
 record Line(from Point, to Point)
 
-fn main() {
-    let p = Point(1, 2)
-    let q = Point(1, 2)
+main() {
+    p := Point(1, 2)
+    q := Point(1, 2)
     println("{p == q} {p.x + p.y}")
     println("{p}")
-    let l = Line(p, Point(3, 4))
+    l := Line(p, Point(3, 4))
     println("{l}")
     println("{l.to.y}")
-    let seen = MutMap[Point, String]()
+    seen := MutMap[Point, String]()
     seen.put(p, "first")
     println(seen.get(q) ?? "missing")
 }

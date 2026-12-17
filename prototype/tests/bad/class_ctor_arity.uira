@@ -2,6 +2,6 @@ package bad
 class A {
     init(x Int) {}
 }
-fn f() -> A {
+f() -> A {
     return A()
 }

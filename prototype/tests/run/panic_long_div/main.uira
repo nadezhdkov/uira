@@ -1,7 +1,7 @@
 package panic_long_div
 
-fn main() {
-    let x = 5L
-    let zero = 0L
+main() {
+    x := 5L
+    zero := 0L
     println(x / zero)
 }
