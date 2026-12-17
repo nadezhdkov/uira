@@ -1,0 +1,39 @@
+package class_primary
+
+interface Sound {
+    sound() -> String
+}
+
+open class Animal(name String, var energy Int = 100) : Sound {
+    open sound() -> String = "..."
+
+    eat(amount Int) {
+        energy += amount
+    }
+
+    describe() -> String = "{name} makes {sound()} with {energy}"
+}
+
+class Dog(name String) : Animal(name, 5) {
+    override sound() -> String = "Woof"
+}
+
+class Fish(public label String, var size Int = 1, tags Int = 2) {
+    total() -> Int = size + tags
+}
+
+class Empty
+
+main() {
+    a := Animal("cow")
+    a.eat(1)
+    println(a.describe())
+    d := Dog("rex")
+    println(d.describe())
+    f1 := Fish("a")
+    f2 := Fish("b", 5)
+    f3 := Fish("c", 5, 7)
+    println("{f1.total()} {f2.total()} {f3.total()} {f1.label}")
+    Empty()
+    println("empty")
+}

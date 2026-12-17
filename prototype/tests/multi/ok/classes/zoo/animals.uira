@@ -13,8 +13,8 @@ open class Animal {
         self.name = name
         self.energy = energy
     }
-    sound() -> String { return "..." }
-    describe() -> String { return "{name} says {sound()}" }
+    open sound() -> String { return "..." }
+    open describe() -> String { return "{name} says {sound()}" }
 }
 
 class Dog : Animal {

@@ -7,9 +7,9 @@ open class Animal {
         self.name = name
         self.energy = energy
     }
-    eat(n Int) { energy = energy + n }
-    sound() -> String { return "..." }
-    describe() -> String { return "{name} says {sound()} with {energy}" }
+    open eat(n Int) { energy = energy + n }
+    open sound() -> String { return "..." }
+    open describe() -> String { return "{name} says {sound()} with {energy}" }
 }
 
 class Dog : Animal {
@@ -107,7 +107,7 @@ class UsesHelper {
 
 open class PrivBase {
     private f() -> Int { return 1 }
-    g() -> Int { return f() }
+    open g() -> Int { return f() }
 }
 
 class PrivSub : PrivBase {

@@ -1,0 +1,2 @@
+package bad
+class A(x Int = 1, y Int)

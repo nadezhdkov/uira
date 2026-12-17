@@ -1,0 +1,5 @@
+package bad
+class A(x Int)
+f() {
+    A()
+}

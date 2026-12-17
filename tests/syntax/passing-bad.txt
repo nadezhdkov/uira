@@ -1,3 +1,4 @@
+extend_final
 local_function
 old_arrow
 old_colon_type
@@ -6,6 +7,7 @@ old_let
 old_match
 old_pub
 old_this
+override_missing
 private_other_file
 reassign_immutable
 return_value_without_arrow

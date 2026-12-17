@@ -9,8 +9,8 @@ interface Named {
 open class Animal {
     public var energy Int
     init(energy Int) { self.energy = energy }
-    eat(n Int) { energy = energy + n }
-    sound() -> String { return "..." }
+    open eat(n Int) { energy = energy + n }
+    open sound() -> String { return "..." }
 }
 
 class Dog : Animal, Named {

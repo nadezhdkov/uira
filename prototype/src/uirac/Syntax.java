@@ -73,7 +73,7 @@ public final class Syntax {
     /** The body `= expr` of a function with no `->`: it returns `Unit`, so `expr` must have type `Unit` (ADR 0022). */
     public record UnitBody(Pos pos, Expr expr) implements Stmt {}
 
-    /** `vis` is "pub" (written `public`), "private" or "" (module-internal: the interim default until ADR 0022's public-by-default lands). */
+    /** `vis` is "pub" (written `public`), "private" or "" (nothing written: public, ADR 0022; only `private` changes what the compiler does). */
     public record Fn(Pos pos, String vis, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
     public record Import(Pos pos, String name) {}
     /** `record Point(x: Int, y: Int)`: immutable, structural equality, a real Java record in the class file. */
@@ -87,7 +87,7 @@ public final class Syntax {
     public record ClassDecl(Pos pos, String name, boolean open, String superName, Pos superPos, List<FieldDecl> fields, List<InitDecl> inits, List<MethodDecl> methods, boolean iface, List<Ref> ifaces) {}
     public record FieldDecl(Pos pos, boolean pub, boolean mutable, String name, TypeRef type, Expr init) {}
     public record InitDecl(Pos pos, List<Param> params, List<Stmt> body) {}
-    public record MethodDecl(Pos pos, String vis, boolean override, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
+    public record MethodDecl(Pos pos, String vis, boolean override, boolean open, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
     /** `@Name(args)`: a Java annotation (or, reserved, a compiler attribute `@uira.compiler.x`). `name` is as written, possibly dotted. */
     public record Annot(Pos pos, String name, List<AnnotArg> args) {}
     /** An argument: `name = value`, or just `value` (`name` is null, the shorthand for `value = ...`). */

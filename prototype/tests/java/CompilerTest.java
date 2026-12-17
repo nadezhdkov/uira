@@ -241,7 +241,6 @@ public final class CompilerTest {
         rejects("class_this_param", "U0206", 3);
         rejects("class_override_private_super", "U0226", 6);
         rejects("iface_not_implemented", "U0232", 5);
-        rejects("iface_missing_override", "U0225", 6);
         rejects("iface_wrong_signature", "U0229", 6);
         rejects("iface_build", "U0233", 6);
         rejects("iface_second_is_class", "U0231", 5);
@@ -464,7 +463,15 @@ public final class CompilerTest {
         rejects("result_fail_arg", "U0308", 7);                    // `fail(1)`
         rejects("result_fail_message_for_io", "U0308", 7);         // a message builds a `Failure`, not an `IOException`
         rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
-        rejects("result_try_removed", "U0201", 4);                 // `try[E]` was removed: `try` is an unknown name
+        rejects("result_try_removed", "U0201", 4);
+        rejects("class_primary_arity", "U0216", 4);                // `A()` where the primary constructor takes an Int
+        rejects("class_primary_init", "U0101", 3);                 // a primary constructor and an `init`
+        rejects("class_default_order", "U0101", 2);                // `y Int` after a parameter with a default
+        rejects("class_super_args", "U0224", 3);                   // `: A()` where A's constructor takes an Int
+        rejects("open_override_final", "U0227", 6);                // overriding a method that is not `open`
+        rejects("open_on_field", "U0105", 3);                      // `open` on a field
+        rejects("when_value_call", "U0901", 3);                    // a `when` on a number whose subject is a call
+        rejects("when_value_no_wildcard", "U0212", 2);             // a `when` on a number with no `_` arm                 // `try[E]` was removed: `try` is an unknown name
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`

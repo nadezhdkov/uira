@@ -12,7 +12,7 @@ interface Scored {
 open class Animal {
     public var energy Int = 0
     init(energy Int) { self.energy = energy }
-    sound() -> String { return "..." }
+    open sound() -> String { return "..." }
 }
 
 class Dog : Animal, Named, Scored {
@@ -24,7 +24,7 @@ class Dog : Animal, Named, Scored {
 }
 
 open class Plain : Named {
-    override name() -> String { return "plain" }
+    override open name() -> String { return "plain" }
 }
 
 class Cat : Plain {

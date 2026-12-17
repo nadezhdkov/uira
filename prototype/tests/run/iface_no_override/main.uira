@@ -1,7 +1,13 @@
-package bad
+package iface_no_override
+
 interface I {
     m() -> Int
 }
+
 class C : I {
     m() -> Int { return 1 }
+}
+
+main() {
+    println(C().m())
 }

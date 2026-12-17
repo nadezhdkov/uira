@@ -4,8 +4,7 @@ Programs written in the minimal syntax of [ADR 0022](../../docs/decisions/0022-m
 [M1 corpus](../m1/README.md): `ok/<case>/` has `*.uira` and `expected.out`; `bad/<case>/` has `*.uira` and `expect` (one `CODE file:line` per line, exactly these errors).
 
 **Status:** `make syntax` checks that the cases are well formed, then runs the ones the parser passes (`passing.txt`, `passing-bad.txt`); the others are pending, not failing, and join the lists
-with the PR that implements them. Today (parser PR 1): 5 of 9 programs and 15 of 18 rejections. Pending: `classes`, `errors`, `nullable`, `when_values` and `bad/extend_final`, `bad/old_init`,
-`bad/override_missing` (classes and visibility, PR 2; errors and the prelude, PR 3). The expected outputs and error lines were written by hand from the ADR and checked against the parser;
+with the PR that implements them. Today (parser PR 2): 7 of 9 programs and 17 of 18 rejections. Pending: `errors` and `nullable` (the prelude and the own `Error`, PR 3) and `bad/old_init` (when `init` goes with the Java boundary). The expected outputs and error lines were written by hand from the ADR and checked against the parser;
 a change to a fixture is a change to the ADR.
 
 | Case | What it pins down |
@@ -15,7 +14,7 @@ a change to a fixture is a change to the ADR.
 | `ok/visibility` | public by default, `private` on a declaration, fields private by default |
 | `ok/classes` | primary constructor, defaults, `open`/`override`, an interface requirement without `override`, `self` |
 | `ok/records_enums_when` | records, enums with data, `when` on an enum and `when` with conditions |
-| `ok/when_values` | `when` on numbers (pending: not supported yet) |
+| `ok/when_values` | `when` on numbers and strings |
 | `ok/errors` | `!T`, `Ok`/`Err` without a prefix, `?`, `fail`, success injection at `return`, an own `Error` |
 | `ok/nullable` | `?T`, `some`, `none`, `??`, the whitespace rule of `user ?User = ...` |
 | `ok/control_flow` | `if` as a value, `for`, `while`, `break`, `continue` |

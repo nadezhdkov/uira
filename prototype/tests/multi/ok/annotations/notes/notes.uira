@@ -26,7 +26,7 @@ open class Service {
     @Tag(value = "method", on = false)
     @Gone
     @Deprecated
-    run(@Tag("arg") n Int, @Invisible plain Int) -> Int { return n + plain + count }
+    open run(@Tag("arg") n Int, @Invisible plain Int) -> Int { return n + plain + count }
 }
 
 @Tag("iface")

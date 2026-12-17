@@ -2,5 +2,5 @@ package bad
 
 open class Base {
     init() { announce() }
-    announce() {}
+    open announce() {}
 }

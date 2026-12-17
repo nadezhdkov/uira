@@ -62,8 +62,8 @@ public final class Module {
         CtorSym(Syntax.InitDecl ast) { this.ast = ast; }
     }
     public static final class MethodSym {
-        final Syntax.MethodDecl ast; final String name, vis; final boolean override; List<Ir.Param> params = List.of(); Ty ret = Ty.Prim.UNIT; ClassSym owner;
-        MethodSym(Syntax.MethodDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.vis = ast.vis(); this.override = ast.override(); this.owner = owner; }
+        final Syntax.MethodDecl ast; final String name, vis; final boolean override, open; List<Ir.Param> params = List.of(); Ty ret = Ty.Prim.UNIT; ClassSym owner;
+        MethodSym(Syntax.MethodDecl ast, ClassSym owner) { this.ast = ast; this.name = ast.name(); this.vis = ast.vis(); this.override = ast.override(); this.open = ast.open(); this.owner = owner; }
         boolean isPrivate() { return vis.equals("private"); }
     }
     public static final class ClassSym {

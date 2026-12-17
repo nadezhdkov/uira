@@ -9,7 +9,7 @@ public interface Named {
     name() -> String
 }
 public open class Base : Named {
-    override name() -> String { return "base" }
+    override open name() -> String { return "base" }
 }
 public class Derived : Base {
     init() {}
