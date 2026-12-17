@@ -1,6 +1,7 @@
 # 0019: Constructing Java classes
 
 Status: **proposed** (2026-12-09, M2 item 21).
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17). Kept as the record of what was learned.
 
 ## Context
 

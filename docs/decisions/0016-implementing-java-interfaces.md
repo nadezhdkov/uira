@@ -1,6 +1,7 @@
 # 0016: A Uira class implements a Java interface
 
 Status: **proposed** (M2 PR 20, 2026-12-08). Syntax follows ADR 0013: `class Shout : Callbacks.Handler`, no `implements`.
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17): a Java type after `:` is U0240. Kept as the record of what was learned.
 
 ## Decision
 

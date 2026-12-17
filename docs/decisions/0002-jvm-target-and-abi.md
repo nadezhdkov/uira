@@ -3,6 +3,7 @@
 Status: proposed, **provisional until the M0 fixtures pass**. This is task 1 of M0: it fixes what the first fixtures
 assume, so they can fail against something precise. Anything here may change when a fixture shows it is wrong; the
 change then comes with the fixture that showed it.
+The stub and annotation parts are **superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17); the ABI itself stays provisional.
 
 ## Context
 

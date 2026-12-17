@@ -2,6 +2,7 @@
 
 Status: **proposed** (M2 PR 19, 2026-12-08). Not yet seen by the owner; the names `Array`, `get`, `set` and `size` are provisional.
 The corpus cases `null_array_element` already wrote `xs.size()` and `xs.get(i)`; this ADR keeps them.
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17). Kept as the record of what was learned.
 
 ## Decision
 

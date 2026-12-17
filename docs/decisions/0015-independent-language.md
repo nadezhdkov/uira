@@ -1,6 +1,7 @@
 # 0015: Uira is an independent language that runs on the JVM
 
 Status: **accepted** (owner decision, 2026-12-08).
+Amended by [ADR 0021](0021-leave-java-interop.md) (accepted 2026-12-17): the independence stays, and Java interop is no longer a goal.
 
 ## Context
 

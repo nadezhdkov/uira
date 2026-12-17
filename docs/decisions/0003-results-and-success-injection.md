@@ -1,6 +1,7 @@
 # 0003: `Result` and success injection
 
 Status: proposed (success injection is PROVISIONAL until M1). Implemented in the prototype by M2 item 22 (2026-12-09); the choices of that step are in "As implemented" below, and the owner has not confirmed them.
+**Amended by [ADR 0023](0023-errors-as-values.md)** (accepted 2026-12-17): `!T` is `Result[T, Error]`, success injection is narrow (only at `return`), `try[E]` is gone. "As implemented" below records each step.
 
 ## Decision
 - `Result[T, E]` is a library sealed type with `Ok(value)` and `Err(error)`. `!T` is `Result[T, Throwable]`.

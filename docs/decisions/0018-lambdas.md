@@ -1,6 +1,7 @@
 # 0018: Lambdas for Java functional interfaces
 
 Status: **proposed** (2026-12-08, M2 item 20b; generic interfaces added 2026-12-09).
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17): a lambda is U0901 until the language has function types (M3). Kept as the record of what was learned.
 
 ## Context
 

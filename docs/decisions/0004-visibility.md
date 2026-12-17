@@ -1,6 +1,7 @@
 # 0004: Visibility and modules
 
 Status: PROVISIONAL. The spelling (`pub`) and the module-internal default are replaced by [ADR 0022](0022-minimal-syntax-grammar.md) once that is accepted: `public` / `private` on each declaration, public by default.
+The spelling (`pub`) and the module-internal default are **replaced by [ADR 0022](0022-minimal-syntax-grammar.md)** (accepted 2026-12-17): `public` by default, `private` on a declaration.
 
 ## Decision
 - A **module** is a build artifact; a package is a namespace. Words: `pub` and `private` (file-local at the top level,

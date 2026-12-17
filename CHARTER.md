@@ -2,9 +2,9 @@
 
 Working name: **Uira** (from Tupi *uirá*, "bird"; chosen by the owner, see `NAMES.md`). Status: draft 4, 2026-12-15. The owner
 decided that Uira is **an independent, modern language that runs on the JVM** ([ADR 0015](docs/decisions/0015-independent-language.md)). Draft 4
-(**proposed**, [ADR 0021](docs/decisions/0021-leave-java-interop.md)) goes further: Java interop is no longer a goal, the JVM stays the only
+(**accepted**, [ADR 0021](docs/decisions/0021-leave-java-interop.md)) goes further: Java interop is no longer a goal, the JVM stays the only
 backend, and the syntax changes to the minimal syntax of [`docs/proposals/`](docs/proposals/README.md). Where a section below still describes
-Java interop or the M1 syntax (`let`, `pub`, `match`, `fn`), it is marked **SUPERSEDED** and stays as the record until its ADR lands. Frozen decisions of sections 3 that the change does not touch
+Java interop or the M1 syntax (`let`, `pub`, `match`, `fn`), it is marked **SUPERSEDED** and stays as the record until the text is rewritten. Frozen decisions of sections 3 that the change does not touch
 stay as agreed in `rounds/` 1 to 40. Decisions are **agreed** unless marked **PROVISIONAL** or **OPEN**. The formatter and the ADR habit
 come from the owner's other language, Harpia.
 
@@ -126,7 +126,7 @@ rather than guessed.
 - Strings: `"hello {name}"` interpolates; `\{` escapes; `r"..."` is raw; `"""..."""` is multi-line and
   interpolated; `r"""..."""` is multi-line and raw. Multi-line indentation rules are in section 6.
 
-### Types and data (syntax SUPERSEDED by the minimal syntax, [ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md) proposed)
+### Types and data (syntax SUPERSEDED by the minimal syntax, [ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md) accepted)
 - Braces; a newline ends a complete statement unless inside parentheses or brackets, or after a token that needs
   continuation (binary operators go at the end of the line). No semicolons.
 - `let` immutable binding, `var` mutable. Local type inference.
@@ -220,7 +220,7 @@ implementation-language choice.
 
 1. The name: **Uira** is the working name; the owner decides (see `NAMES.md`).
 2. Compiler implementation language: Java (prototype); revisit when the compiler is written in Uira (bootstrapping is not a goal yet).
-2b. **Decided by the owner (draft 4), [ADR 0023](docs/decisions/0023-errors-as-values.md) proposed:** `!T` is `Result[T, Error]` with an own `Error`; success injection only at the `return` of a `!T`; `?` does not convert errors; annotations and derives (Komodo) are wanted but not urgent. See ADR 0021.
+2b. **Decided by the owner (draft 4), [ADR 0023](docs/decisions/0023-errors-as-values.md) accepted:** `!T` is `Result[T, Error]` with an own `Error`; success injection only at the `return` of a `!T`; `?` does not convert errors; annotations and derives (Komodo) are wanted but not urgent. See ADR 0021.
 3. **License of the runtime.** The project is GPL-3.0 for now. `uira-runtime` is linked into every Uira program, so
    plain GPL would make them GPL; decide a linking exception or LGPL for the runtime before it ships.
 4. How a Gson-like `decode[T]` gets its type: erasure means a type token (`decode(text, typeToken[List[Order]]())`) or a

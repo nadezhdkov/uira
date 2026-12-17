@@ -1,6 +1,7 @@
 # 0020: Extending Java classes, and construction safety
 
 Status: **proposed** (2026-12-09, M2 item 23). The owner has not confirmed it.
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17): extending a Java class is U0240. Kept as the record of what was learned.
 
 ## Context
 

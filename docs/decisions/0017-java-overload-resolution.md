@@ -1,6 +1,7 @@
 # 0017: Calling an overloaded Java method: Java's most specific rule
 
 Status: **proposed** (2026-12-08, after M2 PR 20; owner chose this over keeping the old behaviour or reporting every ambiguity).
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17). Kept as the record of what was learned.
 
 ## Context
 

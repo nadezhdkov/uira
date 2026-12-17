@@ -1,8 +1,8 @@
 # 0021: Java interop is no longer a goal; the JVM stays as the backend; the syntax changes
 
-Status: **proposed** (owner direction, 2026-12-15). Parts 1 and 2 are the owner's direction; the points marked **OPEN** or
-**RECOMMENDED** are not confirmed. This ADR amends [ADR 0015](0015-independent-language.md) and, once accepted, supersedes the
-interop parts of the CHARTER (draft 3, sections F1, F3 and 6.2).
+Status: **accepted** (owner, 2026-12-17). It was written on 2026-12-15 as the owner's direction; the owner accepted it with the whole line of work that followed (the grammar of
+ADR 0022, the errors of ADR 0023, the removal of the Java boundary). This ADR amends [ADR 0015](0015-independent-language.md) and supersedes the interop parts of the CHARTER (draft 3, sections F1, F3 and 6.2).
+What was open when it was written is listed below with its outcome.
 
 ## Context
 
@@ -38,20 +38,20 @@ document; that document itself records that no prototype or benchmark exists.
 5. **Annotations and Komodo** (derives, `apply` composition) are interesting but **not urgent** (owner). They are scheduled after the
    core and the standard library. ADR 0012 (Java annotations) becomes historical.
 
-## Recommended, not decided (OPEN)
+## Points that were open when this was written
 
-- **Explicit `Ok(...)`; no success injection.** The owner's example writes `return Ok(...)`. Removing injection (ADR 0003) simplifies the checker.
-- **`!T` is `Result[T, Error]`** with an own `Error` type of Uira instead of `Throwable`; a panic stays separate. `try[E]` itself is already removed (2026-12-16).
-- **`Char` and UTF-16 strings** stay on the JVM as storage; `Rune` is the daily type. UTF-8 is a native-backend question only.
-- **Error codes, ABI (ADR 0002):** emitted classes keep their ABI, but Java-callable ABI stops being a promise.
+- **Explicit `Ok(...)`; no success injection.** Decided by the owner on 2026-12-16 in [ADR 0023](0023-errors-as-values.md): a plain value becomes `Ok(value)` only at the `return` of a `!T` function (narrow injection), nowhere else.
+- **`!T` is `Result[T, Error]`** with an own `Error` type of Uira instead of `Throwable`; a panic stays separate. Decided and implemented ([ADR 0023](0023-errors-as-values.md)); `try[E]` was removed on 2026-12-16.
+- **`Char` and UTF-16 strings** stay on the JVM as storage; `Rune` is the daily type. UTF-8 is a native-backend question only. **Still open**: no decision, and no work depends on it yet.
+- **Error codes, ABI (ADR 0002):** emitted classes keep their ABI, and a Java-callable ABI is not a promise (point 2 above). The ABI of ADR 0002 stays provisional. Error codes stay as in `docs/language/error-codes.md`; none is renumbered.
 
 ## Consequences
 
 - **M2 is closed as built.** Items 17 to 23 are done and stay in the repository for now, frozen: no new work on the Java boundary. Item 24
-  (review of the whole Java guarantee against ADR 0001) is dropped. `make m2` keeps passing until the boundary code is removed.
+  (review of the whole Java guarantee against ADR 0001) is dropped. `make m2` was deleted with the first removal slice (2026-12-16), together with the tests of the Java boundary.
 - **The boundary code will be removed** in later PRs, after the new syntax lands, not here: class-file reader for arbitrary libraries,
   stubs (ADR 0008), nullness readers, Java arrays, Java overloads, extending and implementing Java types. The class-file *writer* stays.
-- **Superseded once accepted:** ADRs 0001 (the Java part), 0008, 0014, 0016, 0017, 0018, 0019, 0020 and the stub and annotation parts of
+- **Superseded by this ADR (accepted 2026-12-17):** ADRs 0001 (the Java part), 0008, 0014, 0016, 0017, 0018, 0019, 0020 and the stub and annotation parts of
   0002 and 0012. They are not deleted: they are the record of what was learned.
 - The compiler stays written in Java (ADR 0010); nothing changes there.
 - The roadmap is replanned: M2 closed, M3 starts with the new syntax and own collections, M4 the runtime, concurrency and HTTP over the JDK.

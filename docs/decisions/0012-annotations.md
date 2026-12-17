@@ -2,6 +2,7 @@
 
 Status: proposed. Input: Harpia's attribute design (`docs/decisions/0006`, `0008`, `0016` in the Harpia repository) and round 14 with Codex
 (`rounds/14-*`). The owner asked that Uira reuse Harpia's annotation ideas.
+**Superseded by [ADR 0021](0021-leave-java-interop.md)** (accepted 2026-12-17) for Java annotations: `@Name` is U0103 and they are removed from the compiler. Compiler attributes and derives (Komodo) come back after the core, in their own ADR.
 
 ## What is taken from Harpia
 
