@@ -9,9 +9,9 @@ import java.util.*;
  * The command line of the prototype compiler.
  *
  * <pre>
- * uirac [build] [--jdk HOME] [--cp jar|dir]... [--stub file]... [--ir] -d OUT src     compile to class files
- * uirac check   [--jdk HOME] [--cp jar|dir]... [--stub file]... src                   report errors, write nothing
- * uirac run     [--jdk HOME] [--rt DIR] [--cp jar|dir]... [--stub file]... src [-- args...]
+ * uirac [build] [--jdk HOME] [--ir] -d OUT src     compile to class files
+ * uirac check   [--jdk HOME] src                   report errors, write nothing
+ * uirac run     [--jdk HOME] [--rt DIR] src [-- args...]
  *                                                                                    compile and run `fn main` on the target JDK
  * </pre>
  *
@@ -21,9 +21,9 @@ import java.util.*;
  */
 public final class Main {
     private static final String USAGE = """
-            usage: uirac [build] [--jdk HOME] [--cp jar]... [--stub file]... [--ir] -d OUT src
-                   uirac check [--jdk HOME] [--cp jar]... [--stub file]... src
-                   uirac run   [--jdk HOME] [--rt DIR] [--cp jar]... [--stub file]... src [-- args...]
+            usage: uirac [build] [--jdk HOME] [--ir] -d OUT src
+                   uirac check [--jdk HOME] src
+                   uirac run   [--jdk HOME] [--rt DIR] src [-- args...]
             """;
 
     public static void main(String[] a) throws Exception {
@@ -31,20 +31,18 @@ public final class Main {
         String command = "build";
         if (!args.isEmpty() && List.of("build", "check", "run").contains(args.get(0))) command = args.remove(0);
         Path jdk = null, out = null, src = null, rt = null;
-        List<Path> cp = new ArrayList<>(), stubs = new ArrayList<>();
+        
         List<String> programArgs = new ArrayList<>();
         boolean ir = false;
         for (int k = 0; k < args.size(); k++) {
             String arg = args.get(k);
             switch (arg) {
-                case "--jdk", "--rt", "--cp", "--stub", "-d" -> {
+                case "--jdk", "--rt", "-d" -> {
                     if (k + 1 >= args.size()) usage("`" + arg + "` needs a value");
                     Path value = Path.of(args.get(++k));
                     switch (arg) {
                         case "--jdk" -> jdk = value;
                         case "--rt" -> rt = value;
-                        case "--cp" -> cp.add(value);
-                        case "--stub" -> stubs.add(value);
                         default -> out = value;
                     }
                 }
@@ -71,9 +69,9 @@ public final class Main {
         if (command.equals("build") && out == null) usage("`build` needs `-d OUT`");
         if (command.equals("run") && rt == null) usage("`run` needs `--rt DIR` (the compiled uira.rt) or UIRA_RT");
         switch (command) {
-            case "check" -> System.exit(build(src, null, jdk, cp, stubs, false).code());
-            case "run" -> System.exit(runProgram(src, jdk, rt, cp, stubs, programArgs));
-            default -> System.exit(run(src, out, jdk, cp, stubs, ir));
+            case "check" -> System.exit(build(src, null, jdk, false).code());
+            case "run" -> System.exit(runProgram(src, jdk, rt, programArgs));
+            default -> System.exit(run(src, out, jdk, ir));
         }
     }
 
@@ -83,19 +81,16 @@ public final class Main {
         System.exit(2);
     }
 
-    /** Whether the stubs that ship with the compiler (`java.base.stub`) are read. The tests of the stub mechanism turn it off so that they see a JDK with no contracts. */
-    public static boolean shippedStubs = true;
-
     /** What a build produced: the exit code and, when it compiled, the class that has `fn main` (dotted), or null. */
     public record Built(int code, String mainClass) {}
 
     /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
-    public static int run(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
-        return build(src, out, jdk, cp, stubs, printIr).code();
+    public static int run(Path src, Path out, Path jdk, boolean printIr) throws Exception {
+        return build(src, out, jdk, printIr).code();
     }
 
     /** Like `run`, with `out == null` for "check only". */
-    public static Built build(Path src, Path out, Path jdk, List<Path> cp, List<Path> stubs, boolean printIr) throws Exception {
+    public static Built build(Path src, Path out, Path jdk, boolean printIr) throws Exception {
         List<Compiler.Source> sources = new ArrayList<>();
         if (Files.isDirectory(src)) {
             try (var walk = Files.walk(src)) {
@@ -107,12 +102,10 @@ public final class Main {
         else { System.err.println("error: " + src + " is not a file or a folder"); return new Built(1, null); }
         try (JavaIndex java = new JavaIndex()) {
             java.addJdk(jdk);
-            for (Path p : cp) java.addClasspath(p);
-            if (shippedStubs) try (var in = Main.class.getResourceAsStream("java.base.stub")) {          // the stubs that ship with the compiler, then the program's own
+            try (var in = Main.class.getResourceAsStream("java.base.stub")) {          // the stubs that ship with the compiler, then the program's own
                 if (in == null) { System.err.println("error: the compiler's own java.base.stub is missing"); return new Built(1, null); }
                 java.addStub("java.base.stub", new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList());
             }
-            for (Path s : stubs) java.addStub(s);
             Compiler.Result r = Compiler.compile(sources, java);
             if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return new Built(1, null); }
             String mainClass = null;
@@ -132,14 +125,13 @@ public final class Main {
     }
 
     /** Compiles into a temporary folder and runs `fn main` with the target JDK's `java -Xverify:all`; returns the program's exit code. */
-    public static int runProgram(Path src, Path jdk, Path rt, List<Path> cp, List<Path> stubs, List<String> programArgs) throws Exception {
+    public static int runProgram(Path src, Path jdk, Path rt, List<String> programArgs) throws Exception {
         Path out = Files.createTempDirectory("uira-run");
         try {
-            Built b = build(src, out, jdk, cp, stubs, false);
+            Built b = build(src, out, jdk, false);
             if (b.code() != 0) return b.code();
             if (b.mainClass() == null) { System.err.println("error: no `fn main()` in " + src); return 1; }
             StringBuilder path = new StringBuilder(out.toString()).append(File.pathSeparator).append(rt);
-            for (Path p : cp) path.append(File.pathSeparator).append(p);
             List<String> cmd = new ArrayList<>(List.of(jdk.resolve("bin/java").toString(), "-Xverify:all", "-cp", path.toString(), b.mainClass()));
             cmd.addAll(programArgs);
             Process p = new ProcessBuilder(cmd).inheritIO().start();

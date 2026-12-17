@@ -1,5 +1,0 @@
-stubs 1
-library org.example:fx-lib [1.0,2.0)
-class fx.Service$Inner
-  fn <init> (Lfx/Service;Ljava/lang/String;)V
-    param 1 nonnull

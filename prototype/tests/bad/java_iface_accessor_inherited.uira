@@ -1,9 +1,0 @@
-package bad
-import demo.gen.Handlers
-open class B {
-    public var name ?String
-    init() { self.name = null }
-}
-class C : B, Handlers.Named2 {
-    init() { }
-}

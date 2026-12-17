@@ -1,8 +1,0 @@
-package bad
-
-import demo.gen.Boxes
-
-f() {
-    c := Boxes.Sink[String]()
-    c.put(c, 42)
-}

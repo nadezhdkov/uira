@@ -1,5 +1,0 @@
-package bad
-
-import java.util.Collections
-
-class A : Collections {}

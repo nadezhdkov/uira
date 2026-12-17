@@ -1,6 +1,0 @@
-# With `override_plain.stub`: `override` counts whichever file is read first.
-stubs 1
-library demo:gen [1.0,2.0)
-class demo.gen.Generic
-  field annotated Ljava/lang/String;
-    type nonnull override

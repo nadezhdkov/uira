@@ -1,7 +1,0 @@
-package bad
-
-import java.util.ArrayList
-
-class A : ArrayList {
-    init() {}
-}

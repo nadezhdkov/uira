@@ -192,76 +192,15 @@ public final class Parser {
     }
     private String qname() { StringBuilder b = new StringBuilder(ident().text); while (accept(".")) b.append('.').append(ident().text); return b.toString(); }
 
-    private final Map<Object, List<Annot>> annots = new IdentityHashMap<>();
-
-    private <T> T noted(T decl, List<Annot> as) { if (!as.isEmpty()) annots.put(decl, as); return decl; }
-
-    /** Zero or more `@Name(args)` in front of a declaration. */
-    private List<Annot> annots() {
-        List<Annot> out = new ArrayList<>();
-        while (is("@")) {
-            Pos p = toks.get(i++).pos;
-            String name = qname();
-            List<AnnotArg> args = new ArrayList<>();
-            if (accept("(")) {
-                while (!is(")")) {
-                    Pos ap = peek().pos;
-                    String an = null;
-                    if (peek().kind.equals("id") && toks.get(i + 1).text.equals("=") && toks.get(i + 1).kind.equals("p")) { an = toks.get(i).text; i += 2; }
-                    args.add(new AnnotArg(ap, an, annotValue()));
-                    if (!accept(",")) break;
-                }
-                expect(")");
-            }
-            out.add(new Annot(p, name, args));
-        }
-        return out;
-    }
-
-    private AnnotValue annotValue() { return annotValue(false); }
-
-    private static long annotInt(Tok n, boolean negative) {
-        try { return negative ? -Long.parseLong(n.text) : Long.parseLong(n.text); }
-        catch (NumberFormatException e) { throw new ParseError(Diag.at("U0238", n.pos, "this number is too large for an annotation value")); }
-    }
-
-    private AnnotValue annotValue(boolean inArray) {
-        Tok t = peek();
-        if (accept("-")) {
-            Tok n = peek();
-            if (!n.kind.equals("int")) throw new ParseError(Diag.at("U0238", n.pos, "an annotation value is a constant: `-` goes before a number"));
-            i++;
-            return new AVInt(t.pos, annotInt(n, true));
-        }
-        if (t.kind.equals("int")) { i++; return new AVInt(t.pos, annotInt(t, false)); }
-        if (t.kind.equals("str")) {
-            StringBuilder b = new StringBuilder();
-            for (Object part : t.parts) {
-                if (!(part instanceof String s)) throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant: a string with `{...}` is not one", "write the text without interpolation"));
-                b.append(s);
-            }
-            i++;
-            return new AVStr(t.pos, b.toString());
-        }
-        if (is("[")) {
-            if (inArray) throw new ParseError(Diag.at("U0238", t.pos, "an annotation array does not contain arrays"));
-            i++;
-            List<AnnotValue> items = new ArrayList<>();
-            while (!is("]")) { items.add(annotValue(true)); if (!accept(",")) break; }
-            expect("]");
-            return new AVArray(t.pos, items);
-        }
-        if (t.kind.equals("id")) {
-            if (t.text.equals("true") || t.text.equals("false")) { i++; return new AVBool(t.pos, t.text.equals("true")); }
-            return new AVName(t.pos, qname());
-        }
-        throw new ParseError(Diag.at("U0238", t.pos, "an annotation value is a constant (a number, a string, `true`/`false`, an enum constant or a `[...]` of them), found `" + t.text + "`"));
+    /** `@Name` is a Java annotation: Uira has none (ADR 0021). */
+    private void noAnnotation() {
+        if (is("@")) throw new ParseError(Diag.at("U0103", peek().pos, "annotations are not part of Uira", "remove it"));
     }
 
     private Param param() {
-        List<Annot> as = annots();
+        noAnnotation();
         Tok pn = ident();
-        return noted(new Param(pn.pos, pn.text, typeOf(pn)), as);
+        return new Param(pn.pos, pn.text, typeOf(pn));
     }
 
     /**
@@ -302,8 +241,7 @@ public final class Parser {
         List<EnumDecl> enums = new ArrayList<>();
         List<ClassDecl> classes = new ArrayList<>();
         while (!peek().kind.equals("eof")) {
-            Pos ap = peek().pos;
-            List<Annot> as = annots();
+            noAnnotation();
             if (is("pub")) throw old(peek().pos, "`pub`", "write `public`");
             if (is("fn")) throw old(peek().pos, "`fn`", "write the function without a keyword: `name(a Int) -> Int { ... }`");
             if ((is("public") || is("private")) && List.of("record", "enum", "class", "interface", "open").contains(toks.get(i + 1).text)) {
@@ -311,12 +249,12 @@ public final class Parser {
                 if (is("private")) throw new ParseError(Diag.at("U0901", peek().pos, "a `private` type is not supported yet", "types are module-internal or `public`"));
                 i++;
             }
-            if (is("record")) records.add(noted(record(), as));
-            else if (is("enum")) { if (!as.isEmpty()) throw new ParseError(Diag.at("U0901", ap, "an annotation on an enum is not supported yet")); enums.add(enumDecl()); }
-            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(noted(classDecl(), as));
-            else fns.add(noted(fn(), as));
+            if (is("record")) records.add(record());
+            else if (is("enum")) enums.add(enumDecl());
+            else if (is("class") || is("interface") || is("open") && toks.get(i + 1).text.equals("class")) classes.add(classDecl());
+            else fns.add(fn());
         }
-        return new File(pkg, imports, fns, records, enums, classes, annots);
+        return new File(pkg, imports, fns, records, enums, classes);
     }
 
     private ClassDecl classDecl() {
@@ -351,7 +289,7 @@ public final class Parser {
         if (hasBody || iface) expect("{");
         while (hasBody && !is("}")) {
             if (peek().kind.equals("eof")) throw new ParseError(Diag.at("U0101", peek().pos, "expected `}` before the end of the file"));
-            List<Annot> as = annots();
+            noAnnotation();
             Pos p = peek().pos;
             String vis = ""; boolean override = false, openMember = false;
             while (is("pub") || is("public") || is("private") || is("override") || is("open")) {
@@ -373,14 +311,14 @@ public final class Parser {
                 boolean mutable = accept("var");
                 Tok fname = ident();
                 TypeRef t = typeOf(fname);
-                fields.add(noted(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null), as));
+                fields.add(new FieldDecl(p, vis.equals("pub"), mutable, fname.text, t, accept("=") ? expr() : null));
             } else if (is("init") && !override) {
                 i++;
                 expect("(");
                 List<Param> ps = new ArrayList<>();
                 while (!is(")")) { ps.add(param()); if (!accept(",")) break; }
                 expect(")");
-                inits.add(noted(new InitDecl(p, ps, block()), as));
+                inits.add(new InitDecl(p, ps, block()));
             } else if (method) {
                 Tok mname = ident();
                 expect("(");
@@ -389,7 +327,7 @@ public final class Parser {
                 expect(")");
                 TypeRef ret = accept("->") ? type() : null;
                 if (iface && (is("{") || is("="))) throw new ParseError(Diag.at("U0901", peek().pos, "a method with a body in an interface (a default method) is not supported yet"));
-                methods.add(noted(new MethodDecl(p, vis, override, openMember, mname.text, ps, ret, iface ? null : body(ret, mname.pos)), as));
+                methods.add(new MethodDecl(p, vis, override, openMember, mname.text, ps, ret, iface ? null : body(ret, mname.pos)));
             } else throw new ParseError(Diag.at("U0101", peek().pos, "expected a field (`name Type` or `var name Type`), `init` or a method in a class, found `" + peek().text + "`"));
         }
         if (hasBody) expect("}");

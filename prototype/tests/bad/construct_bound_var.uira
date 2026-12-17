@@ -1,7 +1,0 @@
-package bad
-
-import demo.gen.Boxes
-
-f() {
-    Boxes.Chain[String, String]("x")
-}

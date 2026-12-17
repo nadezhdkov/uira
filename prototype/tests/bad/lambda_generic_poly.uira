@@ -1,7 +1,0 @@
-package bad
-
-import demo.gen.Handlers
-
-f() {
-    Handlers.poly { -> "x" }
-}

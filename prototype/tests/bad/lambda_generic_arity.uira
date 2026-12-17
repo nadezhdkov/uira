@@ -1,7 +1,0 @@
-package bad
-
-import demo.gen.Handlers
-
-f() {
-    Handlers.add({ a -> a }, 1, 2)
-}

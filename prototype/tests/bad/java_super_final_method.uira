@@ -1,8 +1,0 @@
-package bad
-
-import demo.gen.Widget
-
-class A : Widget {
-    init() {}
-    override tag() -> String { return "x" }
-}

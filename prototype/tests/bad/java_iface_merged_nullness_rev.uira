@@ -1,6 +1,0 @@
-package bad
-import demo.gen.Handlers
-class A : Handlers.Sure, Handlers.Vague {
-    init() { }
-    override get() -> ?String { return null }
-}

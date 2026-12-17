@@ -1,7 +1,0 @@
-package contradictory_annotations
-
-import fx.NullReturns
-
-main() {
-    println(NullReturns.contradictory() ?? "x")
-}

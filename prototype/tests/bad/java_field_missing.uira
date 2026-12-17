@@ -1,5 +1,0 @@
-package bad
-import demo.gen.Generic
-f() -> String {
-    return Generic.nothing ?? ""
-}

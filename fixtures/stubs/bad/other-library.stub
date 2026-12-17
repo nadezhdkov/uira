@@ -1,6 +1,0 @@
-# A stub for a different library that happens to name the same class: it must not apply.
-stubs 1
-library com.other:other-lib [1.0,2.0)
-class fx.Legacy
-  fn trimmed (Ljava/lang/String;)Ljava/lang/String;
-    return nullable

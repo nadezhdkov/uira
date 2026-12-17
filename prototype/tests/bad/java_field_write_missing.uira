@@ -1,8 +1,0 @@
-package bad
-
-import demo.gen.Widget
-
-main() {
-    w := Widget()
-    w.nothing = "x"
-}

@@ -1,6 +1,0 @@
-package bad
-import demo.gen.Generic
-f() -> Int {
-    xs := MutList[Int]()
-    return Generic.count(xs)
-}

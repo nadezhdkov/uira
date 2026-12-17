@@ -40,7 +40,7 @@ checks; parser changes carry truncation tests (cut every program at every charac
 ## M2 plan
 
 M2 acceptance (CHARTER 5, draft 3): a sound, documented interop subset; adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads; what is not supported fails with a clear error. Items 20 to 24 are the minimum that keeps the promise; Java corner cases (complex wildcards, inheriting any Java class, reflection frameworks) are out.
-The gate is `make m2`: the programs in [`tests/m2`](../tests/m2/README.md) call the hostile library `fixtures/java-lib/fx` (with its stub `fixtures/stubs/fx.stub`) and must
+(Removed 2026-12-16, ADR 0021: `make m2` and `tests/m2` no longer exist.) The gate was `make m2`: the programs in `tests/m2` call the hostile library `fixtures/java-lib/fx` (with its stub `fixtures/stubs/fx.stub`) and must
 behave as [the fixtures README](../fixtures/README.md) says. It fails while any case is pending. M1 syntax stays as it is (the owner kept it on 2026-12-08).
 
 | # | Content | Status |

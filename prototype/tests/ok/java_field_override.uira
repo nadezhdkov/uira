@@ -1,5 +1,0 @@
-package ok
-import demo.gen.Generic
-f() -> String {
-    return Generic.annotated
-}

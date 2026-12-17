@@ -1,9 +1,0 @@
-package bad
-import demo.gen.Handlers
-class Both : Handlers.Handler {
-    init() { }
-    override handle(input String) -> String { return input }
-}
-f() {
-    Handlers.two(Both(), Both())
-}

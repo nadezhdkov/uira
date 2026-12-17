@@ -1,9 +1,0 @@
-package generic_lambda_null_in_int
-
-import demo.gen.Handlers
-
-main() {
-    println("before")
-    println(Handlers.nullInInt({ n -> "{n + 1}" }))
-    println("after")
-}

@@ -6,24 +6,13 @@ import uirac.Main;
 
 /**
  * Compiles a program and RUNS it on JDK 21 with `-Xverify:all`, comparing standard output, the exit code and a fragment of standard error.
- *   tests/run/<case>/        main.uira, expected.out; optional expected.exit (default 0), expected.stderr (lines that stderr must contain), stubs.txt
+ *   tests/run/<case>/        main.uira, expected.out; optional expected.exit (default 0), expected.stderr (lines that stderr must contain)
  *   tests/m1/passing.txt     the M1 corpus cases the compiler is expected to pass already; the others are pending, not failing
  *   tests/m1/passing-bad.txt the same for tests/m1/bad/<case>/ (`expect`: one `CODE file:line` per line, exactly the errors the compiler must report)
  */
 public final class RunTest {
     static int passed, failed;
     static Path jdk21, tests, m1, rtClasses;
-    static String lib;
-
-    /** The stubs of a case: the corpus ones (none when the case has a `no-stub` file) and the case's own `*.stub` files. */
-    static List<Path> caseStubs(Path dir) throws IOException {
-        List<Path> out = new ArrayList<>(Files.exists(dir.resolve("no-stub")) ? List.<Path>of() : extraStubs);
-        try (var files = Files.list(dir)) { files.filter(f -> f.toString().endsWith(".stub")).sorted().forEach(out::add); }
-        return out;
-    }
-    static List<Path> extraStubs = List.of();          // `corpus` mode: the stubs every case is compiled with
-
-    static List<Path> classpath() { return Arrays.stream(lib.split(File.pathSeparator)).filter(s -> !s.isEmpty()).map(Path::of).toList(); }
 
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
 
@@ -33,21 +22,19 @@ public final class RunTest {
     }
 
     static void runCase(String label, Path dir, Path[] made) throws Exception {
-        List<Path> stubs = caseStubs(dir);
-        if (Files.exists(dir.resolve("stubs.txt"))) for (String l : Files.readAllLines(dir.resolve("stubs.txt"))) if (!l.isBlank()) stubs.add(tests.resolve(l.trim()));
         Path out = Files.createTempDirectory("uirarun");
         made[0] = out;
         PrintStream oldErr = System.err;
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, classpath(), stubs, false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, jdk21, false); } finally { System.setErr(oldErr); }
         if (code != 0) { that(false, label + ": does not compile:\n" + cerr); return; }
         String entryPkg;
         Path mainFile;
         try (var walk = Files.walk(dir)) { mainFile = walk.filter(p -> p.getFileName().toString().equals("main.uira")).findFirst().orElseThrow(); }
         entryPkg = Files.readAllLines(mainFile).stream().filter(l -> l.startsWith("package ")).findFirst().orElseThrow().substring(8).trim();
-        Process pr = new ProcessBuilder(jdk21.resolve("bin/java").toString(), "-Xverify:all", "-cp", out + File.pathSeparator + rtClasses + File.pathSeparator + lib, entryPkg + ".MainFile")
+        Process pr = new ProcessBuilder(jdk21.resolve("bin/java").toString(), "-Xverify:all", "-cp", out + File.pathSeparator + rtClasses, entryPkg + ".MainFile")
                 .redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null"))).start();
         // Both streams are drained on their own threads, so a program that hangs hits the deadline instead of blocking the read.
         var outF = java.util.concurrent.CompletableFuture.supplyAsync(() -> { try { return new String(pr.getInputStream().readAllBytes()); } catch (IOException e) { return ""; } });
@@ -72,7 +59,7 @@ public final class RunTest {
         ByteArrayOutputStream cerr = new ByteArrayOutputStream();
         System.setErr(new PrintStream(cerr, true));
         int code;
-        try { code = Main.run(dir, out, jdk21, classpath(), caseStubs(dir), false); } finally { System.setErr(oldErr); }
+        try { code = Main.run(dir, out, jdk21, false); } finally { System.setErr(oldErr); }
         try {
         List<String> got = new ArrayList<>();
         var m = java.util.regex.Pattern.compile("(?m)^(\\S+?):(\\d+):\\d+: error\\[(U\\d+)\\]").matcher(cerr.toString());
@@ -88,10 +75,9 @@ public final class RunTest {
         try (var walk = Files.walk(dir)) { for (Path p : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) Files.deleteIfExists(p); }
     }
 
-    /** `RunTest corpus JDK DIR RT CLASSPATH STUBS`: only the cases a corpus lists as passing (`DIR/passing.txt`, `DIR/passing-bad.txt`), against a classpath and stubs (path-separated). */
+    /** `RunTest corpus JDK DIR RT`: only the cases a corpus lists as passing (`DIR/passing.txt`, `DIR/passing-bad.txt`). */
     static void corpus(String[] a) throws Exception {
-        jdk21 = Path.of(a[1]); Path dir = Path.of(a[2]); rtClasses = Path.of(a[3]); lib = a[4];
-        extraStubs = Arrays.stream(a[5].split(File.pathSeparator)).filter(s -> !s.isEmpty()).map(Path::of).toList();
+        jdk21 = Path.of(a[1]); Path dir = Path.of(a[2]); rtClasses = Path.of(a[3]);
         String name = dir.getFileName().toString();
         Path list = dir.resolve("passing.txt"), badList = dir.resolve("passing-bad.txt");
         if (Files.exists(list)) for (String c : Files.readAllLines(list)) if (!c.isBlank()) runCase(name + "/" + c.trim(), dir.resolve("ok").resolve(c.trim()));
@@ -102,7 +88,7 @@ public final class RunTest {
 
     public static void main(String[] a) throws Exception {
         if (a[0].equals("corpus")) { corpus(a); return; }
-        jdk21 = Path.of(a[0]); tests = Path.of(a[1]); m1 = Path.of(a[2]); rtClasses = Path.of(a[3]); lib = a[4];
+        jdk21 = Path.of(a[0]); tests = Path.of(a[1]); m1 = Path.of(a[2]); rtClasses = Path.of(a[3]);
         try (var dirs = Files.list(tests.resolve("run"))) {
             for (Path d : (Iterable<Path>) dirs.sorted()::iterator) runCase("run/" + d.getFileName(), d);
         }

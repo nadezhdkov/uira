@@ -1,8 +1,0 @@
-package bad
-import demo.gen.Generic
-f() -> String {
-    xs := Generic.maybeNames()
-    if xs == null { return "" }
-    for s in xs { return s }
-    return ""
-}

@@ -1,0 +1,29 @@
+file result_prelude.MainFile
+fn half(n: Int) -> !Int
+  if (!= (% n#0:Int 2) 0)
+    return (static uira/rt/Result.err(Ljava/lang/Throwable;)Luira/rt/Result; : !Int (cast (new uira/rt/Failure(Ljava/lang/String;)V "odd") : Throwable))
+  return (static uira/rt/Result.ok(Ljava/lang/Object;)Luira/rt/Result; : !Int (static java/lang/Integer.valueOf(I)Ljava/lang/Integer; : Integer (/ n#0:Int 2)))
+fn quarter(n: Int) -> !Int
+  let h#2 : Int = (? (static result_prelude/MainFile.half(I)Luira/rt/Result; : !Int n#0:Int) #1 ok=(virtual java/lang/Integer.intValue()I : Int recv=(cast (static uira/rt/Boundary.nonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object; : Object (virtual uira/rt/Result$Ok.value()Ljava/lang/Object; : Object recv=(cast result#1:!Int : Result$Ok)) "Result.Ok.value") : Integer)) : Int)
+  return (static uira/rt/Result.ok(Ljava/lang/Object;)Luira/rt/Result; : !Int (static java/lang/Integer.valueOf(I)Ljava/lang/Integer; : Integer (? (static result_prelude/MainFile.half(I)Luira/rt/Result; : !Int h#2:Int) #3 ok=(virtual java/lang/Integer.intValue()I : Int recv=(cast (static uira/rt/Boundary.nonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object; : Object (virtual uira/rt/Result$Ok.value()Ljava/lang/Object; : Object recv=(cast result#3:!Int : Result$Ok)) "Result.Ok.value") : Integer)) : Int)))
+fn done() -> !Unit
+  return (static uira/rt/Result.ok(Ljava/lang/Object;)Luira/rt/Result; : !Unit (java-field uira/rt/Unit.INSTANCE:Luira/rt/Unit; : Unit))
+fn pick(n: Int) -> !String
+  return (if (== n#0:Int 1) (static uira/rt/Result.ok(Ljava/lang/Object;)Luira/rt/Result; : !String "one") (static uira/rt/Result.err(Ljava/lang/Throwable;)Luira/rt/Result; : !String (cast (new uira/rt/Failure(Ljava/lang/String;)V "other") : Throwable)) : !String)
+fn describe(r: !Int) -> String
+  return (match#1 r#0:!Int : String [uira/rt/Result$Ok v$raw#2=value:Object => (let v#3 = (virtual java/lang/Integer.intValue()I : Int recv=(cast (static uira/rt/Boundary.nonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object; : Object v$raw#2:Object "Result.Ok.value") : Integer)) in (concat "ok " v#3:Int))] [uira/rt/Result$Err e$raw#2=error:Throwable => (let e#3 = (cast e$raw#2:Throwable : Throwable) in "err")])
+fn absent(id: Int) -> ?String
+  return (if (== id#0:Int 1) "a" null : ?String)
+fn main() -> Unit
+  (println (static result_prelude/MainFile.describe(Luira/rt/Result;)Ljava/lang/String; : String (static result_prelude/MainFile.quarter(I)Luira/rt/Result; : !Int 8)))
+  (println (static result_prelude/MainFile.describe(Luira/rt/Result;)Ljava/lang/String; : String (static result_prelude/MainFile.quarter(I)Luira/rt/Result; : !Int 6)))
+  let r#1 : !Int = (static uira/rt/Result.ok(Ljava/lang/Object;)Luira/rt/Result; : !Int (static java/lang/Integer.valueOf(I)Ljava/lang/Integer; : Integer 3))
+  (println (static result_prelude/MainFile.describe(Luira/rt/Result;)Ljava/lang/String; : String r#1:!Int))
+  let s#2 : !Int = (static uira/rt/Result.err(Ljava/lang/Throwable;)Luira/rt/Result; : !Int (cast (new uira/rt/Failure(Ljava/lang/String;)V "bad") : Throwable))
+  (println (static result_prelude/MainFile.describe(Luira/rt/Result;)Ljava/lang/String; : String s#2:!Int))
+  (println (static result_prelude/MainFile.describe(Luira/rt/Result;)Ljava/lang/String; : String (static result_prelude/MainFile.half(I)Luira/rt/Result; : !Int 5)))
+  (println (let $c0#3 = (static result_prelude/MainFile.absent(I)Ljava/lang/String; : ?String 1) in (if (!= $c0#3:?String null) $c0#3:String "none" : String)))
+  (println (let $c1#4 = (static result_prelude/MainFile.absent(I)Ljava/lang/String; : ?String 2) in (if (!= $c1#4:?String null) $c1#4:String "none" : String)))
+  (match#5 (static result_prelude/MainFile.done()Luira/rt/Result; : !Unit) : Unit [uira/rt/Result$Ok => (println "done")] [uira/rt/Result$Err e$raw#6=error:Throwable => (let e#7 = (cast e$raw#6:Throwable : Throwable) in (println "failed"))])
+  (match#8 (static result_prelude/MainFile.pick(I)Luira/rt/Result; : !String 1) : Unit [uira/rt/Result$Ok v$raw#9=value:Object => (let v#10 = (cast (static uira/rt/Boundary.nonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object; : Object v$raw#9:Object "Result.Ok.value") : String) in (println v#10:String))] [uira/rt/Result$Err e$raw#9=error:Throwable => (let e#10 = (cast e$raw#9:Throwable : Throwable) in (println "no"))])
+  (match#11 (static result_prelude/MainFile.pick(I)Luira/rt/Result; : !String 2) : Unit [uira/rt/Result$Ok v$raw#12=value:Object => (let v#13 = (cast (static uira/rt/Boundary.nonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object; : Object v$raw#12:Object "Result.Ok.value") : String) in (println v#13:String))] [uira/rt/Result$Err e$raw#12=error:Throwable => (let e#13 = (cast e$raw#12:Throwable : Throwable) in (println "no"))])
