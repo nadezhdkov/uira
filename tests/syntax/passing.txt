@@ -2,6 +2,8 @@ bindings
 classes
 control_flow
 functions
+nullable
 records_enums_when
+results
 visibility
 when_values

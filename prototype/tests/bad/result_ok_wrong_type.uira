@@ -1,0 +1,4 @@
+package bad
+f() -> !Int {
+    return Ok("x")
+}

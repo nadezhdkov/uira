@@ -496,6 +496,16 @@ public final class Parser {
             Pattern pat;
             if (first.text.equals("_") && !is(".")) pat = new Pattern(first.pos, null, null, null, null);
             else if (first.text.equals("none") && is("->")) pat = new Pattern(first.pos, null, "none", null, null);          // `none`: the `?T` is null
+            else if ((first.text.equals("Ok") || first.text.equals("Err")) && (is("(") || is("->")) && !is(".")) {                // the prelude: `Ok(v)`, `Err(e)`, `Ok` for a `Unit`
+                List<String> binders = null; List<Pos> bpos = null;
+                if (is("(") && peek().pos.line() == first.pos.line()) {
+                    i++;
+                    binders = new ArrayList<>(); bpos = new ArrayList<>();
+                    while (!is(")")) { Tok b = ident(); binders.add(b.text); bpos.add(b.pos); if (!accept(",")) break; }
+                    expect(")");
+                }
+                pat = new Pattern(first.pos, "Result", first.text, binders, bpos);
+            }
             else if (first.text.equals("some") && is("(")) {                                                                 // `some(x)`: it is not
                 i++;
                 Tok b = ident();
@@ -959,7 +969,14 @@ public final class Parser {
                 return switch (t.text) {
                     case "true" -> new BoolLit(t.pos, true);
                     case "false" -> new BoolLit(t.pos, false);
-                    case "null" -> new NullLit(t.pos);
+                    case "null", "none" -> new NullLit(t.pos);
+                    case "some" -> {                                       // `some(x)` is `x`: a value is accepted where a `?T` is expected
+                        if (!(is("(") && peek().pos.line() == lastLine())) yield new Name(t.pos, t.text);
+                        i++;
+                        List<Expr> a = args();
+                        if (a.size() != 1) throw new ParseError(Diag.at("U0204", t.pos, "`some` takes 1 argument, not " + a.size()));
+                        yield a.get(0);
+                    }
                     default -> {
                         Expr built = null;
                         if (is("[") && peek().pos.line() == lastLine() && Character.isUpperCase(t.text.charAt(0))) {      // `MutList[String]()`: a type with arguments, called

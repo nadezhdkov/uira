@@ -471,7 +471,11 @@ public final class CompilerTest {
         rejects("open_override_final", "U0227", 6);                // overriding a method that is not `open`
         rejects("open_on_field", "U0105", 3);                      // `open` on a field
         rejects("when_value_call", "U0901", 3);                    // a `when` on a number whose subject is a call
-        rejects("when_value_no_wildcard", "U0212", 2);             // a `when` on a number with no `_` arm                 // `try[E]` was removed: `try` is an unknown name
+        rejects("when_value_no_wildcard", "U0212", 2);             // a `when` on a number with no `_` arm
+        rejects("result_inject_let", "U0202", 3);                  // `r !Int = 5`: a plain value becomes a Result only at a return
+        rejects("result_ok_no_context", "U0202", 3);               // `r := Ok(1)` has no Result type to build
+        rejects("result_inject_argument", "U0202", 4);             // `g(5)` where g takes a `!Int`
+        rejects("result_ok_wrong_type", "U0202", 3);               // `Ok("x")` in a function that returns `!Int`                 // `try[E]` was removed: `try` is an unknown name
         rejects("result_match_missing", "U0212", 9);               // `Result.Err` is not covered
         rejects("result_arity", "U0202", 6);                       // `Result[Int]`
         rejects("result_wrong_success", "U0202", 7);               // a `String` where the success type is `Int`

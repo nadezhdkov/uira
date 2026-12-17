@@ -37,6 +37,11 @@ independent language, to have its own `Error`.
 7. **`?` does not convert errors (owner, 2026-12-16).** It propagates only when the error type is a subtype of the function's; otherwise the program
    uses `when` and builds the error itself. A conversion rule can be added later without breaking programs.
 
+## As implemented
+
+Parser PR 3 (2026-12-16) did the language surface of sections 3, 6 and 7: `Ok`/`Err` in the prelude, narrow success injection, no conversion at `?` (it never had one). Sections 1 and 2 (the own `Error`, `!T` as `Result[T, Error]`) are **not done**: see
+the "As implemented" of [ADR 0022](0022-minimal-syntax-grammar.md).
+
 ## Consequences
 
 - **ADR 0003 changes when this is accepted:** `!T` is `Result[T, Error]`; `Failure` stops being a `RuntimeException`; the "As implemented" notes on `Failure`

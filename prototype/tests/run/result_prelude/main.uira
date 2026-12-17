@@ -1,0 +1,56 @@
+package result_prelude
+
+half(n Int) -> !Int {
+    if n % 2 != 0 {
+        return fail("odd")
+    }
+    return n / 2
+}
+
+quarter(n Int) -> !Int {
+    h := half(n)?
+    return Ok(half(h)?)
+}
+
+done() -> !Unit {
+    return Ok()
+}
+
+pick(n Int) -> !String = when n {
+    1 -> Ok("one")
+    _ -> Err("other")
+}
+
+describe(r !Int) -> String = when r {
+    Ok(v) -> "ok {v}"
+    Err(e) -> "err"
+}
+
+absent(id Int) -> ?String = when id {
+    1 -> some("a")
+    _ -> none
+}
+
+main() {
+    println(describe(quarter(8)))
+    println(describe(quarter(6)))
+    r !Int = Ok(3)
+    println(describe(r))
+    s !Int = Err("bad")
+    println(describe(s))
+    println(describe(half(5)))
+    println(absent(1) ?? "none")
+    println(absent(2) ?? "none")
+    when done() {
+        Ok -> println("done")
+        Err(e) -> println("failed")
+    }
+    when pick(1) {
+        Ok(v) -> println(v)
+        Err(e) -> println("no")
+    }
+    when pick(2) {
+        Ok(v) -> println(v)
+        Err(e) -> println("no")
+    }
+}
