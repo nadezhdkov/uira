@@ -29,7 +29,13 @@ public final class Module {
         final Syntax.RecordDecl ast;
         final String cls;
         List<Ir.Param> comps = List.of();
-        RecordSym(Unit unit, Syntax.RecordDecl ast) { this.unit = unit; this.ast = ast; this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name(); }
+        /** The methods and interfaces of the body seen as a class without fields (never registered as a class): the checker reuses the rules of classes for them. Null when the record has neither. */
+        ClassSym view;
+        RecordSym(Unit unit, Syntax.RecordDecl ast) {
+            this.unit = unit; this.ast = ast; this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
+            if (!ast.ifaces().isEmpty() || !ast.methods().isEmpty())
+                this.view = new ClassSym(unit, new Syntax.ClassDecl(ast.pos(), ast.name(), false, null, null, List.of(), List.of(), ast.methods(), false, ast.ifaces()), this);
+        }
     }
 
     /** An enum and its variants (components resolved by the checker of its file). */
@@ -72,7 +78,10 @@ public final class Module {
         boolean superError;                                    // the superclass was named but could not be used (already reported)
         final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
-        ClassSym(Unit unit, Syntax.ClassDecl ast) {
+        RecordSym record;                                      // set on the view of a record
+        ClassSym(Unit unit, Syntax.ClassDecl ast) { this(unit, ast, null); }
+        ClassSym(Unit unit, Syntax.ClassDecl ast, RecordSym record) {
+            this.record = record;
             this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
             this.cls = unit.pkg().replace('.', '/') + (unit.pkg().isEmpty() ? "" : "/") + ast.name();
             for (Syntax.FieldDecl f : ast.fields()) fields.add(new FieldSym(f, this));
@@ -107,6 +116,7 @@ public final class Module {
     boolean isSubclass(String a, String b) {
         if (a.equals(b) || b.equals("java/lang/Object")) return true;
         ClassSym c = classesByClass.get(a);
+        if (c == null && recordsByClass.get(a) != null) c = recordsByClass.get(a).view;       // a record that names interfaces
         return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
     }
 
@@ -126,6 +136,7 @@ public final class Module {
             List<String> l = new ArrayList<>(c.ifaces.stream().map(i -> i.cls).toList());
             m.put(c.cls, l);
         }
+        for (RecordSym r : recordsByClass.values()) if (r.view != null && !r.view.ifaces.isEmpty()) m.put(r.cls, r.view.ifaces.stream().map(i -> i.cls).toList());
         return m;
     }
     Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) { if (c.iface) s.add(c.cls); } return s; }
@@ -202,6 +213,7 @@ public final class Module {
             for (Syntax.RecordDecl r : u.ast().records()) {
                 RecordSym s = new RecordSym(u, r);
                 recordSymOf.put(r, s);
+                if (s.view != null) classSymOf.put(s.view.ast, s.view);
                 RecordSym old = m.get(r.name());
                 if (old != null) { diags.add(Diag.at("U0207", r.pos(), "`" + r.name() + "` is already declared in package `" + u.pkg() + "` (" + old.unit.fileName() + ":" + old.ast.pos().line() + ")").withFile(u.fileName())); continue; }
                 m.put(r.name(), s);

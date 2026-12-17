@@ -76,8 +76,8 @@ public final class Syntax {
     /** `vis` is "pub" (written `public`), "private" or "" (nothing written: public, ADR 0022; only `private` changes what the compiler does). */
     public record Fn(Pos pos, String vis, String name, List<Param> params, TypeRef ret, List<Stmt> body) {}
     public record Import(Pos pos, String name) {}
-    /** `record Point(x: Int, y: Int)`: immutable, structural equality, a real Java record in the class file. */
-    public record RecordDecl(Pos pos, String name, List<Param> comps) {}
+    /** `record Point(x Int, y Int) : Shape { ... }`: immutable, structural equality, a real Java record in the class file. The interfaces after `:` and the methods of the body are optional (a record has no fields of its own). */
+    public record RecordDecl(Pos pos, String name, List<Param> comps, List<Ref> ifaces, List<MethodDecl> methods) {}
     /** `enum Shape { Circle(r: Int)  Empty }`: a closed set of variants, each with its own components. */
     public record EnumDecl(Pos pos, String name, List<Variant> variants) {}
     public record Variant(Pos pos, String name, List<Param> comps) {}

@@ -1,0 +1,5 @@
+package bad
+
+record R(x Int) : Error {
+    message() -> String = "m"
+}

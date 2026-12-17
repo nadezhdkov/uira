@@ -41,7 +41,7 @@ public final class Emitter {
         Map<String, byte[]> out = new LinkedHashMap<>();
         for (Ir.ClassDef c : f.classes()) out.put(c.cls(), emitClass(c, f));
         out.put((f.pkg().isEmpty() ? "" : f.pkg().replace('.', '/') + "/") + f.className(), emit(f));
-        for (Ir.RecordDef r : f.records()) out.put(r.cls(), emitRecord(r));
+        for (Ir.RecordDef r : f.records()) out.put(r.cls(), emitRecord(r, f));
         for (Ir.EnumDef e : f.enums()) {
             out.put(e.cls(), emitEnum(e));
             for (Ir.VariantDef v : e.variants()) out.put(v.cls(), emitVariant(e, v));
@@ -260,7 +260,7 @@ public final class Emitter {
      * from `ObjectMethods`, so `Point[x=1, y=2]` is what Java prints too. The nullness markers are copied to the component, the field,
      * the accessor's return and the constructor's parameter (the compiler writes them itself: javac's propagation does not apply).
      */
-    private static byte[] emitRecord(Ir.RecordDef r) {
+    private static byte[] emitRecord(Ir.RecordDef r, Ir.File f) {
         ClassDesc self = ClassDesc.ofInternalName(r.cls());
         ClassDesc objectMethods = ClassDesc.of("java.lang.runtime.ObjectMethods");
         DirectMethodHandleDesc bootstrap = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, objectMethods, "bootstrap",
@@ -274,6 +274,7 @@ public final class Emitter {
             cb.withVersion(65, 0);
             cb.withFlags(AccessFlag.PUBLIC, AccessFlag.FINAL, AccessFlag.SUPER);
             cb.withSuperclass(ClassDesc.of("java.lang.Record"));
+            cb.withInterfaceSymbols(r.ifaces().stream().map(ClassDesc::ofInternalName).toList());
             List<RecordComponentInfo> infos = new ArrayList<>();
             ClassDesc[] ps = r.comps().stream().map(p -> desc(p.ty())).toArray(ClassDesc[]::new);
             for (Ir.Param p : r.comps()) {
@@ -319,6 +320,7 @@ public final class Emitter {
                     c -> c.aload(0).invokedynamic(DynamicCallSiteDesc.of(bootstrap, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int, self), bsmArgs.toArray(new ConstantDesc[0]))).ireturn());
             cb.withMethodBody("equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, OBJECT), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
                     c -> c.aload(0).aload(1).invokedynamic(DynamicCallSiteDesc.of(bootstrap, "equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, self, OBJECT), bsmArgs.toArray(new ConstantDesc[0]))).ireturn());
+            for (Ir.Fn m : r.methods()) instanceMember(cb, self, f, m, m.name(), m.vis().equals("private") ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC);
             cb.with(RecordAttribute.of(infos));
         });
     }
