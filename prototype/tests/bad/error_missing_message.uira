@@ -1,0 +1,5 @@
+package bad
+
+class Broken : Error {
+    cause() -> ?Error = none
+}

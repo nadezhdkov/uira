@@ -1,6 +1,9 @@
 package result_basic
 
-import java.io.IOException
+class OpenError(text String) : Error {
+    message() -> String = text
+    cause() -> ?Error = none
+}
 
 half(n Int) -> !Int {
     if n % 2 != 0 { return fail("odd: {n}") }
@@ -17,8 +20,8 @@ sum(a Int, b Int) -> !Int {
     return half(a)? + half(b)?
 }
 
-open(name String) -> Result[String, IOException] {
-    if name == "" { return fail(IOException("no name")) }
+open(name String) -> Result[String, OpenError] {
+    if name == "" { return fail(OpenError("no name")) }
     return "opened {name}"
 }
 
@@ -27,13 +30,13 @@ reopen(name String) -> !String {
     return "{first} again"
 }
 
-log(msg String) -> Result[Unit, IOException] {
-    if msg == "" { return fail(IOException("empty message")) }
+log(msg String) -> Result[Unit, OpenError] {
+    if msg == "" { return fail(OpenError("empty message")) }
     println("log: {msg}")
     return
 }
 
-logTwice(msg String) -> Result[Unit, IOException] {
+logTwice(msg String) -> Result[Unit, OpenError] {
     log(msg)?
     log(msg)?
     return
@@ -42,7 +45,7 @@ logTwice(msg String) -> Result[Unit, IOException] {
 show(r !Int) -> String {
     return when r {
         Result.Ok(v) -> "ok {v}"
-        Result.Err(e) -> "err {e.getMessage()}"
+        Result.Err(e) -> "err {e.message()}"
     }
 }
 
@@ -54,19 +57,19 @@ main() {
     println(show(sum(4, 5)))
     when reopen("a") {
         Result.Ok(s) -> println(s)
-        Result.Err(e) -> println("failed {e.getMessage()}")
+        Result.Err(e) -> println("failed {e.message()}")
     }
     when reopen("") {
         Result.Ok(s) -> println(s)
-        Result.Err(e) -> println("failed {e.getMessage()}")
+        Result.Err(e) -> println("failed {e.message()}")
     }
     when logTwice("hi") {
         Result.Ok(_) -> println("logged")
-        Result.Err(e) -> println("log failed {e.getMessage()}")
+        Result.Err(e) -> println("log failed {e.message()}")
     }
     when logTwice("") {
         Result.Ok -> println("logged")
-        Result.Err(e) -> println("log failed {e.getMessage()}")
+        Result.Err(e) -> println("log failed {e.message()}")
     }
     big := when half(10) {
         Result.Ok(v) -> v

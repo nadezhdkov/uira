@@ -27,6 +27,7 @@ public sealed interface Ty {
 
     String LIST = "java/util/List";
     String RESULT = "uira/rt/Result";
+    String ERROR = "uira/rt/Error";
 
     /** The JVM descriptor of an element type as an array stores it: `Int` is `I` (an `int[]`), a class `Ljava/lang/String;`, an array its own descriptor. */
     private static String elemDesc(Ty elem) {
@@ -45,9 +46,9 @@ public sealed interface Ty {
     default String show() {
         return switch (this) {
             case Prim p -> switch (p) { case INT -> "Int"; case LONG -> "Long"; case BOOL -> "Bool"; case UNIT -> "Unit"; case NULL -> "null"; case ERROR -> "<error>"; };
-            case Ref r when r.cls.equals(RESULT) && r.args.size() == 2 && !r.readOnly -> {            // `!T` is a `Result[T, Throwable]`
+            case Ref r when r.cls.equals(RESULT) && r.args.size() == 2 && !r.readOnly -> {            // `!T` is a `Result[T, Error]`
                 String t = r.args.get(0).show();
-                yield (r.nullable ? "?" : "") + (r.args.get(1) instanceof Ref e && e.cls.equals("java/lang/Throwable") && !e.nullable ? "!" + t : "Result[" + t + ", " + r.args.get(1).show() + "]");
+                yield (r.nullable ? "?" : "") + (r.args.get(1) instanceof Ref e && e.cls.equals(ERROR) && !e.nullable ? "!" + t : "Result[" + t + ", " + r.args.get(1).show() + "]");
             }
             case Ref r when r.isList() -> (r.nullable ? "?" : "") + "[" + r.args.get(0).show() + "]";
             case Ref r when r.isArray() -> (r.nullable ? "?" : "") + "Array[" + (r.boxedElems() ? r.cls.substring(r.cls.lastIndexOf('/') + 1, r.cls.length() - 1) : r.args.get(0).show()) + "]";

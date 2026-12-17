@@ -17,7 +17,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | Code | Meaning |
 | ---- | ------- |
 | U0301 | `?T` used where `T` is required |
-| U0302 | `Result[T, E]` where `E` is not a throwable class |
+| U0302 | `Result[T, E]` where `E` is not an `Error` (a JDK exception is not one) |
 | U0303 | `?` where the error type is not a subtype of the function's |
 | U0401 | Two stubs disagree about a place, a stub disagrees with a Java annotation (unless the stub says `override`), or one Java member is annotated both non-null and nullable; the last two are reported where the member is called or the field read ([ADR 0008](../decisions/0008-stubs.md)) |
 | U0402 | A stub does not match the Java code (no such class, member, descriptor or type path, or a contract on a primitive); also a Java member the compiler refuses (for example a raw type) |
@@ -47,7 +47,7 @@ The codes below are produced by the M0 prototype compiler (`prototype/`); the re
 | U0305 | Comparing a `T` with `null`: it can never be null |
 | U0306 | A `Result` value is dropped (a statement that is a call returning a `Result`) |
 | U0307 | `?` on something that is not a `Result`, or in a function that does not return one |
-| U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit |
+| U0308 | `fail` outside a `return`, in a function that does not return a `Result`, or with an argument the error type does not admit; `fail("text")` where the error type is not `Error` itself |
 | U0309 | retired: it belonged to `try[E]`, removed on 2026-12-16 |
 | U0404 | A Java class cannot be read, or is not on the classpath |
 | U0240 | A class names a type that is not a Uira class or interface after `:` (a Java class or interface); a class extends Uira classes and implements Uira interfaces only (ADR 0021) |

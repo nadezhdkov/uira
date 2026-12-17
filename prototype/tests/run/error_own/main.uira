@@ -1,0 +1,49 @@
+package error_own
+
+class NotFound(id Int) : Error {
+    message() -> String = "no order {id}"
+    cause() -> ?Error = none
+}
+
+class LoadFailed(what String, why Error) : Error {
+    message() -> String = "cannot load {what}"
+    cause() -> ?Error = why
+}
+
+find(id Int) -> Result[String, NotFound] {
+    if id == 1 { return Ok("first") }
+    return Err(NotFound(id))
+}
+
+load(id Int) -> !String {
+    order := find(id)?
+    return Ok("loaded {order}")
+}
+
+wrap(id Int) -> Result[String, LoadFailed] {
+    return when find(id) {
+        Ok(v) -> Ok(v)
+        Err(e) -> Err(LoadFailed("order {id}", e))
+    }
+}
+
+describe(e Error) -> String {
+    c := e.cause()
+    if c == null { return e.message() }
+    return "{e.message()} because {describe(c)}"
+}
+
+main() {
+    when load(1) {
+        Ok(v) -> println(v)
+        Err(e) -> println(e.message())
+    }
+    when load(2) {
+        Ok(v) -> println(v)
+        Err(e) -> println(e.message())
+    }
+    when wrap(3) {
+        Ok(v) -> println(v)
+        Err(e) -> println(describe(e))
+    }
+}

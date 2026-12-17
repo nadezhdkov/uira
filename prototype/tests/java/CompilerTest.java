@@ -316,13 +316,16 @@ public final class CompilerTest {
         rejects("class_implement_java", "U0240", 4);
         rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
         rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
-        rejects("result_q_error_type", "U0303", 9);                // a `Throwable` error is not an `IOException`: no conversion
+        rejects("result_q_error_type", "U0303", 12);               // an `Error` is not an `Oops`: no conversion
         rejects("result_dropped", "U0306", 9);                     // a `Result` that is dropped
         rejects("result_fail_plain_fn", "U0308", 7);               // `fail` in a function that returns an `Int`
         rejects("result_fail_arg", "U0308", 7);                    // `fail(1)`
-        rejects("result_fail_message_for_io", "U0308", 7);         // a message builds a `Failure`, not an `IOException`
-        rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`
+        rejects("result_fail_message_for_io", "U0308", 10);        // a message builds a `Failure`, which is not an `Oops`
+        rejects("result_error_not_throwable", "U0302", 6);         // `Result[Int, String]`: a `String` is not an `Error`
         rejects("result_try_removed", "U0201", 4);
+        rejects("error_missing_message", "U0232", 3);              // a class that names `Error` implements `message()` (ADR 0023)
+        rejects("result_error_throwable", "U0302", 4);             // a `Throwable` is not an `Error`
+        rejects("error_fail_message_own", "U0308", 9);             // `fail("text")` builds a `Failure`, which is not a `Broken`
         rejects("class_primary_arity", "U0216", 4);                // `A()` where the primary constructor takes an Int
         rejects("class_primary_init", "U0103", 3);                 // `init` next to a primary constructor
         rejects("class_default_order", "U0101", 2);                // `y Int` after a parameter with a default
