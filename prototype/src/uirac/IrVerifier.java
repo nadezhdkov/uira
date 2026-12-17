@@ -137,16 +137,6 @@ public final class IrVerifier {
                     uninit.remove(a.slot());
                 }
                 case Ir.Do d -> expr(d.expr(), slots);
-                case Ir.SetJavaField sf -> {
-                    if (sf.recv() != null) {
-                        Ty rt = expr(sf.recv(), slots);
-                        if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), sf.owner())) bad("Java field `" + sf.name() + "` of " + sf.owner() + " assigned on " + rt.show());
-                    }
-                    Ty vt = expr(sf.value(), slots);
-                    if (!accepts(sf.ty(), vt)) bad("Java field `" + sf.name() + "` of type " + sf.ty().show() + " assigned " + vt.show());
-                    boolean ok = switch (sf.desc().charAt(0)) { case 'I' -> sf.ty() == Ty.Prim.INT; case 'J' -> sf.ty() == Ty.Prim.LONG; case 'Z' -> sf.ty() == Ty.Prim.BOOL; default -> sf.ty() instanceof Ty.Ref; };
-                    if (!ok) bad("Java field `" + sf.name() + "` is " + sf.desc() + " but is assigned as " + sf.ty().show());
-                }
                 case Ir.SetField sf -> {
                     Ty rt = expr(sf.recv(), slots);
                     if (!(rt instanceof Ty.Ref rr) || rr.nullable() || !sub(rr.cls(), sf.owner())) bad("field `" + sf.name() + "` of " + sf.owner() + " assigned on " + rt.show());

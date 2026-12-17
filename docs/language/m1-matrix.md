@@ -28,7 +28,7 @@ is in [`tests/m1`](../../tests/m1/README.md); the gate (`make m1`) runs all of i
 | Panics with exit code 1 | yes | 4 | ADR 0001 |
 | `Result`, `!T`, `?` | not in M1: U0901 (M2) | M2 | [ADR 0003](../decisions/0003-results-and-success-injection.md) |
 | Generics, variance, wildcards | not in M1: U0901. M2 PR 18 reads Java generic signatures whose type arguments are exact class types (`List<String>` is `MutList[String]`); wildcards and type variables keep the raw type | M2 | ADR 0002 |
-| Lambdas and callbacks | not in M1: U0901. M2 PR 20: a class implements a Java interface (non-generic), `override fn`, parameters checked on entry ([ADR 0016](../decisions/0016-implementing-java-interfaces.md)); lambdas and generic functional interfaces are next | M2 | open |
+| Lambdas and callbacks | not in M1: U0901. M2 PR 20: a class implements a Java interface (non-generic), `override fn`, parameters checked on entry ([ADR 0016](../decisions/0016-implementing-java-interfaces.md)); removed on 2026-12-17 by ADR 0021: a Java type after `:` is U0240, a lambda is U0901 | M2 | closed |
 | Compiler attributes, `uira.std`, JSON | not in M1 | M3 | ADR 0011, ADR 0012 |
 
 "Not in M1: U0901" means the compiler recognizes the syntax and reports `U0901` naming the milestone; it never crashes and never accepts

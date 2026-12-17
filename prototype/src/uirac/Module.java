@@ -71,8 +71,6 @@ public final class Module {
         ClassSym superSym;
         boolean superError;                                    // the superclass was named but could not be used (already reported)
         final List<ClassSym> ifaces = new ArrayList<>();       // the interfaces it names
-        final List<String> javaIfaces = new ArrayList<>();     // the Java interfaces it names (internal names)
-        final Set<String> javaSupers = new LinkedHashSet<>();  // those, and every interface they extend
         final List<FieldSym> fields = new ArrayList<>(); final List<CtorSym> ctors = new ArrayList<>(); final List<MethodSym> methods = new ArrayList<>();
         ClassSym(Unit unit, Syntax.ClassDecl ast) {
             this.unit = unit; this.ast = ast; this.open = ast.open(); this.iface = ast.iface();
@@ -81,8 +79,7 @@ public final class Module {
             for (Syntax.InitDecl i : ast.inits()) ctors.add(new CtorSym(i));
             for (Syntax.MethodDecl m : ast.methods()) methods.add(new MethodSym(m, this));
         }
-        String javaSuper;                                      // the Java class it extends (internal name), or null
-        String superCls() { return superSym != null ? superSym.cls : javaSuper != null ? javaSuper : "java/lang/Object"; }
+        String superCls() { return superSym != null ? superSym.cls : "java/lang/Object"; }
         FieldSym ownField(String name) { for (FieldSym f : fields) if (f.name.equals(name)) return f; return null; }
         /** The field `name` of this class or of the nearest superclass declaring it. */
         FieldSym field(String name) { for (ClassSym c = this; c != null; c = c.superSym) { FieldSym f = c.ownField(name); if (f != null) return f; } return null; }
@@ -93,7 +90,6 @@ public final class Module {
             return null;
         }
         CtorSym ctor(int arity) { for (CtorSym c : ctors) if (c.params.size() == arity) return c; return null; }
-        boolean hasJavaSuper(String cls) { for (ClassSym c = this; c != null; c = c.superSym) if (c.javaSupers.contains(cls)) return true; return false; }
         boolean isSubclassOf(ClassSym o) { for (ClassSym c = this; c != null; c = c.superSym) { if (c == o) return true; if (c.ifaces.contains(o)) return true; } return false; }
         /** Every interface this class implements, its superclasses' included. */
         List<ClassSym> allIfaces() { List<ClassSym> out = new ArrayList<>(); for (ClassSym c = this; c != null; c = c.superSym) for (ClassSym i : c.ifaces) if (!out.contains(i)) out.add(i); return out; }
@@ -110,9 +106,7 @@ public final class Module {
     /** Is class `a` the same as `b`, a subclass of it, or is `b` `Object`? Only the classes of the program are known; others are only equal to themselves. */
     boolean isSubclass(String a, String b) {
         if (a.equals(b) || b.equals("java/lang/Object")) return true;
-        if (lambdas.containsKey(a)) return lambdas.get(a).equals(b);
         ClassSym c = classesByClass.get(a);
-        if (c != null && c.hasJavaSuper(b)) return true;
         return c != null && classesByClass.get(b) != null && c.isSubclassOf(classesByClass.get(b));
     }
 
@@ -122,25 +116,19 @@ public final class Module {
         for (ClassSym c : classesByClass.values()) m.put(c.cls, c.superCls());
         for (EnumSym e : enumsByClass.values()) { m.put(e.cls, "java/lang/Object"); for (VariantSym v : e.variants) m.put(v.cls, e.cls); }
         for (RecordSym r : recordsByClass.values()) m.put(r.cls, "java/lang/Record");
-        for (String l : lambdas.keySet()) m.put(l, "java/lang/Object");
         return m;
     }
-
-    /** The classes the checker writes for lambdas (class name to the Java interface each implements). */
-    final Map<String, String> lambdas = new HashMap<>();
 
     /** The interfaces each program class names, and which program classes are interfaces: the verifier and the emitter need them. */
     Map<String, List<String>> interfacesOf() {
         Map<String, List<String>> m = new HashMap<>();
-        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty() || !c.javaSupers.isEmpty()) {
+        for (ClassSym c : classesByClass.values()) if (!c.ifaces.isEmpty()) {
             List<String> l = new ArrayList<>(c.ifaces.stream().map(i -> i.cls).toList());
-            l.addAll(c.javaSupers);
             m.put(c.cls, l);
         }
-        lambdas.forEach((cls, iface) -> m.put(cls, List.of(iface)));
         return m;
     }
-    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) { if (c.iface) s.add(c.cls); s.addAll(c.javaSupers); } return s; }
+    Set<String> interfaceNames() { Set<String> s = new HashSet<>(); for (ClassSym c : classesByClass.values()) { if (c.iface) s.add(c.cls); } return s; }
 
     private final Map<String, Map<String, EnumSym>> enumsByPackage = new HashMap<>();
     private final Map<String, EnumSym> enumsByClass = new HashMap<>();

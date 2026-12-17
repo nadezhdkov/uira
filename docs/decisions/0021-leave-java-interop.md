@@ -71,5 +71,8 @@ Java arrays, overloads, Java generics and lambdas), the M2 corpus (`tests/m2`, `
 the IR, the verifier and the emitter (`@Name` is U0103; U0234 to U0239 are retired), and so are `--cp`, `--stub`, the annotation reader and the classpath reader of `JavaIndex`. Programs now see only the JDK image (`--jdk`).
 Rejection programs that only imported a library by habit were kept, with the `import` line blanked so line numbers did not move.
 
-**Not yet removed** (the next slices): the JDK reader itself (`String`, `List`, `Throwable`, `IOException` come from it, with `java.base.stub`), `init` and `super(...)` for Java superclasses (then `init` can be U0103),
-Java interface implementation and SAM lambdas, `Java*` field access, the hand-written Java fixtures of M0 (`fixtures/java-lib`, `Hazards`), and the own `Error`.
+**Step 4, second slice (2026-12-17).** A class extends only Uira classes and implements only Uira interfaces: a Java class or interface after `:` is U0240. `super(...)` to a Java class, the checks of Java interface methods (descriptor, nullness, defaults, final methods),
+reading a public field through a Java superclass, writing a public field of a Java class (`Ir.SetJavaField`), the late-read check of fields (`lateRead`, ADR 0020) and `java.io.Serializable` as a supertype are gone. A lambda is U0901 ("no function types", M3): the conversion of a lambda to a Java functional
+interface and the classes it generated are gone. `JavaIndex` lost the readers of superclasses, interfaces and overridable methods (`IfaceMethod`).
+
+**Not yet removed** (the next slices): the JDK reader itself (`String`, `List`, `Throwable`, `IOException` come from it, with `java.base.stub`), reading static fields and calling methods of JDK classes, the hand-written Java fixtures of M0 (`fixtures/java-lib`, `Hazards`), and the own `Error`.
