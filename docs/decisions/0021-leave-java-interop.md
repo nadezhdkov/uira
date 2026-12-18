@@ -80,4 +80,8 @@ A Java class cannot be imported (U0208), a type that is not `MutList`, `MutMap` 
 Two functions replace the JDK calls the repository's programs made, owner's decision of 2026-12-17: `Int.parse(text)` is a `!Int` (an `Error` with the message `not a number: <text>`; `?Int` does not exist in the prototype yet) and `names.sort()` orders a `MutList` of `Int`, `Long` or `String` in place. Both are runtime functions (`uira.rt.Ints.parse`, `uira.rt.Lists.sort`).
 The tests that exercised Java (`panic_java_exception`, `not_in_target_jdk`, `mut_putall`, the Java-importing rejections) are deleted or rewritten with Uira types.
 
-**Not yet removed** (the next slices): the hand-written Java fixtures of M0 (`fixtures/java-lib`, `Hazards`) and `Ir.JavaField` and the `Boundary` checks of the runtime that only they need, and the own `String` and collections (M3).
+**Not yet removed** (the next slices): the own `String` and collections (M3).
+
+## Step 4, fourth slice (2026-12-17)
+
+`fixtures/` is gone: the hostile Java library (`java-lib`), the hand-written ABI (`abi-ref`), the Java callers `CallUira`, `Hazards` and `JarConsumer`, the `fixtures` target of the `Makefile` and `.github/workflows/fixtures.yml`. The ABI of ADR 0002 is now tested only by the compiler's own output (`make roundtrip`). `Ir.JavaField` stays: it reads a static field of a runtime class (`Unit.INSTANCE`). The `Boundary` checks stay: they guard `T` in the collections of `Core`. No CI workflow exists until the owner decides what to run.

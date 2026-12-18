@@ -41,7 +41,7 @@ checks; parser changes carry truncation tests (cut every program at every charac
 
 M2 acceptance (CHARTER 5, draft 3): a sound, documented interop subset; adversarial Java fixtures cannot put null into `T`, through mutable aliases, arrays, callbacks or generic reads; what is not supported fails with a clear error. Items 20 to 24 are the minimum that keeps the promise; Java corner cases (complex wildcards, inheriting any Java class, reflection frameworks) are out.
 (Removed 2026-12-16, ADR 0021: `make m2` and `tests/m2` no longer exist.) The gate was `make m2`: the programs in `tests/m2` call the hostile library `fixtures/java-lib/fx` (with its stub `fixtures/stubs/fx.stub`) and must
-behave as [the fixtures README](../fixtures/README.md) says. It fails while any case is pending. M1 syntax stays as it is (the owner kept it on 2026-12-08).
+behave as the fixtures README said (both removed with the fixtures). It fails while any case is pending. M1 syntax stays as it is (the owner kept it on 2026-12-08).
 
 | # | Content | Status |
 | - | ------- | ------ |
@@ -63,7 +63,7 @@ The order follows the dependencies (the stub format and Java signatures first, a
 | # | Task | Status |
 | - | ---- | ------ |
 | 1 | Freeze the provisional ABI | done ([ADR 0002](decisions/0002-jvm-target-and-abi.md)) |
-| 2 | Adversarial Java fixtures | done ([fixtures](../fixtures/README.md)) |
+| 2 | Adversarial Java fixtures | done; removed with the fixtures (ADR 0021) |
 | 3 | Sketch versioned stubs | done ([ADR 0008](decisions/0008-stubs.md), not frozen) |
 | 4 | Compare bytecode tooling with tiny emitters | done ([ADR 0009](decisions/0009-bytecode-emitter.md)) |
 | 5 | Minimal round trip: source, typed IR, bytecode, Java; choose the compiler's language | done ([ADR 0010](decisions/0010-compiler-language.md), [`prototype/`](../prototype/README.md)) |

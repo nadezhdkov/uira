@@ -21,7 +21,7 @@ decision lives and whether it is *proposed*, *provisional* or *open*; the protot
 | A class implementing a Java interface (`class C : Callbacks.Handler`), parameters checked on entry | [ADR 0016](../decisions/0016-implementing-java-interfaces.md) | removed by [ADR 0021](../decisions/0021-leave-java-interop.md); a Java type after `:` is U0240 |
 | Classes, interfaces, `open`, `override` | [ADR 0022](../decisions/0022-minimal-syntax-grammar.md) | implemented in the prototype |
 | Generics, variance, wildcards | [ADR 0002](../decisions/0002-jvm-target-and-abi.md) | proposed |
-| Java interop: nullness, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), [fixtures](../../fixtures/README.md) | removed by [ADR 0021](../decisions/0021-leave-java-interop.md); the fixtures are frozen |
+| Java interop: nullness, exceptions | [ADR 0001](../decisions/0001-boundary-guarantees.md), fixtures removed | removed by [ADR 0021](../decisions/0021-leave-java-interop.md); the fixtures are removed |
 | Stubs: contracts for Java libraries | [ADR 0008](../decisions/0008-stubs.md) | removed by [ADR 0021](../decisions/0021-leave-java-interop.md) (`--stub` is gone) |
 | Annotations | [ADR 0002](../decisions/0002-jvm-target-and-abi.md), [ADR 0012](../decisions/0012-annotations.md) | removed by [ADR 0021](../decisions/0021-leave-java-interop.md); `@Name` is U0103, they come back after the core |
 | M1 feature and operator matrix | [m1-matrix.md](m1-matrix.md) | historical: the M1 plan |

@@ -17,7 +17,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml"><img src="https://github.com/nadezhdkov/uira/actions/workflows/fixtures.yml/badge.svg" alt="Fixtures"></a>
   <img src="https://img.shields.io/badge/status-prototype-38bdf8" alt="Status: prototype compiler">
   <img src="https://img.shields.io/badge/target-JVM%2021-64748b" alt="Target: JVM 21">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-a78bfa" alt="License: GPL-3.0"></a>
@@ -99,13 +98,13 @@ More in the syntax [fixtures](tests/syntax/README.md) and in the [grammar](docs/
 | Piece | State |
 | ----- | ----- |
 | Charter, decisions, documentation structure | written (drafts; decisions are marked proposed, provisional or accepted) |
-| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | accepted; the compiler reads no Java class (`Core` table); the hand-written Java fixtures of M0 are the part left to remove |
+| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | accepted; the compiler reads no Java class (`Core` table); the hand-written Java fixtures of M0 are removed |
 | The minimal syntax ([ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md)): functions without a keyword, `:=`, `when`, public by default, primary constructors | accepted; the parser reads it, fixtures in [`tests/syntax/`](tests/syntax/README.md) (`make syntax`) |
 | Errors as values with an own `Error` ([ADR 0023](docs/decisions/0023-errors-as-values.md)) | accepted; implemented in the prototype |
 | Prototype compiler in Java 25: parser, checker, typed IR, verifier, JVM class files ([`prototype/`](prototype/README.md)) | works for the subset above: `Int`, `Long`, `Bool`, `String`, `?T`, records, enums with data, classes and interfaces, `when`, `!T`, lists; `make roundtrip` |
 | Runtime jar without dependencies ([`runtime/`](runtime/README.md)) | small: `Result`, `Error`, `Failure`, checks, `Panic` |
 | Collections (`MutList`, `MutMap`, `MutSet`) on `java.util` classes behind a closed table | work, and are to be replaced by own collections (M3) |
-| ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, tested with the hand-written fixtures (`make fixtures`) |
+| ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, tested by the programs of `prototype/tests/` (`make roundtrip`) |
 | Standard library, generics, concurrency, formatter, language server, `uira` command | not started |
 
 No performance claims are made until there are benchmarks. The compiler is written in Java 25.
@@ -138,7 +137,6 @@ Why each one, and what is still open: [CHARTER.md](CHARTER.md) (parts that still
 | [`prototype/`](prototype/README.md) | the prototype compiler and its tests (`prototype/tests/`) |
 | [`runtime/`](runtime/README.md) | `uira-runtime`, the jar every program links to |
 | [`tests/`](tests/syntax/README.md) | the syntax fixtures and the executable corpus |
-| [`fixtures/`](fixtures/README.md) | the hand-written ABI and Java test programs of M0 (frozen: Java interop is gone) |
 | [`changelog/`](changelog/) | one file per version |
 | [`rounds/`](rounds/) | the discussion between Claude and Codex that produced the design, as it happened |
 | [`NAMES.md`](NAMES.md) | how the name was chosen |
@@ -149,7 +147,6 @@ Why each one, and what is still open: [CHARTER.md](CHARTER.md) (parts that still
 ```sh
 make syntax      # the syntax fixtures: the programs the parser must accept and the errors it must give
 make roundtrip   # builds the prototype compiler and runs all its tests
-make fixtures    # the hand-written ABI of M0; needs only a Java 21 JDK and make
 ```
 
 `make roundtrip` needs a Java 21 JDK, a Java 25 JDK (`JAVA25=`, default `~/.local/jdks/25/bin`) and `make`. The compiler

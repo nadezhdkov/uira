@@ -1,20 +1,10 @@
-# M0 fixtures: no Gradle needed yet, only a Java 21 JDK.
+# No Gradle yet: a Java 21 JDK to run, the JDK 25 to build the compiler.
 JAVAC ?= javac
 JAVA  ?= java
-OUT   := build/fixtures
 
-.PHONY: help fixtures bytecode roundtrip corpus m1 syntax clean
+.PHONY: help bytecode roundtrip corpus m1 syntax clean
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
-
-# `serial` and `this-escape` are off on purpose: the fixtures include the hazards those warnings are about.
-fixtures: ## Compile the Java fixtures and the hand-written ABI, and run both directions
-	@rm -rf $(OUT) && mkdir -p $(OUT)
-	$(JAVAC) --release 21 -Xlint:all -Xlint:-processing -Xlint:-serial -Xlint:-this-escape -d $(OUT) $$(find fixtures/java-lib fixtures/abi-ref fixtures/java-callers runtime/src -name '*.java')
-	$(JAVA) -cp $(OUT) CallUira
-	$(JAVA) -cp $(OUT) Hazards
-	cd $(OUT) && jar --create --file ../uira-ref.jar uira shop && jar --create --file ../fx-lib.jar fx
-	$(JAVA) -cp $(OUT) JarConsumer build/uira-ref.jar build/fx-lib.jar
 
 JAVA25 ?= $(HOME)/.local/jdks/25/bin
 ASM    ?= $(HOME)/.local/jdks/lib/asm-9.11.1.jar
@@ -46,7 +36,7 @@ clean: ## Remove build output
 JDK21 ?= /usr/lib/jvm/java-21-openjdk
 RT    := build/roundtrip
 
-m1: fixtures roundtrip corpus ## The M1 gate: the fixtures, the round trip and the corpus checks, then the corpus status. Fails while any corpus case is pending
+m1: roundtrip corpus ## The M1 gate: the round trip and the corpus checks, then the corpus status. Fails while any corpus case is pending
 	@ok=$$(ls tests/m1/ok | wc -l); okpass=$$(grep -c . tests/m1/passing.txt); bad=$$(ls tests/m1/bad | wc -l); badpass=$$(grep -c . tests/m1/passing-bad.txt); \
 	echo "M1 corpus: ok $$okpass/$$ok passing, bad $$badpass/$$bad passing"; \
 	pending=$$(for c in $$(ls tests/m1/ok); do grep -qx $$c tests/m1/passing.txt || printf '%s ' $$c; done); \
