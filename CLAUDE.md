@@ -11,8 +11,8 @@ A statically typed language for the JVM, for backend services. This repository h
 - Conventional Commits. A decision that changes the charter or an ADR is written in the same pull request.
 - Language: everything in the repository (docs, code, comments, commits, pull requests) is in English. Talk to the
   owner in Portuguese.
-- A feature ships with tests: a program that works, one test per error, and an interop test with a Java fixture once
-  M0 exists. Every error has a code and, when possible, a `help` line.
+- A feature ships with tests: a program that works, and one test per error. The program that works is a
+  Uira program that is compiled, run and compared with its expected output. Every error has a code and, when possible, a `help` line.
 - No new dependencies and no new tools without asking. The compiler's implementation language is decided by M0, not before.
 - Honest status: documents say what is decided, proposed, or not done. No performance claims without benchmarks.
 - `rounds/` is the record of the Claude and Codex discussion: never edit it after the fact.
