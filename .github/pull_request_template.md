@@ -8,7 +8,7 @@
 
 ## Verification
 
-- [ ] `make fixtures` passes (JDK 21)
+- [ ] `make roundtrip` and `make syntax` pass (JDK 21 and 25)
 - [ ] New tests for the feature and for each of its errors, or a fixture for the design question
 - [ ] `CHARTER.md`, `docs/` and `changelog/` updated, and the ADR if a decision changed
 

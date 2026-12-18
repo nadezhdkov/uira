@@ -4,7 +4,7 @@ Each task of a milestone (`CHARTER.md`, section 5) is one pull request, built in
 stays clean.
 
 ```text
-idea ──▶ branch + worktree ──▶ write + test ──▶ make fixtures ──▶ pull request ──▶ review ──▶ merge
+idea ──▶ branch + worktree ──▶ write + test ──▶ make roundtrip ──▶ pull request ──▶ review ──▶ merge
 ```
 
 ## Day to day
@@ -20,7 +20,7 @@ Branch names are `<type>/<slug>`: `feat/stubs`, `fix/err-retype`, `docs/project-
 **Commit.** [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:`,
 `refactor:`, `chore:`. The title says what changed for the language or the design.
 
-**Check before the pull request.** `make fixtures` (needs a Java 21 JDK; `make help` lists the other tasks).
+**Check before the pull request.** `make roundtrip` and `make syntax` (they need a Java 21 JDK and a JDK 25; `make help` lists the other tasks).
 
 **Open the pull request** against `main` (or against the branch it depends on, when stacked) using the template.
 

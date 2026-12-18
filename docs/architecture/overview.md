@@ -26,7 +26,7 @@ source ──parser──▶ AST ──checker──▶ typed IR ──verifier�
 ## What is fixed already
 
 The bytecode shape: records are Java records, enums are sealed classes, `Result` is a sealed class, nullness is carried by type-use annotations
-that survive in jars. It is tested by the programs of `prototype/tests/` (`make roundtrip`) and by the hand-written ABI of `fixtures/` (`make fixtures`, frozen).
+that survive in jars. It is tested by the programs of `prototype/tests/` (`make roundtrip`).
 
 ## Principles
 

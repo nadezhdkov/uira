@@ -7,4 +7,4 @@ arithmetic of `Ints`. Plain Java 21 source with no dependencies, so any Java pro
 `Panic.exit(Throwable)` is what a generated `main` calls when anything escapes: `panic: <message>` on standard error, a stack trace,
 exit code 1.
 
-It is built by `make fixtures` and `make roundtrip` with `javac --release 21`; a published artifact comes with the Gradle work (M3).
+It is built by `make roundtrip` with `javac --release 21`; a published artifact comes with the Gradle work (M3).
