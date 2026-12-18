@@ -1,4 +1,0 @@
-package bad
-import java.lang.Runnable
-
-record R(x Int) : Runnable {}

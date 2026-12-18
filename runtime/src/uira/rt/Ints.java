@@ -4,6 +4,21 @@ package uira.rt;
 public final class Ints {
     private Ints() {}
 
+    /**
+     * `Int.parse(text)`: an optional sign and one or more ASCII digits, nothing else (no spaces, no other scripts' digits), and the value must fit an `Int`.
+     * Anything else is an `Err` with the message `not a number: <text>`.
+     */
+    public static Result<Object, Error> parse(String text) {
+        int n = text.length(), i = n > 0 && (text.charAt(0) == '-' || text.charAt(0) == '+') ? 1 : 0;
+        boolean digits = i < n;
+        for (int k = i; k < n && digits; k++) digits = text.charAt(k) >= '0' && text.charAt(k) <= '9';
+        if (digits) {
+            try { return Result.ok(Integer.parseInt(text)); }
+            catch (NumberFormatException e) { /* out of range: the same error */ }
+        }
+        return Result.err(new Failure("not a number: " + text));
+    }
+
     public static int add(int a, int b) {
         int r = a + b;
         if (((a ^ r) & (b ^ r)) < 0) throw new Panic("integer overflow");

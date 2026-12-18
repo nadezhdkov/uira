@@ -64,13 +64,6 @@ enum Lookup {
     Missing
 }
 
-parse(raw String) -> !Int {
-    if raw == "1" { return 1 }
-    if raw == "2" { return 2 }
-    if raw == "9" { return 9 }
-    return fail("not a number: {raw}")
-}
-
 find(id Int) -> Result[Lookup, NotFound] = when id {
     1 -> Ok(Lookup.Found(Order(1, "Ana")))
     2 -> Ok(Lookup.Missing)
@@ -78,7 +71,7 @@ find(id Int) -> Result[Lookup, NotFound] = when id {
 }
 
 describe(raw String) -> !String {
-    id := parse(raw)?
+    id := Int.parse(raw)?
     lookup := find(id)?
     return when lookup {
         Lookup.Found(o) -> Ok("found {o.customer}")
@@ -96,7 +89,7 @@ main() {
 }
 ```
 
-It prints `found Ana`, `missing`, `no order 9` and `not a number: x`. `parse` and `find` can fail, and their types say
+It prints `found Ana`, `missing`, `no order 9` and `not a number: x`. `Int.parse` and `find` can fail, and their types say
 so; `?` passes an error up without converting it; the `when` over `Lookup` must cover every case, and so must the
 `when` over a `Result`. A record can implement an interface, and `Error` is one.
 More in the syntax [fixtures](tests/syntax/README.md) and in the [grammar](docs/decisions/0022-minimal-syntax-grammar.md).
@@ -106,12 +99,12 @@ More in the syntax [fixtures](tests/syntax/README.md) and in the [grammar](docs/
 | Piece | State |
 | ----- | ----- |
 | Charter, decisions, documentation structure | written (drafts; decisions are marked proposed, provisional or accepted) |
-| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | accepted; the Java boundary is being removed from the compiler |
+| Java is not a goal, the JVM stays the backend ([ADR 0021](docs/decisions/0021-leave-java-interop.md)) | accepted; the compiler reads no Java class (`Core` table); the hand-written Java fixtures of M0 are the part left to remove |
 | The minimal syntax ([ADR 0022](docs/decisions/0022-minimal-syntax-grammar.md)): functions without a keyword, `:=`, `when`, public by default, primary constructors | accepted; the parser reads it, fixtures in [`tests/syntax/`](tests/syntax/README.md) (`make syntax`) |
 | Errors as values with an own `Error` ([ADR 0023](docs/decisions/0023-errors-as-values.md)) | accepted; implemented in the prototype |
 | Prototype compiler in Java 25: parser, checker, typed IR, verifier, JVM class files ([`prototype/`](prototype/README.md)) | works for the subset above: `Int`, `Long`, `Bool`, `String`, `?T`, records, enums with data, classes and interfaces, `when`, `!T`, lists; `make roundtrip` |
 | Runtime jar without dependencies ([`runtime/`](runtime/README.md)) | small: `Result`, `Error`, `Failure`, checks, `Panic` |
-| JDK-backed collections (`MutList`, `MutMap`, `MutSet`) | work, and are to be replaced by own collections (M3) |
+| Collections (`MutList`, `MutMap`, `MutSet`) on `java.util` classes behind a closed table | work, and are to be replaced by own collections (M3) |
 | ABI on the JVM ([ADR 0002](docs/decisions/0002-jvm-target-and-abi.md)) | provisional, tested with the hand-written fixtures (`make fixtures`) |
 | Standard library, generics, concurrency, formatter, language server, `uira` command | not started |
 

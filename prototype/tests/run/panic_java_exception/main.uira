@@ -1,6 +1,0 @@
-package panic_java_exception
-
-main() {
-    println("before")
-    println(Integer.parseInt("not a number"))
-}

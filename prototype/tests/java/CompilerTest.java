@@ -6,7 +6,7 @@ import uirac.*;
 /** Every error code the prototype produces has a program that produces it, and nothing else. Runs on JDK 25. */
 public final class CompilerTest {
     static int passed, failed;
-    static Path jdk21, tests;
+    static Path tests;
 
     static void that(boolean ok, String what) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + what); } }
 
@@ -17,16 +17,15 @@ public final class CompilerTest {
         System.setErr(new PrintStream(buf, true));
         int code;
         try {
-            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), jdk21, false);
+            code = Main.run(tests.resolve(file), Files.createTempDirectory("uirac"), false);
         } finally { System.setErr(old); }
         return Map.entry(code, buf.toString());
     }
 
     /** What the order of the files must not change: the diagnostics (as a set) and the IR of each file class. */
     static String analyse(List<Compiler.Source> sources) throws Exception {
-        try (JavaIndex java = new JavaIndex()) {
-            java.addJdk(jdk21);
-            Compiler.Result r = Compiler.compile(sources, java);
+        {
+            Compiler.Result r = Compiler.compile(sources);
             TreeSet<String> d = new TreeSet<>();
             for (Diag x : r.diags()) d.add(x.code() + " " + x.file() + ":" + x.line());
             TreeMap<String, String> ir = new TreeMap<>();
@@ -40,7 +39,7 @@ public final class CompilerTest {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setErr(new PrintStream(buf, true));
         int code;
-        try { code = Main.run(dir, Files.createTempDirectory("uirac"), jdk21, false); }
+        try { code = Main.run(dir, Files.createTempDirectory("uirac"), false); }
         finally { System.setErr(old); }
         return Map.entry(code, buf.toString());
     }
@@ -61,13 +60,12 @@ public final class CompilerTest {
                 try (var walk = Files.walk(root)) { walk.filter(p -> p.getFileName().toString().equals("main.uira")).filter(p -> p.getParent().getParent().getFileName().toString().equals(root.getFileName().toString()) || p.getParent().getParent().getFileName().toString().equals("ok")).forEach(files::add); }
         Collections.sort(files);
         int cuts = 0;
-        try (JavaIndex java = new JavaIndex()) {
-            java.addJdk(jdk21);
+        {
             for (Path f : files) {
                 String src = Files.readString(f);
                 for (int k = 0; k <= src.length(); k++) {
                     cuts++;
-                    try { Compiler.compile(List.of(new Compiler.Source("probe.uira", src.substring(0, k))), java); }
+                    try { Compiler.compile(List.of(new Compiler.Source("probe.uira", src.substring(0, k)))); }
                     catch (Throwable t) { that(false, "truncation of " + f + " at " + k + ": " + t); break; }
                 }
             }
@@ -76,8 +74,7 @@ public final class CompilerTest {
     }
 
     public static void main(String[] a) throws Exception {
-        jdk21 = Path.of(a[0]);
-        tests = Path.of(a[1]);
+        tests = Path.of(a[0]);
 
         rejects("nullable_receiver", "U0304", 3);
         rejects("long_field", "U0901", 3);
@@ -123,11 +120,17 @@ public final class CompilerTest {
         rejects("mut_ctor_args", "U0204", 3);
         rejects("mut_arg_type", "U0202", 4);
         rejects("mut_nullable_use", "U0304", 3);
-        rejects("mut_putall", "U0901", 5);
         rejects("prim_type_args", "U0901", 2);
         rejects("mut_ctor_error", "U0101", 3);
         rejects("nullable_as_nonnull", "U0301", 3);
         rejects("nullable_argument", "U0301", 3);
+        rejects("import_java", "U0208", 2);                        // no Java class can be imported (ADR 0021)
+        rejects("unknown_class_construct", "U0203", 3);            // only `MutList`, `MutMap` and `MutSet` take type arguments
+        rejects("result_error_throwable", "U0302", 3);             // an error type that is not an `Error`
+        rejects("record_non_interface", "U0240", 3);               // a record implements interfaces only
+        rejects("int_parse_number", "U0202", 3);                   // `Int.parse` takes a `String`
+        rejects("int_unknown_function", "U0203", 3);               // `Int.parse` is the only function of `Int`
+        rejects("sort_other_type", "U0202", 5);                    // `sort` orders `Int`, `Long` and `String` only
         rejects("null_into_nonnull", "U0301", 3);
         rejects("type_mismatch", "U0202", 3);
         rejects("missing_return", "U0210", 2);
@@ -282,7 +285,6 @@ public final class CompilerTest {
         rejects("narrow_after_assign", "U0304", 6);
         rejects("narrow_in_loop", "U0304", 7);
         // The compiler reads the TARGET JDK (21), not the JDK it runs on (25): Math.powExact(int, int) exists only in 25.
-        rejects("not_in_target_jdk", "U0203", 3);
         // `name Type` without `:` (ADR 0013): the old spelling is one U0101 that says how to write it.
         rejects("colon_param", "U0101", 2);
         rejects("colon_let", "U0101", 3);
@@ -310,10 +312,6 @@ public final class CompilerTest {
         rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
         rejects("lambda_alone", "U0901", 8);                       // there are no function types yet (ADR 0021)
         rejects("lambda_user_fn", "U0901", 8);
-        rejects("lambda_in_ctor", "U0901", 4);                     // nor a Java functional interface to convert a lambda to
-        rejects("class_extend_java", "U0240", 3);                  // a class extends only Uira classes (ADR 0021)
-        rejects("class_implement_java_first", "U0240", 3);
-        rejects("class_implement_java", "U0240", 4);
         rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`
         rejects("result_q_plain_fn", "U0307", 9);                  // `?` in a function that does not return a `Result`
         rejects("result_q_error_type", "U0303", 12);               // an `Error` is not an `Oops`: no conversion
@@ -325,11 +323,9 @@ public final class CompilerTest {
         rejects("result_try_removed", "U0201", 4);
         rejects("record_method_clash", "U0207", 4);                // a method named like a component
         rejects("record_error_missing_cause", "U0232", 3);         // a record that names `Error` implements both methods
-        rejects("record_java_iface", "U0240", 4);                  // a record implements Uira interfaces only
         rejects("record_field_in_body", "U0901", 4);               // a record's data is its header
         rejects("record_open_method", "U0105", 4);                 // a record is final
         rejects("error_missing_message", "U0232", 3);              // a class that names `Error` implements `message()` (ADR 0023)
-        rejects("result_error_throwable", "U0302", 4);             // a `Throwable` is not an `Error`
         rejects("error_fail_message_own", "U0308", 9);             // `fail("text")` builds a `Failure`, which is not a `Broken`
         rejects("class_primary_arity", "U0216", 4);                // `A()` where the primary constructor takes an Int
         rejects("class_primary_init", "U0103", 3);                 // `init` next to a primary constructor
@@ -390,14 +386,14 @@ public final class CompilerTest {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         System.setOut(new PrintStream(buf, true));
         int exit;
-        try { exit = Main.run(tests.resolve("run/result_prelude/main.uira"), Files.createTempDirectory("uirac"), jdk21, true); }
+        try { exit = Main.run(tests.resolve("run/result_prelude/main.uira"), Files.createTempDirectory("uirac"), true); }
         finally { System.setOut(old); }
         Path golden = tests.resolve("golden/result_prelude.ir");
         that(exit == 0 && !buf.toString().isEmpty(), "--ir compiles and prints");
         if ("1".equals(System.getenv("UIRA_BLESS"))) { Files.writeString(golden, buf.toString()); System.out.println("blessed " + golden + ": read `git diff`"); }
         else that(buf.toString().equals(Files.readString(golden)), "the typed IR of run/result_prelude equals golden/result_prelude.ir (UIRA_BLESS=1 to regenerate)");
 
-        truncations(a.length > 2 ? Path.of(a[2]) : null);
+        truncations(a.length > 1 ? Path.of(a[1]) : null);
         System.out.println("CompilerTest: " + passed + "/" + (passed + failed) + " checks passed");
         if (failed > 0) System.exit(1);
     }

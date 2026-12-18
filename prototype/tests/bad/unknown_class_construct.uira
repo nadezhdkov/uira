@@ -1,0 +1,4 @@
+package bad
+f() {
+    b := StringBuilder[Int]()
+}

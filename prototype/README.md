@@ -15,9 +15,9 @@ Run by hand (the compiler runs on Java 25, the program on Java 21):
     --jdk /usr/lib/jvm/java-21-openjdk --rt build/roundtrip/rt prototype/tests/run/orders
 ```
 
-Commands: `uirac [build] [--jdk HOME] [--ir] -d OUT src` writes class files (`--ir` prints the typed IR), `uirac check [--jdk HOME] src` reports errors
+Commands: `uirac [build] [--ir] -d OUT src` writes class files (`--ir` prints the typed IR), `uirac check src` reports errors
 and writes nothing, `uirac run [--jdk HOME] [--rt DIR] src [-- args...]` builds and runs. `src` is a file or a folder (every `.uira` below it);
-`--jdk` defaults to `$UIRA_JDK`, then `$JAVA_HOME`. Exit code: 0, 1 for diagnostics, 2 for usage.
+`--jdk` (only for `run`: it finds the `java` that runs the program) defaults to `$UIRA_JDK`, then `$JAVA_HOME`. The compiler itself reads no JDK. Exit code: 0, 1 for diagnostics, 2 for usage.
 
 ## The subset
 
@@ -26,7 +26,7 @@ and writes nothing, `uirac run [--jdk HOME] [--rt DIR] src [-- args...]` builds 
 `break`, `continue`, checked `Int` arithmetic (`+%` wraps); string interpolation; records and enums with data; classes (final unless `open`, primary
 constructor in the header, `override`, interfaces); records with methods and interfaces; `when` on enums, `Result`, `?T`, numbers and strings, and `when { cond -> v }`;
 `!T`, `Result[T, E]`, `Ok`, `Err`, `?`, `fail`, with the own `Error` of the prelude ([ADR 0023](../docs/decisions/0023-errors-as-values.md)); lists `[T]`, `MutList`, `MutMap`, `MutSet`
-(still backed by the JDK, to be replaced); the prelude `print` and `println`; `main()`. Everything else is not parsed or is U0901, with a message that names the milestone.
+(on `java.util` classes behind the `Core` table, to be replaced by own collections), `names.sort()`, a short list of `String` methods, `Int.parse(text)` (a `!Int`); the prelude `print` and `println`; `main()`. Everything else is not parsed or is U0901, with a message that names the milestone.
 The old syntax (`fn`, `let`, `match`, `=>`, `pub`, `this`, `init`) is U0103.
 
 ## Several files
@@ -45,7 +45,7 @@ A `private` function hides a visible one of the same name only in its own file; 
 |---|---|---|
 | Parser | `Parser.java`, `Syntax.java` | Source to syntax tree; U0101 to U0105 |
 | Module | `Module.java`, `Compiler.java` | The units, the top-level functions and types of each package, the order of passes, the prelude (`Error`: checked, never emitted); U0207, U0501 |
-| JDK reader | `JavaIndex.java`, `java.base.stub` | Reads classes with `java.lang.classfile` from the **target JDK's runtime image** (`jrt:/`, never running it), for `String`, lists and the `Mut*` collections; temporary ([ADR 0021](../docs/decisions/0021-leave-java-interop.md)); U0401 to U0404 |
+| Core | `Core.java` | A closed table of `String`, the boxes and the `java.util` types behind `[T]` and the `Mut*` collections, with the members a program may call and their nullness (no JDK class is read: [ADR 0021](../docs/decisions/0021-leave-java-interop.md)); replaced type by type by own types in M3 |
 | Checker | `Checker.java` | Names, types, nullness and flow narrowing, classes, `Result`; builds the typed IR |
 | Typed IR | `Ir.java` | Resolved slots, exact members, explicit `checked` calls; printed by `--ir` |
 | IR verifier | `IrVerifier.java` | Checks the invariants the emitter relies on (scopes, types, call shapes, returns); a violation is U0999, a compiler bug, never emitted bytes |
@@ -63,7 +63,7 @@ A `private` function hides a visible one of the same name only in its own file; 
 
 ## Known shortcuts
 
-`Long` fields and components are U0901 (`Long` works in locals, parameters and results); there are no generics or function types (a lambda is U0901);
+The members of `String` and of the collections are the few in `Core.java`; `Long` fields and components are U0901 (`Long` works in locals, parameters and results); there are no generics or function types (a lambda is U0901);
 a list is not covariant (`[Rect]` is not a `[Shape]`); `when` patterns are one level deep (`Ok(Lookup.Found(o))` does not parse); an interface has no default methods and no
 `:` for interfaces; a record has no fields in its body. `Int` overflow and division by zero are a `uira.rt.Panic` through `uira.rt.Ints`. `Boundary` and the annotations of the
 hand-written runtime of ADR 0002 come from `runtime/`.

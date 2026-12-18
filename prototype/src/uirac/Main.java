@@ -9,20 +9,19 @@ import java.util.*;
  * The command line of the prototype compiler.
  *
  * <pre>
- * uirac [build] [--jdk HOME] [--ir] -d OUT src     compile to class files
- * uirac check   [--jdk HOME] src                   report errors, write nothing
+ * uirac [build] [--ir] -d OUT src                compile to class files
+ * uirac check   src                              report errors, write nothing
  * uirac run     [--jdk HOME] [--rt DIR] src [-- args...]
- *                                                                                    compile and run `fn main` on the target JDK
+ *                                                compile and run `main` on the JDK at HOME
  * </pre>
  *
- * `src` is a file or a folder (every `.uira` below it). `--jdk` defaults to `$UIRA_JDK`, then `$JAVA_HOME`: it is the TARGET JDK (21), whose
- * classes the program is read against and whose `java` runs it. `--rt` (default `$UIRA_RT`) is the folder with the compiled `uira.rt` runtime.
+ * `src` is a file or a folder (every `.uira` below it). `--jdk` (only for `run`) defaults to `$UIRA_JDK`, then `$JAVA_HOME`: the JDK (21) whose `java` runs the program. The compiler reads no JDK class: Java interop is not a goal (ADR 0021). `--rt` (default `$UIRA_RT`) is the folder with the compiled `uira.rt` runtime.
  * Exit code: 0 compiled (for `run`: the program's own exit code), 1 diagnostics, 2 usage.
  */
 public final class Main {
     private static final String USAGE = """
-            usage: uirac [build] [--jdk HOME] [--ir] -d OUT src
-                   uirac check [--jdk HOME] src
+            usage: uirac [build] [--ir] -d OUT src
+                   uirac check src
                    uirac run   [--jdk HOME] [--rt DIR] src [-- args...]
             """;
 
@@ -62,16 +61,17 @@ public final class Main {
         if (out != null && !command.equals("build")) usage("`-d` only goes with `build`");
         if (ir && !command.equals("build")) usage("`--ir` only goes with `build`");
         if (rt != null && !command.equals("run")) usage("`--rt` only goes with `run`");
+        if (jdk != null && !command.equals("run")) usage("`--jdk` only goes with `run`");
         if (jdk == null) { String env = System.getenv("UIRA_JDK") != null ? System.getenv("UIRA_JDK") : System.getenv("JAVA_HOME"); if (env != null) jdk = Path.of(env); }
         if (rt == null && System.getenv("UIRA_RT") != null) rt = Path.of(System.getenv("UIRA_RT"));
         if (src == null) usage("no source given");
-        if (jdk == null) usage("no JDK: give `--jdk` or set UIRA_JDK or JAVA_HOME");
+        if (command.equals("run") && jdk == null) usage("no JDK to run on: give `--jdk` or set UIRA_JDK or JAVA_HOME");
         if (command.equals("build") && out == null) usage("`build` needs `-d OUT`");
         if (command.equals("run") && rt == null) usage("`run` needs `--rt DIR` (the compiled uira.rt) or UIRA_RT");
         switch (command) {
-            case "check" -> System.exit(build(src, null, jdk, false).code());
+            case "check" -> System.exit(build(src, null, false).code());
             case "run" -> System.exit(runProgram(src, jdk, rt, programArgs));
-            default -> System.exit(run(src, out, jdk, ir));
+            default -> System.exit(run(src, out, ir));
         }
     }
 
@@ -85,12 +85,12 @@ public final class Main {
     public record Built(int code, String mainClass) {}
 
     /** Compiles one file or a folder of them (every `.uira` below it, in name order). Paths in diagnostics are relative to the folder. */
-    public static int run(Path src, Path out, Path jdk, boolean printIr) throws Exception {
-        return build(src, out, jdk, printIr).code();
+    public static int run(Path src, Path out, boolean printIr) throws Exception {
+        return build(src, out, printIr).code();
     }
 
     /** Like `run`, with `out == null` for "check only". */
-    public static Built build(Path src, Path out, Path jdk, boolean printIr) throws Exception {
+    public static Built build(Path src, Path out, boolean printIr) throws Exception {
         List<Compiler.Source> sources = new ArrayList<>();
         if (Files.isDirectory(src)) {
             try (var walk = Files.walk(src)) {
@@ -100,13 +100,8 @@ public final class Main {
             if (sources.isEmpty()) { System.err.println("error: no .uira file under " + src); return new Built(1, null); }
         } else if (Files.isRegularFile(src)) sources.add(new Compiler.Source(src.getFileName().toString(), Files.readString(src)));
         else { System.err.println("error: " + src + " is not a file or a folder"); return new Built(1, null); }
-        try (JavaIndex java = new JavaIndex()) {
-            java.addJdk(jdk);
-            try (var in = Main.class.getResourceAsStream("java.base.stub")) {          // the stubs that ship with the compiler, then the program's own
-                if (in == null) { System.err.println("error: the compiler's own java.base.stub is missing"); return new Built(1, null); }
-                java.addStub("java.base.stub", new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList());
-            }
-            Compiler.Result r = Compiler.compile(sources, java);
+        {
+            Compiler.Result r = Compiler.compile(sources);
             if (!r.diags().isEmpty()) { for (Diag d : r.diags()) System.err.println(d.render(sources.get(0).name())); return new Built(1, null); }
             String mainClass = null;
             for (Ir.File ir : r.files()) {
@@ -128,7 +123,7 @@ public final class Main {
     public static int runProgram(Path src, Path jdk, Path rt, List<String> programArgs) throws Exception {
         Path out = Files.createTempDirectory("uira-run");
         try {
-            Built b = build(src, out, jdk, false);
+            Built b = build(src, out, false);
             if (b.code() != 0) return b.code();
             if (b.mainClass() == null) { System.err.println("error: no `fn main()` in " + src); return 1; }
             StringBuilder path = new StringBuilder(out.toString()).append(File.pathSeparator).append(rt);

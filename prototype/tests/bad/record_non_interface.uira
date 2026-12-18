@@ -1,0 +1,3 @@
+package bad
+record Q(y Int)
+record R(x Int) : Q {}

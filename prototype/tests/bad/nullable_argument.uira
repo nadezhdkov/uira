@@ -1,4 +1,4 @@
 package bad
-f(s ?String) -> Int {
-    return Integer.parseInt(s)
+f(s ?String) -> !Int {
+    return Int.parse(s)
 }

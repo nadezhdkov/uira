@@ -1,0 +1,4 @@
+package bad
+f() -> !Int {
+    return Int.parse(12)
+}

@@ -1,0 +1,21 @@
+package int_parse
+
+show(text String) {
+    when Int.parse(text) {
+        Ok(n)  -> println("{text} is {n + 1} after one")
+        Err(e) -> println("not an Int, {text.length()} chars: {e.message().length()}")
+    }
+}
+
+main() {
+    show("41")
+    show("-7")
+    show("+5")
+    show("")
+    show("12x")
+    show(" 3")
+    show("2147483646")
+    show("2147483648")
+    show("٣")
+    when Int.parse("9") { Ok(n) -> println(n)  Err(e) -> println(e.message()) }
+}

@@ -18,13 +18,6 @@ enum Lookup {
     Missing
 }
 
-parse(raw String) -> !Int {
-    if raw == "1" { return 1 }
-    if raw == "2" { return 2 }
-    if raw == "9" { return 9 }
-    return fail("not a number: {raw}")
-}
-
 find(id Int) -> Result[Lookup, NotFound] = when id {
     1 -> Ok(Lookup.Found(Order(1, "Ana")))
     2 -> Ok(Lookup.Missing)
@@ -32,7 +25,7 @@ find(id Int) -> Result[Lookup, NotFound] = when id {
 }
 
 describe(raw String) -> !String {
-    id := parse(raw)?
+    id := Int.parse(raw)?
     lookup := find(id)?
     return when lookup {
         Lookup.Found(o) -> Ok("found {o.customer}")
@@ -64,7 +57,7 @@ not a number: x
 - `{raw}` inside a string interpolates.
 - `record NotFound(id Int) : Error { ... }` is a record that implements the interface `Error`, which every program sees. `message()` and
   `cause()` are its two methods; `?Error` is "an `Error` or nothing", and `none` is nothing.
-- `!Int` is `Result[Int, Error]`. `fail("text")` builds an `Error` with that message. `Result[Lookup, NotFound]` names a precise error type.
+- `!Int` is `Result[Int, Error]`, what `Int.parse` returns. `fail("text")` builds an `Error` with that message, the way `Int.parse` does for "not a number: x". `Result[Lookup, NotFound]` names a precise error type.
 - `?` returns early with the error. It does not convert one error into another: `NotFound` goes up through `describe` because it is an `Error`.
   `Ok(...)` and `Err(...)` build a result; a plain value becomes `Ok(value)` only at the `return` of a `!T` function.
 - A `when` must cover every variant of an enum and both cases of a `Result`; `_` covers the rest. `when id { 1 -> ... }` also works on numbers and strings.
