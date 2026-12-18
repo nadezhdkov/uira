@@ -1,2 +1,0 @@
-package bad
-record P(x ?Int)

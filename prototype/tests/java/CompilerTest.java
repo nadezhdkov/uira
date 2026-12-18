@@ -180,7 +180,6 @@ public final class CompilerTest {
         rejects("record_nullable_member", "U0304", 4);
         rejects("member_on_int", "U0202", 3);
         rejects("record_unknown_type", "U0201", 2);
-        rejects("record_nullable_int", "U0901", 2);
         rejects("record_assign_component", "U0214", 4);
         rejects("record_class_clash", "U0501", 2);
         rejects("record_compare_other", "U0202", 5);
@@ -309,7 +308,12 @@ public final class CompilerTest {
         rejects("array_mismatch", "U0202", 4);            // an `Array[String]` is not an `Array[Int]`
         rejects("array_for_nullable", "U0202", 3);
         rejects("array_type_args", "U0202", 2);
-        rejects("array_nullable_int", "U0901", 2);        // `?Int` is not a type yet
+        rejects("int_nullable_as_int", "U0301", 3);
+        rejects("long_into_nullable_int", "U0202", 3);
+        rejects("long_nullable_into_int", "U0202", 3);
+        rejects("int_nullable_arith", "U0202", 3);
+        rejects("int_nullable_compare", "U0202", 3);
+        rejects("array_nullable_int", "U0901", 2);        // `?Int` is a type, but not the element of an array
         rejects("lambda_alone", "U0901", 8);                       // there are no function types yet (ADR 0021)
         rejects("lambda_user_fn", "U0901", 8);
         rejects("result_q_not_result", "U0307", 7);                // `?` on an `Int`

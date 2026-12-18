@@ -52,6 +52,7 @@ public sealed interface Ty {
             }
             case Ref r when r.isList() -> (r.nullable ? "?" : "") + "[" + r.args.get(0).show() + "]";
             case Ref r when r.isArray() -> (r.nullable ? "?" : "") + "Array[" + (r.boxedElems() ? r.cls.substring(r.cls.lastIndexOf('/') + 1, r.cls.length() - 1) : r.args.get(0).show()) + "]";
+            case Ref r when r.nullable && r.args.isEmpty() && (r.cls.equals("java/lang/Integer") || r.cls.equals("java/lang/Long")) -> "?" + (r.cls.equals("java/lang/Integer") ? "Int" : "Long");
             case Ref r -> {
                 String simple = r.cls.substring(r.cls.lastIndexOf('/') + 1);
                 if (!r.readOnly) for (MutKind k : MUT) if (k.iface.equals(r.cls) && k.arity == r.args.size()) simple = k.name;
