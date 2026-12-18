@@ -1,4 +1,4 @@
 package bad
-f(x ?Int) -> Int {
+f(x ?Bool) -> Int {
     return 1
 }

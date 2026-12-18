@@ -11,7 +11,7 @@ decision lives and whether it is *proposed*, *provisional* or *open*; the protot
 | `:=`, `var`, expressions, control flow, `when` | [CHARTER](../../CHARTER.md) section 3 | proposed |
 | Numbers, overflow, `+%`, `Rune`, strings | [ADR 0005](../decisions/0005-numeric-semantics.md) | proposed |
 | Strings: `"{x}"`, `r"..."`, `"""..."""` | [CHARTER](../../CHARTER.md) section 3 and 6 | proposed |
-| `?T`, `some`, `none`, `??`, `.expect()` | [ADR 0001](../decisions/0001-boundary-guarantees.md) (its Java parts are gone: [ADR 0021](../decisions/0021-leave-java-interop.md)) | implemented in the prototype |
+| `?T`, `some`, `none`, `??`, `.expect()` | [ADR 0001](../decisions/0001-boundary-guarantees.md) (its Java parts are gone: [ADR 0021](../decisions/0021-leave-java-interop.md)) | implemented in the prototype ; `?Int` and `?Long` too (not inside a list or an array) |
 | `Result`, `!T`, `Ok`, `Err`, `?`, `fail`, the own `Error`, success injection only at `return` | [ADR 0003](../decisions/0003-results-and-success-injection.md), [ADR 0023](../decisions/0023-errors-as-values.md) | implemented in the prototype |
 | Records (with methods and interfaces) and enums | [ADR 0002](../decisions/0002-jvm-target-and-abi.md), [ADR 0022](../decisions/0022-minimal-syntax-grammar.md) | implemented in the prototype |
 | Collections: `[T]`, `MutList` | [ADR 0006](../decisions/0006-collections.md) (JDK views, to be replaced by own collections: [proposals](../proposals/README.md)) | implemented on `java.util` classes behind the closed `Core` table; own collections come in M3 |

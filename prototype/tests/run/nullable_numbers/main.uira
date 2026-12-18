@@ -1,0 +1,56 @@
+package nullable_numbers
+
+record Item(name String, stock ?Int)
+
+find(id Int) -> ?Int {
+    if id == 1 { return 10 }
+    return null
+}
+
+big(id Int) -> ?Long {
+    if id == 1 { return 5 }
+    if id == 2 { return 9000000000L }
+    return null
+}
+
+describe(x ?Int) -> String {
+    return when x {
+        some(n) -> "some {n + 1}"
+        none -> "none"
+    }
+}
+
+main() {
+    a := find(1)
+    b := find(2)
+    println(a ?? 0)
+    println(b ?? -1)
+    println(a)
+    println(b)
+
+    if a != null { println(a + 1) }
+    if b == null { println("b is null") } else { println(b * 2) }
+
+    println(describe(find(1)))
+    println(describe(find(7)))
+
+    var n ?Int = null
+    println(n ?? 3)
+    n = 4
+    println(n + 1)
+
+    l := big(2) ?? 0
+    println(l + 1)
+    println(big(1) ?? 0)
+    println(big(3) ?? 0)
+
+    wide := big(1)
+    if wide != null { println(wide + 9000000000L) }
+
+    i := Item("pen", 3)
+    j := Item("ink", null)
+    println(i.stock ?? 0)
+    println(j.stock ?? 0)
+    println(find(1) == find(1))
+    println(find(1) == find(2))
+}

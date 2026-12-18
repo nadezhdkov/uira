@@ -285,8 +285,8 @@ public final class Checker {
         if (!t.args().isEmpty() && !t.name().equals("[]") && !t.name().equals("Array") && !t.name().equals("Result") && Ty.mutNamed(t.name()) == null)
             return unsupported(t.pos(), "the generic type `" + t.name() + "[...]` (only `Array`, `MutList`, `MutMap` and `MutSet` take type arguments)");
         return switch (t.name()) {
-            case "Int" -> t.nullable() ? unsupported(t.pos(), "`?Int` (a boxed integer)") : Ty.Prim.INT;
-            case "Long" -> t.nullable() ? unsupported(t.pos(), "`?Long` (a boxed integer)") : Ty.Prim.LONG;
+            case "Int" -> t.nullable() ? new Ty.Ref(INTEGER, true) : Ty.Prim.INT;
+            case "Long" -> t.nullable() ? new Ty.Ref(LONGBOX, true) : Ty.Prim.LONG;
             case "Bool" -> t.nullable() ? unsupported(t.pos(), "`?Bool`") : Ty.Prim.BOOL;
             case "[]" -> {
                 Ty elem = typeArg(t.args().get(0));
@@ -297,6 +297,7 @@ public final class Checker {
                 if (t.args().size() != 1) { report(Diag.at("U0202", t.pos(), "`Array` takes 1 type argument, not " + t.args().size(), "write `Array[String]`")); yield Ty.Prim.ERROR; }
                 Ty elem = type(t.args().get(0));                      // `Array[?String]` is allowed: Java arrays can hold null, and a `?T` element is read unchecked
                 if (elem == Ty.Prim.ERROR) yield Ty.Prim.ERROR;
+                if (isBoxedNumber(elem)) yield unsupported(t.args().get(0).pos(), "`?Int` or `?Long` as the element of an array");
                 if (elem == Ty.Prim.UNIT) { report(Diag.at("U0202", t.args().get(0).pos(), "`Unit` cannot be the element of an array")); yield Ty.Prim.ERROR; }
                 yield Ty.array(elem, t.nullable());
             }
@@ -588,6 +589,10 @@ public final class Checker {
             if (!t.nullable()) report(Diag.at("U0301", at, "`null` is not a `" + to.show() + "`", "make the type `?" + to.show() + "`"));
             return;
         }
+        if (isBoxedNumber(to) && (from == Ty.Prim.INT || from == Ty.Prim.LONG)) {      // a number goes into a `?Int` / `?Long`; an `Int` fits a `?Long`
+            if (unboxedTy(to) == Ty.Prim.INT && from == Ty.Prim.LONG) report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `Long`"));
+            return;
+        }
         if (to instanceof Ty.Ref t && from instanceof Ty.Ref f) {
             boolean sub = isSub(f.cls(), t.cls()) || f.isList() && listMayFlowTo(t.cls());      // `[T]` is a `List<T>`, so an `Iterable<T>`
             if (!sub || !t.args().isEmpty() && !t.args().equals(f.args())) { report(Diag.at("U0202", at, "expected `" + to.show() + "`, found `" + from.show() + "`")); return; }
@@ -600,7 +605,11 @@ public final class Checker {
                 return;
             }
             if (!t.nullable() && f.nullable()) report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required",
-                    "check it first: `if x == null { return ... }`, or have a stub say that Java never returns null"));
+                    "check it first: `if x == null { return ... }`, or give a default with `x ?? other`"));
+            return;
+        }
+        if ((to == Ty.Prim.INT || to == Ty.Prim.LONG) && isBoxedNumber(from) && (to == Ty.Prim.LONG || unboxedTy(from) == Ty.Prim.INT)) {      // a `?Int` is not an `Int` (U0301), like any `?T`
+            report(Diag.at("U0301", at, "`" + from.show() + "` where `" + to.show() + "` is required", "check it first: `if x == null { return ... }`, or give a default with `x ?? 0`"));
             return;
         }
         if (to == Ty.Prim.LONG && from == Ty.Prim.INT) return;        // widening is implicit (ADR 0005); `widen` inserts the conversion
@@ -657,6 +666,8 @@ public final class Checker {
 
     /** The conversion the implicit widening `Int` to `Long` needs, after `assign` accepted the pair. */
     private static Ir.Expr widen(Ty to, Ir.Expr v) {
+        if (isBoxedNumber(to) && (v.ty() == Ty.Prim.INT || v.ty() == Ty.Prim.LONG))
+            return boxed(unboxedTy(to) == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v);
         return to == Ty.Prim.LONG && v.ty() == Ty.Prim.INT ? new Ir.Widen(v) : v;
     }
 
@@ -779,7 +790,26 @@ public final class Checker {
         }
     }
 
+    private static final String INTEGER = "java/lang/Integer", LONGBOX = "java/lang/Long";
+
+    /** `?Int` and `?Long` are a nullable `Integer` and `Long`; once known non-null the value is read back as the number it holds. */
+    private static boolean isBoxedNumber(Ty t) { return t instanceof Ty.Ref r && r.args().isEmpty() && (r.cls().equals(INTEGER) || r.cls().equals(LONGBOX)); }
+
+    private static Ty unboxedTy(Ty t) { return ((Ty.Ref) t).cls().equals(INTEGER) ? Ty.Prim.INT : Ty.Prim.LONG; }
+
+    /** The number inside a non-null `Integer` or `Long`. */
+    private static Ir.Expr unbox(Ir.Expr v) {
+        Ty prim = unboxedTy(v.ty());
+        return new Ir.Call("virtual", ((Ty.Ref) v.ty()).cls(), prim == Ty.Prim.INT ? "intValue" : "longValue", "()" + descriptor(prim), v, List.of(), prim, false);
+    }
+
+    /** Every expression that is a known non-null `Integer` or `Long` is the number it holds (`?Int` narrowed by a check, `??`, `some(x)`). */
     private Ir.Expr expr(Expr e, Env env) {
+        Ir.Expr v = exprRaw(e, env);
+        return isBoxedNumber(v.ty()) && !((Ty.Ref) v.ty()).nullable() ? unbox(v) : v;
+    }
+
+    private Ir.Expr exprRaw(Expr e, Env env) {
         switch (e) {
             case Lambda l -> {
                 report(Diag.at("U0901", l.pos(), "lambdas are not supported yet: the language has no function types", "function types come with M3 (ADR 0021)"));
@@ -1151,7 +1181,8 @@ public final class Checker {
         if (r.ty() == Ty.Prim.NULL) { report(Diag.at("U0202", k.right().pos(), "the right side of `??` is `null`: it gives nothing instead of the missing value")); return new Ir.Lit(0, Ty.Prim.ERROR); }
         Ty.Ref nonNull = (Ty.Ref) lr.withNullable(false);
         boolean rightNullable = r.ty().isNullableRef();
-        Ty res = rightNullable ? lr : nonNull;
+        boolean number = isBoxedNumber(lr);                    // `?Int ?? 0` is an `Int`; `?Int ?? other` is a `?Int`
+        Ty res = rightNullable ? lr : number ? unboxedTy(lr) : nonNull;
         int before = diags.size();
         assign(res, r.ty(), k.right().pos());
         if (diags.size() != before) return new Ir.Lit(0, Ty.Prim.ERROR);
@@ -1159,7 +1190,8 @@ public final class Checker {
         String name = "$c" + hidden++;
         int slot = env.next++;
         Ir.Expr test = new Ir.Bin("!=", new Ir.Local(name, slot, lr), new Ir.Lit(null, Ty.Prim.NULL), Ty.Prim.BOOL);
-        return new Ir.LetIn(name, slot, lr, l, new Ir.IfExpr(test, new Ir.Local(name, slot, nonNull), r, res));
+        Ir.Expr present = new Ir.Local(name, slot, nonNull);
+        return new Ir.LetIn(name, slot, lr, l, new Ir.IfExpr(test, number && !rightNullable ? unbox(present) : present, r, res));
     }
 
     /** `match` on a `?T`: `some(x) => ...`, `none => ...`, `_ => ...`. */
@@ -1169,6 +1201,7 @@ public final class Checker {
             return new Ir.Lit(0, Ty.Prim.ERROR);
         }
         Ty.Ref nonNull = (Ty.Ref) sr.withNullable(false);
+        Ty boundTy = isBoxedNumber(nonNull) ? unboxedTy(nonNull) : nonNull;       // `some(x)` of a `?Int` binds an `Int`
         String name = "$m" + hidden++;
         int tmp = env.next++;
         Ir.Expr someBody = null, noneBody = null, wildBody = null;
@@ -1196,11 +1229,12 @@ public final class Checker {
                 int slot = -1;
                 if (!x.equals("_")) {
                     if (armEnv.types.containsKey(x)) report(Diag.at("U0206", p.binderPos().get(0), "`" + x + "` is already defined here"));
-                    slot = armEnv.next; armEnv.next += 1;
-                    armEnv.types.put(x, nonNull); armEnv.declared.put(x, nonNull); armEnv.slots.put(x, slot);
+                    slot = armEnv.next; armEnv.next += isBoxedNumber(nonNull) ? unboxedTy(nonNull).width() : 1;
+                    armEnv.types.put(x, boundTy); armEnv.declared.put(x, boundTy); armEnv.slots.put(x, slot);
                 }
                 body = expr(arm.body(), armEnv);
-                someBody = slot < 0 ? body : new Ir.LetIn(x, slot, nonNull, new Ir.Local(name, tmp, nonNull), body);
+                Ir.Expr present = new Ir.Local(name, tmp, nonNull);
+                someBody = slot < 0 ? body : new Ir.LetIn(x, slot, boundTy, isBoxedNumber(nonNull) ? unbox(present) : present, body);
             }
             maxNext = Math.max(maxNext, armEnv.next);
             tys.add(body.ty()); poss.add(arm.body().pos());
@@ -1437,7 +1471,7 @@ public final class Checker {
                 if (lt instanceof Ty.Ref a && !a.nullable() && rt == Ty.Prim.NULL)
                     report(Diag.at("U0305", b.pos(), "`" + lt.show() + "` can never be null: comparing it with `null` is always " + (b.op().equals("==") ? "false" : "true")));
                 else if (!ok) report(Diag.at("U0202", b.pos(), "cannot compare `" + lt.show() + "` with `" + rt.show() + "`"));
-                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || module.recordByClass(a.cls()) != null || module.enumByClass(a.cls()) != null)) {
+                else if (lt instanceof Ty.Ref a && rt instanceof Ty.Ref c && a.cls().equals(c.cls()) && (a.cls().equals("java/lang/String") || isBoxedNumber(a) || module.recordByClass(a.cls()) != null || module.enumByClass(a.cls()) != null)) {
                     // text and records are compared by content, never by identity
                     Ir.Expr eq = new Ir.Call("static", "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", null, List.of(l, r), Ty.Prim.BOOL, false);
                     return b.op().equals("==") ? eq : new Ir.Bin("==", eq, new Ir.Lit(false, Ty.Prim.BOOL), Ty.Prim.BOOL);

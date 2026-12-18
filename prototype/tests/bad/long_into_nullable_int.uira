@@ -1,0 +1,4 @@
+package bad
+f(x Long) -> ?Int {
+    return x
+}

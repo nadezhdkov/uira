@@ -1,0 +1,4 @@
+package bad
+f(x ?Int) -> Bool {
+    return x == 5
+}
